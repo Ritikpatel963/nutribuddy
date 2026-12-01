@@ -190,4 +190,30 @@ class QuestionnaireDefaultPlanTest extends TestCase
         $paymentJs = file_get_contents(public_path('assets/js/pages/diet-chart-payment.js'));
         $this->assertStringContainsString('window.nutribuddyConfig.isLoggedIn === false', $paymentJs);
     }
+
+    public function test_multi_select_none_option_is_marked_exclusive(): void
+    {
+        $allergyQ = QuestionnaireQuestion::create([
+            'model' => '1 Basic',
+            'section' => 'B · Food Frame',
+            'question' => 'Allergies & intolerances',
+            'answer_type' => 'Multi',
+            'options_scale' => 'Dairy/Lactose / Nuts & seeds / Gluten-wheat / Egg / None',
+            'sort_order' => 99,
+            'is_optional' => false,
+        ]);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'basic']))
+            ->assertOk();
+
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/data-val="None"\s+data-qz-exclusive-chip="true"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-val="Dairy\/Lactose"\s+data-qz-exclusive-chip="true"/', $html);
+
+        $qzJs = file_get_contents(public_path('js/questionnaire.js'));
+        $this->assertStringContainsString("const QZ_EXCLUSIVE_VALUES = ['none', 'none of the above', 'not sure', 'no preference'];", $qzJs);
+        $this->assertStringContainsString('function qzIsExclusiveChip(chip)', $qzJs);
+    }
 }

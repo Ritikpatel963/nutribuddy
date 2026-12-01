@@ -626,9 +626,9 @@
                                 @if($isMulti)<span style="font-size:.7rem;color:#aaa;font-weight:500;margin-left:4px">(Select all that apply)</span>@endif
                             </label>
                             @php
-                                // Q26: exclusive options that clear all others when selected
-                                $exclusiveOpts = $isVisibleSignsQ
-                                    ? ['None of the above', 'Not sure']
+                                $exclusiveLookup = ['none', 'none of the above', 'not sure', 'no preference'];
+                                $exclusiveOpts = $isMulti
+                                    ? array_values(array_filter($opts, fn ($o) => in_array(strtolower(trim((string) $o)), $exclusiveLookup, true)))
                                     : [];
                             @endphp
                             <div class="qz-choice-row" id="choiceRow_{{ $q->id }}"
@@ -636,7 +636,7 @@
                                 @foreach($opts as $opt)
                                 <div class="qz-choice-chip"
                                      data-val="{{ $opt }}"
-                                     @if(in_array($opt, $exclusiveOpts)) data-qz-exclusive-chip="true" @endif
+                                     @if(in_array($opt, $exclusiveOpts, true)) data-qz-exclusive-chip="true" @endif
                                      onclick="qzSelectChip(this,'choiceRow_{{ $q->id }}','{{ $q->id }}',{{ $isMulti ? 'true' : 'false' }})">
                                     {{ $q->question === 'How often falls ill' ? str_replace(' yr', ' year', $opt) : $opt }}
                                 </div>

@@ -22,50 +22,35 @@ function qzSelectCard(el, gridId, qid, isMulti) {
 //   - clicking a non-exclusive chip → deselect all exclusive chips
 //   - "No preference" region logic is preserved
 // ---------------------------------------------------------------------------
+const QZ_EXCLUSIVE_VALUES = ['none', 'none of the above', 'not sure', 'no preference'];
+
+function qzIsExclusiveChip(chip) {
+    if (!chip) return false;
+    if (chip.dataset.qzExclusiveChip === 'true') return true;
+    const val = (chip.dataset.val || '').trim().toLowerCase();
+    return QZ_EXCLUSIVE_VALUES.includes(val);
+}
+
 function qzSelectChip(el, rowId, qid, isMulti) {
     const row = document.getElementById(rowId);
+    if (!row) return;
     const wasSelected = el.classList.contains('selected');
 
-    // ── existing "No preference" logic (unchanged) ──────────────────────────
     if (!isMulti) {
         row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
-    } else if (el.dataset.val.trim().toLowerCase() === 'no preference') {
+        if (!wasSelected) el.classList.add('selected');
+    } else if (qzIsExclusiveChip(el)) {
+        // Exclusive option ("None", "No preference", "None of the above", "Not sure"):
+        // cannot be combined with any other option.
         row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+        if (!wasSelected) el.classList.add('selected');
     } else {
-        row.querySelectorAll('.qz-choice-chip[data-val="No preference"]').forEach(c => c.classList.remove('selected'));
-    }
-    if (isMulti && el.dataset.val.trim().toLowerCase() === 'no preference' && wasSelected) {
-        el.classList.remove('selected');
-    } else {
+        // Regular multi-select option: clear any exclusive option(s) and allow multiple selections.
+        row.querySelectorAll('.qz-choice-chip').forEach(c => {
+            if (qzIsExclusiveChip(c)) c.classList.remove('selected');
+        });
         el.classList.toggle('selected');
     }
-
-    // ── C7-FIX-C: exclusive chip handling ───────────────────────────────────
-    if (isMulti) {
-        const exclusiveAttr = row.getAttribute('data-qz-exclusive');
-        if (exclusiveAttr) {
-            const isExclusive = el.dataset.qzExclusiveChip === 'true';
-            const nowSelected = el.classList.contains('selected');
-            if (isExclusive && nowSelected) {
-                // Exclusive chip just selected: clear all non-exclusive chips
-                row.querySelectorAll('.qz-choice-chip').forEach(c => {
-                    if (c !== el && c.dataset.qzExclusiveChip !== 'true') {
-                        c.classList.remove('selected');
-                    }
-                    // Also clear other exclusive chips (only one exclusive at a time)
-                    if (c !== el && c.dataset.qzExclusiveChip === 'true') {
-                        c.classList.remove('selected');
-                    }
-                });
-            } else if (!isExclusive && nowSelected) {
-                // Non-exclusive chip just selected: clear all exclusive chips
-                row.querySelectorAll('.qz-choice-chip[data-qz-exclusive-chip="true"]').forEach(c => {
-                    c.classList.remove('selected');
-                });
-            }
-        }
-    }
-    // ────────────────────────────────────────────────────────────────────────
 
     const vals = [...row.querySelectorAll('.qz-choice-chip.selected')].map(c => c.dataset.val);
     const hid = document.getElementById('hidChip_' + qid);

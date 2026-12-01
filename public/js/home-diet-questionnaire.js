@@ -198,11 +198,14 @@ function initHomeDietQuestionnaire() {
         if (event.target.matches('input[name="q_6"]')) updateConditionalQuestions();
         const group = event.target.closest('[data-answer-group]');
         if (group && group.dataset.multiple === 'true' && event.target.checked) {
-            const none = [...group.querySelectorAll('input[type="checkbox"]')].find((input) => input.value.toLowerCase() === 'none');
-            if (event.target.value.toLowerCase() === 'none') {
-                group.querySelectorAll('input[type="checkbox"]').forEach((input) => { if (input !== event.target) input.checked = false; });
-            } else if (none) {
-                none.checked = false;
+            const exclusiveVals = ['none', 'none of the above', 'not sure', 'no preference'];
+            const checkboxes = [...group.querySelectorAll('input[type="checkbox"]')];
+            if (exclusiveVals.includes(event.target.value.trim().toLowerCase())) {
+                checkboxes.forEach((input) => { if (input !== event.target) input.checked = false; });
+            } else {
+                checkboxes.forEach((input) => {
+                    if (exclusiveVals.includes(input.value.trim().toLowerCase())) input.checked = false;
+                });
             }
         }
         const field = event.target.closest('.home-diet-question');
