@@ -5,6 +5,7 @@ namespace App\Services\Payments;
 use App\Models\Order;
 use App\Services\Notifications\AiSensyService;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -39,12 +40,12 @@ class CashfreePaymentService
             'order_id' => $order->order_number,
             'order_amount' => $amount,
             'order_currency' => $order->currency ?: 'INR',
-            'customer_details' => [
+            'customer_details' => array_filter([
                 'customer_id' => 'user_' . $order->user_id,
                 'customer_name' => $order->customer_name ?: 'Customer',
-                'customer_email' => $order->customer_email ?: 'customer-' . $order->id . '@nutribuddy.local',
+                'customer_email' => $order->customer_email ?: null,
                 'customer_phone' => preg_replace('/\D+/', '', (string) $order->customer_phone) ?: '9999999999',
-            ],
+            ], fn ($value) => $value !== null && $value !== ''),
             'order_meta' => [
                 'return_url' => route('cashfree.return') . '?order_id={order_id}',
                 'notify_url' => route('cashfree.webhook'),
@@ -191,14 +192,41 @@ class CashfreePaymentService
         }
 
         if (in_array($status, ['EXPIRED', 'TERMINATED', 'TERMINATION_REQUESTED'], true)) {
-            $order->forceFill(['payment_status' => 'failed'])->save();
-            if ($payment) {
-                $payment->forceFill([
-                    'status' => 'failed',
-                    'gateway_payload' => array_merge($payment->gateway_payload ?? [], ['verified_order' => $cashfreeOrder]),
-                    'notes' => 'Cashfree payment not completed',
+            DB::transaction(function () use ($order, $cashfreeOrder, $status): void {
+                $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if ($lockedOrder->payment_status === 'paid') {
+                    return;
+                }
+
+                $previousStatus = $lockedOrder->status;
+                $previousFulfillmentStatus = $lockedOrder->fulfillment_status;
+                $nextStatus = $previousStatus === 'pending' ? 'cancelled' : $previousStatus;
+
+                $lockedOrder->forceFill([
+                    'status' => $nextStatus,
+                    'payment_status' => 'failed',
                 ])->save();
-            }
+
+                $lockedPayment = $lockedOrder->payments()->where('provider', 'cashfree')->latest()->first();
+                if ($lockedPayment) {
+                    $lockedPayment->forceFill([
+                        'status' => 'failed',
+                        'gateway_payload' => array_merge($lockedPayment->gateway_payload ?? [], ['verified_order' => $cashfreeOrder]),
+                        'notes' => 'Cashfree payment ' . strtolower($status),
+                    ])->save();
+                }
+
+                if ($previousStatus !== $lockedOrder->status) {
+                    $lockedOrder->statusHistories()->create([
+                        'from_status' => $previousStatus,
+                        'to_status' => $lockedOrder->status,
+                        'from_fulfillment_status' => $previousFulfillmentStatus,
+                        'to_fulfillment_status' => $lockedOrder->fulfillment_status,
+                        'updated_by' => $lockedOrder->user_id,
+                        'note' => 'Order automatically cancelled because Cashfree payment ' . strtolower($status) . '.',
+                    ]);
+                }
+            });
         }
 
         return $order->refresh();

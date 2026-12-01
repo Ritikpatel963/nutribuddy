@@ -799,7 +799,7 @@
                                 <details class="pdp-accordion" name="pdp-info-accordion">
                                     <summary>{{ $tab['title'] }}</summary>
                                     <div class="pdp-accordion-content">
-                                        {!! $tab['content'] ?? '' !!}
+                                        {!! \App\Support\HtmlSanitizer::clean($tab['content'] ?? '') !!}
                                     </div>
                                 </details>
                             @endif
@@ -809,7 +809,7 @@
                             <summary>Product description</summary>
                             <div class="pdp-accordion-content">
                                 @if (!empty(trim((string) ($product->description ?? ''))))
-                                    {!! $product->description !!}
+                                    {!! \App\Support\HtmlSanitizer::clean($product->description) !!}
                                 @else
                                     <p>{{ $product->short_description ?: $product->name }}</p>
                                 @endif
@@ -1161,7 +1161,7 @@
             <div class="feat-layout">
                 <div>
                     <span class="sec-eye">{{ $featuresHeading }}</span>
-                    <h2 class="feat-title">{!! $featuresTitle !!}</h2>
+                    <h2 class="feat-title">{!! \App\Support\HtmlSanitizer::clean($featuresTitle) !!}</h2>
                     <p class="feat-sub">{{ $featuresSubtitle }}</p>
                     <div class="feat-list">
                         @foreach ($featuresItems as $fIndex => $fItem)
@@ -1254,7 +1254,7 @@
             <!-- HEADER -->
             <div class="ps-header reveal">
                 <div class="eyebrow">{{ $product->problem_heading ?? ($isBrainBoosterProduct ? 'THE REAL PICTURE' : 'The Real Picture') }}</div>
-                <h2 class="ps-title">{!! $product->problem_title ?? ($isBrainBoosterProduct ? 'Real-life challenges.<br><span class="acc">Thoughtful daily support.</span>' : 'Kids Face <span class="acc">Real Problems</span> <br>We Built a <span class="acc2">Real Solution</span>') !!}</h2>
+                <h2 class="ps-title">{!! \App\Support\HtmlSanitizer::clean($product->problem_title ?? ($isBrainBoosterProduct ? 'Real-life challenges.<br><span class="acc">Thoughtful daily support.</span>' : 'Kids Face <span class="acc">Real Problems</span> <br>We Built a <span class="acc2">Real Solution</span>')) !!}</h2>
                 <p class="ps-sub">{{ $product->problem_subtitle ?? "Today's kids miss out on essential nutrition every day. We see the gap — and we've closed it." }}</p>
             </div>
             <div class="problem-grid">
@@ -1357,7 +1357,7 @@
                 <div class="pdp-formula-shell">
                     <header class="pdp-formula-heading section-heading center">
                         <p class="pdp-formula-eyebrow eyebrow">{{ $formulaEyebrow }}</p>
-                        <h2 id="pdp-formula-title">{!! $formulaHeading !!}</h2>
+                        <h2 id="pdp-formula-title">{!! \App\Support\HtmlSanitizer::clean($formulaHeading) !!}</h2>
                     </header>
                     <h3 class="pdp-formula-product-name">{{ $formulaSubheading }}</h3>
                     @if(!empty($formulaTag))

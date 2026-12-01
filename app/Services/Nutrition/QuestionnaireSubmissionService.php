@@ -169,7 +169,7 @@ class QuestionnaireSubmissionService
         }
 
         $folder = 'blood_reports/'.Str::uuid();
-        $ext    = strtolower($file->getClientOriginalExtension());
+        $ext    = strtolower($file->extension() ?: 'bin');
         $name   = Str::random(40).'.'.$ext;
 
         $path = $file->storeAs($folder, $name, ['disk' => 'local']);

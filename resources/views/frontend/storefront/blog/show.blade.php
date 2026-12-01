@@ -673,7 +673,7 @@
                 </div>
             </div>
 
-            {!! $blogPost->content !!}
+            {!! \App\Support\HtmlSanitizer::clean($blogPost->content) !!}
 
             @if(!empty($blogPost->tags_list))
                 <div class="blog-tags-wrapper" style="margin-top: 36px; padding-top: 20px; border-top: 1px solid #f1e5ef;">

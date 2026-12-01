@@ -148,7 +148,7 @@ class TwoFactorService
     {
         $url = $this->google2fa->getQRCodeUrl(
             config('app.name', 'NutriBuddy'),
-            $user->email,
+            $user->email ?: ($user->phone ?: ($user->name ?: 'user-'.$user->id)),
             $plaintextSecret,
         );
 

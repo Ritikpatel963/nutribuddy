@@ -35,7 +35,7 @@
 @endphp
 
 <section class="faq-section reveal">
-    <h2 class="sec-title">{!! $title !!}</h2>
+    <h2 class="sec-title">{!! \App\Support\HtmlSanitizer::clean($title) !!}</h2>
     <div class="faq-list">
         @foreach($items as $faq)
             @if(!empty(trim($faq['question'] ?? '')) && !empty(trim($faq['answer'] ?? '')))
@@ -43,7 +43,7 @@
                     <button class="faq-q">{{ $faq['question'] }}<span class="faq-tog">+</span></button>
                     <div class="faq-ans">
                         @if(\Illuminate\Support\Str::startsWith(trim($faq['answer']), '<p>'))
-                            {!! $faq['answer'] !!}
+                            {!! \App\Support\HtmlSanitizer::clean($faq['answer']) !!}
                         @else
                             <p>{!! nl2br(e($faq['answer'])) !!}</p>
                         @endif

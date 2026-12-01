@@ -58,6 +58,10 @@ class OrderPlacementService
         }
 
         $order = DB::transaction(function () use ($user, $address, $coupon, $validated, $checkoutToken, $paymentCallback) {
+            if ($coupon) {
+                $coupon = Coupon::query()->whereKey($coupon->id)->lockForUpdate()->firstOrFail();
+            }
+
             $cart = $this->resolveUserCart($user)
                 ->load(['items.product.taxRate', 'items.product.primaryImage', 'items.product.images', 'items.productVariant']);
 
