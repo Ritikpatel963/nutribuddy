@@ -957,11 +957,17 @@
     ════════════════════════════════════════════════ -->
     <section class="pdp-promo-banner-section" aria-label="Special featured collection">
         <div class="pdp-promo-banner-wrap">
-            <img
-                src="{{ asset('img/rishi.jpg') }}"
-                alt="Disney Frozen Collection - You Cannot Let It Go"
-                class="pdp-promo-banner-img"
-                loading="lazy">
+            <div class="pdp-promo-banner-media">
+                <img
+                    src="{{ asset('img/rishi.jpg') }}"
+                    alt="Disney Frozen Collection - You Cannot Let It Go"
+                    class="pdp-promo-banner-img"
+                    loading="lazy">
+            </div>
+            <div class="pdp-promo-banner-actions">
+                <a class="pdp-promo-banner-button pdp-promo-banner-button-broadcast" href="{{ route('broadcast') }}">Podcast</a>
+                <a class="pdp-promo-banner-button" href="{{ route('diet_chart') }}">Diet Chart</a>
+            </div>
         </div>
     </section>
 
@@ -1560,7 +1566,6 @@
                                 <img src="{{ $familyProductImage($familyProduct) }}" alt="{{ $familyProduct->name }}" loading="lazy" decoding="async">
                             </a>
                             <div class="pdp-family-card-copy">
-                                <span class="pdp-family-chip">{{ $familyProduct->category?->name ?: 'NutriBuddy favourite' }}</span>
                                 <h3>{{ $familyProduct->name }}</h3>
                                 <p>{{ \Illuminate\Support\Str::limit(strip_tags((string) $familyDescription), 105) }}</p>
                                 <div class="pdp-family-variants" aria-label="Options for {{ $familyProduct->name }}">
@@ -1630,7 +1635,6 @@
                                 @endforeach
                             </div>
                             <div class="pdp-family-card-copy">
-                                <span class="pdp-family-chip">{{ $comboPack['tag'] }}</span>
                                 <h3>{{ $comboPack['name'] }}</h3>
                                 <p>{{ $comboPack['description'] }}</p>
                                 <div class="pdp-family-facts">

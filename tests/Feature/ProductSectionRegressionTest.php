@@ -307,6 +307,7 @@ class ProductSectionRegressionTest extends TestCase
         $response->assertSee('data-pdp-sticky-action="cart"', false);
         $response->assertSee('data-pdp-sticky-action="buy"', false);
         $response->assertSee('EXPLORE THE NUTRIBUDDY FAMILY');
+        $response->assertDontSee('pdp-family-chip', false);
         $response->assertSee('One favourite.');
         $response->assertSee('Or a little more.');
         $response->assertSee('Individual products and thoughtful combos, all in one place.');
