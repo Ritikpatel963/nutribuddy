@@ -349,7 +349,7 @@ class QuestionnaireDefaultPlanTest extends TestCase
 
         $response->assertDontSee('Birth history', false)
             ->assertDontSee('Monthly growth update', false)
-            ->assertSee('Your biggest worry (free text)', false);
+            ->assertSee('What worries you most?', false);
     }
 
     public function test_age_group_cards_hide_subtext_and_use_updated_icons(): void
@@ -401,5 +401,51 @@ class QuestionnaireDefaultPlanTest extends TestCase
         $this->assertMatchesRegularExpression('/data-val="None"\s+data-qz-exclusive-chip="true"/', $html);
         $this->assertDoesNotMatchRegularExpression('/data-val="Diabetes"\s+data-qz-exclusive-chip="true"/', $html);
         $this->assertDoesNotMatchRegularExpression('/data-val="Obesity"\s+data-qz-exclusive-chip="true"/', $html);
+    }
+
+    public function test_last_worry_question_renders_multi_select_cards_and_submits_array(): void
+    {
+        $worryQ = QuestionnaireQuestion::create([
+            'model' => '4 Premium',
+            'section' => 'H · Monitoring & Context',
+            'question' => 'Your biggest worry (free text)',
+            'answer_type' => 'Text',
+            'options_scale' => '—',
+            'sort_order' => 37,
+            'is_optional' => true,
+        ]);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'premium']))
+            ->assertOk();
+
+        $response->assertSee('What worries you most?', false)
+            ->assertSee('Select all that apply', false)
+            ->assertSee('Gets sick too often', false)
+            ->assertSee('Focus &amp; memory issues', false)
+            ->assertSee('Height / weight concerns', false)
+            ->assertSee('Digestive issues', false)
+            ->assertSee('Low energy / always tired', false)
+            ->assertSee('Skin &amp; hair issues', false)
+            ->assertSee('Sleep problems', false)
+            ->assertSee("qzSelectWorryCard(this,'worryList_{$worryQ->id}','{$worryQ->id}')", false)
+            ->assertSee('id="hidWorry_'.$worryQ->id.'"', false)
+            ->assertSee('Submit &amp; Pay', false)
+            ->assertDontSee('&amp;amp;', false);
+
+        $submitResponse = $this->actingAs($newUser)
+            ->postJson(route('api.nutrition.questionnaire.submit'), [
+                'plan_slug' => 'premium',
+                'q_'.$worryQ->id => ['Gets sick too often', 'Height / weight concerns'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $assessment = ChildAssessment::findOrFail($submitResponse->json('assessment_id'));
+        $this->assertSame(
+            ['Gets sick too often', 'Height / weight concerns'],
+            $assessment->answers()->where('question_id', $worryQ->id)->first()?->answer_value
+        );
     }
 }

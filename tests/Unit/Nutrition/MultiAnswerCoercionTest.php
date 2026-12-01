@@ -130,4 +130,14 @@ class MultiAnswerCoercionTest extends TestCase
 
         $this->assertSame(['Immunity'], $result['q_'.$q->id]);
     }
+
+    /** A string posted for sort_order=37 (What worries you most, regardless of answer_type) is wrapped. */
+    public function test_single_string_for_sort_order_37_becomes_array(): void
+    {
+        $q = $this->makeQuestion(['model' => '4 Premium', 'answer_type' => 'Text', 'sort_order' => 37]);
+
+        $result = $this->prepare(['q_'.$q->id => 'Sleep problems']);
+
+        $this->assertSame(['Sleep problems'], $result['q_'.$q->id]);
+    }
 }

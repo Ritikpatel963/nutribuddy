@@ -11,6 +11,15 @@ function qzSelectCard(el, gridId, qid, isMulti) {
     if (hid) { hid.value = vals.join(','); hideErr(qid); }
 }
 
+function qzSelectWorryCard(el, listId, qid) {
+    const list = document.getElementById(listId);
+    if (!list) return;
+    el.classList.toggle('selected');
+    const vals = [...list.querySelectorAll('.qz-worry-card.selected')].map(c => c.dataset.val);
+    const hid = document.getElementById('hidWorry_' + qid);
+    if (hid) { hid.value = vals.join(','); hideErr(qid); }
+}
+
 // ---------------------------------------------------------------------------
 // C7-FIX-C: Exclusive chip logic lives here — this is the authoritative
 // definition of qzSelectChip.  Any inline-script wrapper in the blade would

@@ -488,6 +488,56 @@
         cursor: pointer;
         padding: 0 2px;
     }
+
+    /* ── Q37 What worries you most multi-select cards ────────────────────── */
+    .qz-worry-sub {
+        font-size: .84rem;
+        color: #64748b;
+        margin: 4px 0 12px;
+    }
+    .qz-worry-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .qz-worry-card {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 13px 16px;
+        border: 1.5px solid #e6e1f0;
+        border-radius: 14px;
+        background: #fff;
+        cursor: pointer;
+        user-select: none;
+        transition: border-color .18s, background .18s, box-shadow .18s;
+    }
+    .qz-worry-card:hover {
+        border-color: #c9b3f0;
+        background: #faf8ff;
+    }
+    .qz-worry-card.selected {
+        border-color: #845ec2;
+        background: #f5eeff;
+        box-shadow: 0 3px 12px rgba(132, 94, 194, .12);
+    }
+    .qz-worry-icon {
+        flex: 0 0 auto;
+        font-size: 1.45rem;
+        line-height: 1;
+    }
+    .qz-worry-title {
+        font-weight: 700;
+        font-size: .92rem;
+        color: #1e293b;
+        line-height: 1.3;
+    }
+    .qz-worry-desc {
+        font-size: .8rem;
+        color: #64748b;
+        margin-top: 2px;
+        line-height: 1.35;
+    }
 </style>
 
 <div class="qz-wrap">
@@ -583,13 +633,48 @@
                     // Q26: visible signs — exclusive "none" options
                     $isVisibleSignsQ = $q->sort_order === 26
                         || str_contains($ql, 'visible signs');
+                    // Q37: worries card multi-select
+                    $isWorryQ = ($q->sort_order === 37)
+                        || str_contains($ql, 'biggest worry')
+                        || str_contains($ql, 'worries you most');
                 @endphp
 
                 <div class="qz-question-block{{ $isPeriodsQ ? ' qz-hidden-for-boy' : '' }}"
                      data-qid="{{ $q->id }}"
                                          @if($isPeriodsQ) data-qz-periods-question style="{{ strtolower((string) ($child?->sex ?? '')) === 'girl' ? '' : 'display:none;' }}" @endif>
 
-                    @if($q->answer_type === 'Text' || $q->answer_type === 'Date' || $q->answer_type === 'Number')
+                    @if($isWorryQ)
+                        @php
+                            $worryOptions = [
+                                ['icon' => '🤧', 'title' => 'Gets sick too often', 'desc' => 'Frequent colds, cough, fever — low immunity'],
+                                ['icon' => '🧠', 'title' => 'Focus & memory issues', 'desc' => 'Difficulty concentrating, poor academics'],
+                                ['icon' => '📏', 'title' => 'Height / weight concerns', 'desc' => 'Not growing as expected for age'],
+                                ['icon' => '🫁', 'title' => 'Digestive issues', 'desc' => 'Constipation, bloating, irregular stomach'],
+                                ['icon' => '⚡', 'title' => 'Low energy / always tired', 'desc' => 'Fatigue, lacks enthusiasm'],
+                                ['icon' => '✨', 'title' => 'Skin & hair issues', 'desc' => 'Dry skin, rashes, eczema'],
+                                ['icon' => '😴', 'title' => 'Sleep problems', 'desc' => 'Trouble falling or staying asleep'],
+                            ];
+                        @endphp
+                        <label class="qz-field-label">
+                            What worries you most? <span style="color:#e84040">*</span>
+                        </label>
+                        <div class="qz-worry-sub">Select all that apply</div>
+                        <div class="qz-worry-list" id="worryList_{{ $q->id }}">
+                            @foreach($worryOptions as $worry)
+                            <div class="qz-worry-card"
+                                 data-val="{{ $worry['title'] }}"
+                                 onclick="qzSelectWorryCard(this,'worryList_{{ $q->id }}','{{ $q->id }}')">
+                                <span class="qz-worry-icon" aria-hidden="true">{{ $worry['icon'] }}</span>
+                                <div>
+                                    <div class="qz-worry-title">{{ $worry['title'] }}</div>
+                                    <div class="qz-worry-desc">{{ $worry['desc'] }}</div>
+                                </div>
+                            </div>
+                            @endforeach
+                        </div>
+                        <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidWorry_{{ $q->id }}" required>
+
+                    @elseif($q->answer_type === 'Text' || $q->answer_type === 'Date' || $q->answer_type === 'Number')
 
                         {{-- HEIGHT --}}
                         @if($isHeight)
@@ -923,7 +1008,7 @@
                         <button class="qz-btn-submit" type="button" id="qzSubmitBtn"
                                 data-default-label="{{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit & Pay' }}"
                                 onclick="qzSubmit(this)">
-                            &#10024; {{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit &amp; Pay' }}
+                            &#10024; {{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit & Pay' }}
                         </button>
                     @endif
                 </div>

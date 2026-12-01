@@ -380,9 +380,9 @@ class QuestionnaireQuestionsSeeder extends Seeder
             },
             {
               "id": 37,
-              "question": "Your biggest worry (free text)",
-              "answer_type": "Text",
-              "options_scale": "—",
+              "question": "What worries you most?",
+              "answer_type": "Multi",
+              "options_scale": "Gets sick too often / Focus & memory issues / Height / weight concerns / Digestive issues / Low energy / always tired / Skin & hair issues / Sleep problems",
               "clinical_reason": "The human context a form can\'t code",
               "shapes_chart": "Routed to nutritionist",
               "only_ask_if": "optional"
