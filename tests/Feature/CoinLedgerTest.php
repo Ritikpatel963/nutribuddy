@@ -10,9 +10,9 @@ use App\Models\OrderStatusHistory;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Loyalty\CoinLedgerService;
+use App\Support\StorefrontCache;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use ReflectionProperty;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -29,9 +29,7 @@ class CoinLedgerTest extends TestCase
     {
         parent::setUp();
         $this->deliveredAt = Carbon::parse('2026-12-01 10:00:00');
-        $property = new ReflectionProperty(Setting::class, 'cachedValues');
-        $property->setAccessible(true);
-        $property->setValue(null, []);
+        StorefrontCache::forgetSettings();
     }
 
     protected function tearDown(): void
@@ -227,6 +225,7 @@ class CoinLedgerTest extends TestCase
 
     public function test_spending_uses_oldest_lot_first_and_only_the_unspent_part_expires(): void
     {
+        Carbon::setTestNow(Carbon::parse('2026-07-01'));
         $user = User::factory()->create();
         $old = $this->availableLot($user, 50, Carbon::parse('2026-01-01'), Carbon::parse('2026-12-01'));
         $new = $this->availableLot($user, 50, Carbon::parse('2026-06-01'), Carbon::parse('2027-06-01'));

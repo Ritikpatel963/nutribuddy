@@ -177,6 +177,11 @@ class Product extends Model
         return $this->hasMany(ProductSubscriptionPlan::class)->orderBy('sort_order')->orderBy('duration_months');
     }
 
+    public function cashfreeDefaultPlans(): HasMany
+    {
+        return $this->hasMany(ProductCashfreeSubscriptionPlan::class);
+    }
+
     public function images(): HasMany
     {
         return $this->hasMany(ProductImage::class)->orderBy('sort_order');

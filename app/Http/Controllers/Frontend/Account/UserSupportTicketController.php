@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Frontend\ReplySupportTicketRequest;
 use App\Http\Requests\Frontend\StoreSupportTicketRequest;
 use App\Models\SupportTicket;
+use App\Models\User;
+use App\Notifications\NewSupportTicketNotification;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 class UserSupportTicketController extends Controller
@@ -35,9 +38,9 @@ class UserSupportTicketController extends Controller
             'message' => $data['message'],
         ]);
 
-        $admins = \App\Models\User::where('role', 'admin')->get();
-        foreach ($admins as $admin) {
-            $admin->notify(new \App\Notifications\NewSupportTicketNotification($ticket));
+        $admins = User::where('role', 'admin')->get();
+        if ($admins->isNotEmpty()) {
+            Notification::send($admins, new NewSupportTicketNotification($ticket));
         }
 
         return redirect()->back()->with('success', 'Support ticket created successfully!');

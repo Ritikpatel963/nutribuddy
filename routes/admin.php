@@ -27,6 +27,7 @@ use App\Http\Controllers\Admin\Ecommerce\OrderReturnController;
 use App\Http\Controllers\Admin\Ecommerce\OrderShipmentController;
 use App\Http\Controllers\Admin\Ecommerce\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\Ecommerce\ProductPreviewController;
+use App\Http\Controllers\Admin\Ecommerce\ProductSubscriptionController as AdminProductSubscriptionController;
 use App\Http\Controllers\Admin\Ecommerce\ProductVariantController as AdminProductVariantController;
 use App\Http\Controllers\Admin\Ecommerce\TaxRateController as AdminTaxRateController;
 use App\Http\Controllers\Admin\Marketing\LoyaltyController;
@@ -234,6 +235,8 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::resource('order-returns', OrderReturnController::class)->only(['index', 'show']);
         Route::get('invoices/export', [InvoiceController::class, 'export'])->name('invoices.export');
         Route::resource('invoices', InvoiceController::class)->only(['index', 'show']);
+        Route::get('product-subscriptions', [AdminProductSubscriptionController::class, 'index'])->name('product-subscriptions.index');
+        Route::get('product-subscriptions/{productSubscription}', [AdminProductSubscriptionController::class, 'show'])->name('product-subscriptions.show');
     });
 
     Route::middleware('permission:manage orders,admin')->group(function () {

@@ -184,7 +184,7 @@ class MealPlanPageTest extends TestCase
     {
         $parent = User::factory()->create();
         [, $assessment] = $this->makeChild($parent);
-        $this->makePlan($assessment, Carbon::today(), 30, 'pending_review', 'pending');
+        $this->makePlan($assessment, Carbon::today(), 30, 'pending', 'pending_review');
 
         $response = $this->actingAs($parent)->get(route('meal-plan'))->assertOk();
 

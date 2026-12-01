@@ -105,10 +105,12 @@ class Phase2RegressionTest extends TestCase
         $this->assertNotNull($order);
         $this->assertNotEmpty($order->invoice_number);
         $this->assertSame(9, (int) Inventory::where('product_variant_id', $variant->id)->value('stock_qty'));
+        $this->assertSame(450.0, (float) $order->grand_total);
         $this->assertDatabaseHas('order_items', [
             'order_id' => $order->id,
             'sku' => 'IG-01-60',
-            'line_total' => 450.00,
+            'line_total' => 381.36,
+            'tax_amount' => 68.64,
         ]);
     }
 

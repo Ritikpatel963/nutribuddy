@@ -149,6 +149,9 @@
                                 <span class="col-label">Payment & Order</span>
                                 <p>Method: <strong>{{ strtoupper($order->payment_method) }}</strong></p>
                                 <p>Order ID: <strong>#{{ $order->order_number }}</strong></p>
+                                @if($order->product_subscription_id)
+                                    <p>AutoPay: <strong>Cycle #{{ $order->subscription_cycle ?: '?' }}{{ $order->productSubscription?->max_cycles ? ' of '.$order->productSubscription->max_cycles : '' }}</strong></p>
+                                @endif
                                 <p>Supply Type: <strong>{{ $isIntraState ? 'CGST + SGST (Intra-State)' : 'IGST (Inter-State)' }}</strong></p>
                                 <p>Status: <strong style="color: {{ $order->payment_status === 'paid' ? '#10b981' : '#f59e0b' }}">{{ strtoupper($order->payment_status) }}</strong></p>
                             </td>

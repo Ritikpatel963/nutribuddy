@@ -21,6 +21,9 @@ class ProductSubscriptionPlan extends Model
         'free_gift_label',
         'is_active',
         'sort_order',
+        'cashfree_plan_id',
+        'cashfree_plan_version',
+        'cashfree_plan_synced_at',
     ];
 
     protected $casts = [
@@ -29,6 +32,8 @@ class ProductSubscriptionPlan extends Model
         'recurring_price' => 'decimal:2',
         'is_active' => 'boolean',
         'sort_order' => 'integer',
+        'cashfree_plan_version' => 'integer',
+        'cashfree_plan_synced_at' => 'datetime',
     ];
 
     public function product(): BelongsTo
@@ -44,6 +49,50 @@ class ProductSubscriptionPlan extends Model
     public function subscriptions(): HasMany
     {
         return $this->hasMany(ProductSubscription::class, 'plan_id');
+    }
+
+    public function cashfreeProductPlans(): HasMany
+    {
+        return $this->hasMany(ProductCashfreeSubscriptionPlan::class, 'plan_id');
+    }
+
+    public function expectedCashfreePlanId(?Product $product = null, ?int $versionOverride = null): string
+    {
+        $resolvedProductId = $this->product_id ?: $product?->id;
+        $productPart = $resolvedProductId ? "PROD_{$resolvedProductId}" : 'GLOBAL';
+        $version = max(1, (int) ($versionOverride ?: $this->cashfree_plan_version ?: 1));
+
+        return "NB_{$productPart}_PLAN_{$this->id}_M{$this->duration_months}_V{$version}";
+    }
+
+    public function buildCashfreePlanPayload(Product $product, ?float $maxCycleGrossAmount = null, ?string $planIdOverride = null): array
+    {
+        $planId = $planIdOverride ?: (($this->product_id !== null && $this->cashfree_plan_id)
+            ? $this->cashfree_plan_id
+            : $this->expectedCashfreePlanId($product));
+        $recurringGross = $maxCycleGrossAmount ?? (float) max($this->month_1_price, $this->recurring_price);
+        $taxPercent = (float) ($product->taxRate?->rate ?? 0);
+        $recurringTotalWithTax = $taxPercent > 0
+            ? round((float) $this->recurring_price * (1 + ($taxPercent / 100)), 2)
+            : round((float) $this->recurring_price, 2);
+        $month1TotalWithTax = $taxPercent > 0
+            ? round((float) $this->month_1_price * (1 + ($taxPercent / 100)), 2)
+            : round((float) $this->month_1_price, 2);
+
+        $capAmount = round(max($recurringGross, $month1TotalWithTax, $recurringTotalWithTax), 2);
+
+        return [
+            'plan_id' => $planId,
+            'plan_name' => mb_substr("{$product->name} ({$this->duration_months} Months)", 0, 80),
+            'plan_type' => 'PERIODIC',
+            'plan_currency' => 'INR',
+            'plan_recurring_amount' => $recurringTotalWithTax,
+            'plan_max_amount' => $capAmount,
+            'plan_max_cycles' => (int) $this->duration_months,
+            'plan_intervals' => 1,
+            'plan_interval_type' => 'MONTH',
+            'plan_note' => "NutriBuddy {$this->duration_months}-month product AutoPay subscription",
+        ];
     }
 
     public function calculateTotal(float $comparePrice = 0): array
