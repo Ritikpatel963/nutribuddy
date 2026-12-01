@@ -1,8 +1,32 @@
 @php
     $currentProduct = $product ?? null;
-    $hasCustomSubscriptions = old('has_custom_subscriptions', $currentProduct && $currentProduct->subscriptionPlans->isNotEmpty());
+    $isCreatePage = ! ($currentProduct && $currentProduct->id);
+    $storewideDefaultPlans = \App\Models\ProductSubscriptionPlan::whereNull('product_id')
+        ->where('is_active', true)
+        ->orderBy('sort_order')
+        ->orderBy('duration_months')
+        ->get();
+    $starterTiers = $storewideDefaultPlans->isNotEmpty()
+        ? $storewideDefaultPlans->map(fn ($plan) => [
+            'duration_months' => (int) $plan->duration_months,
+            'month_1_price' => (float) $plan->month_1_price,
+            'recurring_price' => (float) $plan->recurring_price,
+            'badge_text' => $plan->badge_text,
+            'free_gift_variant_id' => $plan->free_gift_variant_id,
+            'free_gift_label' => $plan->free_gift_label,
+            'is_active' => true,
+        ])->values()->toArray()
+        : [
+            ['duration_months' => 2, 'month_1_price' => 699, 'recurring_price' => 749, 'badge_text' => '42% OFF', 'is_active' => true],
+            ['duration_months' => 3, 'month_1_price' => 649, 'recurring_price' => 699, 'badge_text' => '46% OFF', 'is_active' => true],
+            ['duration_months' => 4, 'month_1_price' => 599, 'recurring_price' => 649, 'badge_text' => '50% OFF', 'is_active' => true],
+        ];
+    $hasCustomSubscriptions = (bool) old(
+        'has_custom_subscriptions',
+        $isCreatePage ? true : $currentProduct->subscriptionPlans->isNotEmpty()
+    );
     $submittedPlans = old('subscription_plans');
-    if ($submittedPlans === null && $currentProduct && $currentProduct->subscriptionPlans->isNotEmpty()) {
+    if ($submittedPlans === null && ! $isCreatePage && $currentProduct->subscriptionPlans->isNotEmpty()) {
         $submittedPlans = $currentProduct->subscriptionPlans->map(function ($plan) {
             return [
                 'id' => $plan->id,
@@ -18,15 +42,12 @@
                 'cashfree_plan_synced' => $plan->cashfree_plan_synced_at !== null,
             ];
         })->toArray();
+    } elseif ($submittedPlans === null && $isCreatePage && $hasCustomSubscriptions) {
+        $submittedPlans = $starterTiers;
     }
     $submittedPlans = $submittedPlans ?: [];
     $giftVariants = $availableVariants ?? collect();
-    $storewideDefaultPlans = \App\Models\ProductSubscriptionPlan::whereNull('product_id')
-        ->where('is_active', true)
-        ->orderBy('sort_order')
-        ->orderBy('duration_months')
-        ->get();
-    $syncedDefaultMappings = ($currentProduct && $currentProduct->id)
+    $syncedDefaultMappings = ! $isCreatePage
         ? \App\Models\ProductCashfreeSubscriptionPlan::where('product_id', $currentProduct->id)->get()->keyBy('plan_id')
         : collect();
 @endphp
@@ -255,15 +276,17 @@ document.addEventListener('DOMContentLoaded', function () {
         syncNoPlansMsg();
     }
 
+    const defaultStarterTiers = @json($starterTiers);
+
     if (hasCustomSubToggle) {
         hasCustomSubToggle.addEventListener('change', function () {
             if (this.checked) {
                 storewideNotice.style.display = 'none';
                 customContainer.style.display = 'block';
                 if (plansWrapper.children.length === 0) {
-                    addSubscriptionPlanRow({ duration_months: 2, month_1_price: 699, recurring_price: 749, badge_text: '42% OFF' });
-                    addSubscriptionPlanRow({ duration_months: 3, month_1_price: 649, recurring_price: 699, badge_text: '46% OFF' });
-                    addSubscriptionPlanRow({ duration_months: 4, month_1_price: 599, recurring_price: 649, badge_text: '50% OFF' });
+                    defaultStarterTiers.forEach(function (tier) {
+                        addSubscriptionPlanRow(tier);
+                    });
                 }
             } else {
                 storewideNotice.style.display = 'block';

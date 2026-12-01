@@ -853,5 +853,17 @@ class ProductSubscriptionLifecycleTest extends TestCase
         $this->assertSame(2, $mapping->cashfree_plan_version);
         $this->assertSame($defaultPlan->expectedCashfreePlanId($product, 2), $mapping->cashfree_plan_id);
         $this->assertNotNull($mapping->cashfree_plan_synced_at);
+
+        // 4. Create form enables Custom Product Plans by default; Edit on storewide-default product keeps toggle off.
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.create'))
+            ->assertOk()
+            ->assertSee('id="hasCustomSubToggle" checked', false);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.edit', $product))
+            ->assertOk()
+            ->assertDontSee('id="hasCustomSubToggle" checked', false)
+            ->assertSee($mapping->cashfree_plan_id);
     }
 }
