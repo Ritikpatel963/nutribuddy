@@ -22,7 +22,13 @@ class IngredientShowcaseContentTest extends TestCase
             ->assertSee('<button class="itab" data-ing="4"> <img src="img/Shankhapushpi.png" alt=""> Shankhapushpi</button>', false)
             ->assertSee('<img class="image-big" src="img/Shankhapushpi.png" alt="Shankhapushpi">', false)
             ->assertSee('<h3 class="ing-name">Shankhapushpi</h3>', false)
-            ->assertDontSee('<h3 class="ing-name">Flaxseed Oil</h3>', false);
+            ->assertDontSee('<h3 class="ing-name">Flaxseed Oil</h3>', false)
+            ->assertSee('data-ing="7"', false)
+            ->assertSee('img/mulethi.webp', false)
+            ->assertSee('<h3 class="ing-name">Mulethi</h3>', false)
+            ->assertSee('data-ing="8"', false)
+            ->assertSee('img/veggi.jpeg', false)
+            ->assertSee('<h3 class="ing-name">Vegetable Extract</h3>', false);
     }
 
     public function test_ingredients_page_view_uses_algal_dha_and_shankhapushpi(): void

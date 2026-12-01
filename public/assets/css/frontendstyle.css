@@ -6613,6 +6613,7 @@ h1.htitle {
 }
 
 .pc-cat {
+    font-family: 'Nunito', sans-serif;
     font-size: .68rem;
     font-weight: 900;
     letter-spacing: 1.8px;
@@ -6633,11 +6634,18 @@ h1.htitle {
 }
 
 .pc-name {
-    font-family: 'Nunito', sans-serif;
-    font-size: 1.35rem;
+    font-family: 'Fredoka', 'Fredoka One', sans-serif;
+    font-size: 1.42rem;
+    font-weight: 600;
+    letter-spacing: -0.3px;
     color: var(--dk);
     margin-bottom: 8px;
-    line-height: 1.25;
+    line-height: 1.24;
+}
+
+.pc-name a {
+    font-family: inherit;
+    font-weight: inherit;
 }
 
 
