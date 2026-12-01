@@ -704,9 +704,22 @@
                     return;
                 }
                 const planId = selectedPlanInput.value;
+                const months = selectedPlanInput.dataset.months || '';
                 const variantId = selectedVariantId || (pdpVariants && pdpVariants[0] ? pdpVariants[0].id : '');
+                if (!variantId) {
+                    if (typeof nbToast === 'function') {
+                        nbToast('Please select a valid product variant.', 'error');
+                    }
+                    return;
+                }
                 const subscribeCheckoutUrl = config.subscribeCheckoutUrl || '/subscribe/checkout';
-                window.location.href = `${subscribeCheckoutUrl}?plan_id=${encodeURIComponent(planId)}&variant_id=${encodeURIComponent(variantId)}`;
+                const params = new URLSearchParams({ variant_id: String(variantId) });
+                if (planId) {
+                    params.set('plan_id', String(planId));
+                } else if (months) {
+                    params.set('months', String(months));
+                }
+                window.location.href = `${subscribeCheckoutUrl}?${params.toString()}`;
             });
         }
 

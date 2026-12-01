@@ -31,20 +31,67 @@ class ProductSubscriptionService
     ) {}
 
     /**
-     * Loads and validates plan, variant, stock, addresses, and GST breakdown for checkout display.
+     * Resolves an active subscription plan and active product variant, enforcing product ownership when scoped.
      *
-     * @return array<string, mixed>
+     * @return array{0: ProductSubscriptionPlan, 1: ProductVariant}
      */
-    public function prepareCheckout(User $user, int $planId, int $variantId, ?int $preferredAddressId = null): array
+    private function resolvePlanAndVariant(int $planId, int $variantId): array
     {
         $plan = ProductSubscriptionPlan::with(['product.taxRate', 'freeGiftVariant.product', 'freeGiftVariant.inventory'])
             ->where('is_active', true)
             ->findOrFail($planId);
 
         $variant = ProductVariant::with(['product.taxRate', 'product.images', 'inventory'])
-            ->where('product_id', $plan->product_id)
             ->where('is_active', true)
+            ->when($plan->product_id !== null, fn ($q) => $q->where('product_id', $plan->product_id))
+            ->whereHas('product', fn ($q) => $q->where('is_active', true))
             ->findOrFail($variantId);
+
+        return [$plan, $variant];
+    }
+
+    /**
+     * Resolves an active plan for a variant when plan_id is omitted (e.g. storewide fallback or ?months=N).
+     */
+    public function resolveFallbackPlanIdForVariant(int $variantId, ?int $months = null): array
+    {
+        $variant = ProductVariant::with('product:id,slug,is_active')
+            ->where('is_active', true)
+            ->whereHas('product', fn ($q) => $q->where('is_active', true))
+            ->findOrFail($variantId);
+
+        $productPlans = ProductSubscriptionPlan::where('product_id', $variant->product_id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('duration_months')
+            ->get();
+
+        $pool = $productPlans->isNotEmpty()
+            ? $productPlans
+            : ProductSubscriptionPlan::whereNull('product_id')
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('duration_months')
+                ->get();
+
+        $matched = ($months && $months > 0)
+            ? ($pool->firstWhere('duration_months', $months) ?? $pool->first())
+            : $pool->first();
+
+        return [
+            'variant' => $variant,
+            'plan_id' => $matched?->id,
+        ];
+    }
+
+    /**
+     * Loads and validates plan, variant, stock, addresses, and GST breakdown for checkout display.
+     *
+     * @return array<string, mixed>
+     */
+    public function prepareCheckout(User $user, int $planId, int $variantId, ?int $preferredAddressId = null): array
+    {
+        [$plan, $variant] = $this->resolvePlanAndVariant($planId, $variantId);
 
         $addresses = $user->customerAddresses()->orderByDesc('is_default_shipping')->latest('id')->get();
         $selectedAddress = $preferredAddressId
@@ -87,14 +134,10 @@ class ProductSubscriptionService
      */
     public function initiate(User $user, array $validated): array
     {
-        $plan = ProductSubscriptionPlan::with(['product.taxRate', 'freeGiftVariant'])
-            ->where('is_active', true)
-            ->findOrFail((int) $validated['plan_id']);
-
-        $variant = ProductVariant::with('product.taxRate')
-            ->where('product_id', $plan->product_id)
-            ->where('is_active', true)
-            ->findOrFail((int) $validated['variant_id']);
+        [$plan, $variant] = $this->resolvePlanAndVariant(
+            (int) $validated['plan_id'],
+            (int) $validated['variant_id']
+        );
 
         $product = $variant->product;
 
@@ -164,11 +207,14 @@ class ProductSubscriptionService
             return [$subscription, $address, $month1Pricing];
         });
 
-        // Reuse pre-stored Cashfree plan ID; only sync lazily if never synced yet.
-        if (empty($plan->cashfree_plan_id) || empty($plan->cashfree_plan_synced_at)) {
+        // Reuse pre-stored Cashfree plan ID for product plans; scope storewide default plans per product on Cashfree.
+        $isProductScoped = $plan->product_id !== null;
+        if (! $isProductScoped || empty($plan->cashfree_plan_id) || empty($plan->cashfree_plan_synced_at)) {
             $plan = $this->cashfree->syncProductPlan($plan, $product);
         }
-        $cashfreePlanId = $plan->cashfree_plan_id ?: $plan->expectedCashfreePlanId();
+        $cashfreePlanId = ($isProductScoped && $plan->cashfree_plan_id)
+            ? $plan->cashfree_plan_id
+            : $plan->expectedCashfreePlanId($product);
         $subscription->forceFill(['cashfree_plan_id' => $cashfreePlanId])->save();
 
         $subscriptionSessionId = null;

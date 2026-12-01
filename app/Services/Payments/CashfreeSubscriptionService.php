@@ -92,9 +92,12 @@ class CashfreeSubscriptionService
         }
 
         $product->loadMissing('taxRate');
-        $planId = $plan->cashfree_plan_id ?: $plan->expectedCashfreePlanId();
+        $isProductScoped = $plan->product_id !== null;
+        $planId = ($isProductScoped && $plan->cashfree_plan_id)
+            ? $plan->cashfree_plan_id
+            : $plan->expectedCashfreePlanId($product);
 
-        if ($plan->cashfree_plan_id !== $planId) {
+        if ($isProductScoped && $plan->cashfree_plan_id !== $planId) {
             $plan->forceFill(['cashfree_plan_id' => $planId])->save();
         }
 
@@ -104,7 +107,9 @@ class CashfreeSubscriptionService
 
         try {
             $this->ensurePlan($plan->buildCashfreePlanPayload($product));
-            $plan->forceFill(['cashfree_plan_synced_at' => now()])->save();
+            if ($isProductScoped) {
+                $plan->forceFill(['cashfree_plan_synced_at' => now()])->save();
+            }
         } catch (\Throwable $e) {
             Log::warning('Cashfree product plan pre-sync deferred.', [
                 'product_subscription_plan_id' => $plan->id,

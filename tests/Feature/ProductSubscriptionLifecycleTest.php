@@ -646,4 +646,94 @@ class ProductSubscriptionLifecycleTest extends TestCase
             ->assertOk()
             ->assertSee($order->invoice_number);
     }
+
+    public function test_storewide_plan_and_empty_plan_id_fallback_checkout(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $user = User::factory()->create(['is_active' => true]);
+        $category = Category::factory()->create();
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Tasty Kadha',
+            'is_active' => true,
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => 'Lemon Ginger / 15pcs',
+            'sku' => 'TASTY-KADHA-15',
+            'price' => 349.00,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+        Inventory::create([
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'stock_qty' => 15,
+            'track_stock' => true,
+            'is_in_stock' => true,
+        ]);
+
+        // When no plans exist in DB at all, empty plan_id redirects cleanly to PDP instead of 404.
+        $this->actingAs($user)
+            ->get(route('subscribe.checkout', [
+                'plan_id' => '',
+                'variant_id' => $variant->id,
+                'months' => 3,
+            ]))
+            ->assertRedirect(route('product.show', $product->slug))
+            ->assertSessionHas('error');
+
+        // Storewide default plan (product_id = null) resolves both empty plan_id (?months=3) and initiate().
+        $globalPlan = ProductSubscriptionPlan::create([
+            'product_id' => null,
+            'duration_months' => 3,
+            'month_1_price' => 649,
+            'recurring_price' => 579,
+            'is_active' => true,
+            'sort_order' => 2,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('subscribe.checkout', [
+                'plan_id' => '',
+                'variant_id' => $variant->id,
+                'months' => 3,
+            ]))
+            ->assertOk()
+            ->assertSee('Tasty Kadha');
+
+        config([
+            'services.cashfree.subscription_app_id' => 'cf-sub-app',
+            'services.cashfree.subscription_secret_key' => 'cf-sub-secret',
+            'services.cashfree.env' => 'sandbox',
+        ]);
+
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/plans' => Http::response(['plan_id' => $globalPlan->expectedCashfreePlanId($product)], 200),
+            'https://sandbox.cashfree.com/pg/subscriptions' => Http::response([
+                'cf_subscription_id' => 'CF_GLOBAL_SUB_1',
+                'subscription_session_id' => 'sub_sess_global_1',
+                'subscription_status' => 'INITIALIZED',
+            ], 200),
+        ]);
+
+        $this->actingAs($user)
+            ->postJson(route('subscribe.initiate'), [
+                'plan_id' => $globalPlan->id,
+                'variant_id' => $variant->id,
+                'use_new_address' => 1,
+                'shipping_name' => 'Global Plan Buyer',
+                'shipping_phone' => '9876543210',
+                'shipping_address_line_1' => '100 Main Road',
+                'shipping_city' => 'Ahmedabad',
+                'shipping_state' => 'Gujarat',
+                'shipping_postal_code' => '380015',
+            ])
+            ->assertOk()
+            ->assertJsonPath('subscription_session_id', 'sub_sess_global_1');
+
+        $created = \App\Models\ProductSubscription::latest('id')->firstOrFail();
+        $this->assertSame($globalPlan->expectedCashfreePlanId($product), $created->cashfree_plan_id);
+        $this->assertNull($globalPlan->fresh()->cashfree_plan_id);
+    }
 }

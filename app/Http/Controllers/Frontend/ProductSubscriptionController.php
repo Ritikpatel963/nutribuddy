@@ -31,6 +31,17 @@ class ProductSubscriptionController extends Controller
         $planId = (int) $request->query('plan_id', 0);
         $variantId = (int) $request->query('variant_id', 0);
         $addressId = $request->query('address_id') ? (int) $request->query('address_id') : null;
+        $months = $request->query('months') ? (int) $request->query('months') : null;
+
+        if ($planId <= 0 && $variantId > 0) {
+            $resolved = $this->subscriptionService->resolveFallbackPlanIdForVariant($variantId, $months);
+            if (! $resolved['plan_id']) {
+                return redirect()
+                    ->route('product.show', $resolved['variant']->product->slug)
+                    ->with('error', 'No active subscription plans are configured for this product yet.');
+            }
+            $planId = (int) $resolved['plan_id'];
+        }
 
         $viewData = $this->subscriptionService->prepareCheckout(
             $request->user(),
