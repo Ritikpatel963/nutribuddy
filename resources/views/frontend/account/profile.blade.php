@@ -77,10 +77,12 @@
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
           </div>
         </div>
+        @if($user->email)
         <div class="hero-email">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
           {{ $user->email }}
         </div>
+        @endif
         <div class="hero-badges">
           <span class="hero-badge badge-member">⭐ Member since {{ $user->created_at->format('Y') }}</span>
           <span class="hero-badge badge-orders">📦 {{ $user->orders()->count() }} Orders placed</span>
@@ -128,9 +130,13 @@
             <div class="row-icon" style="background:var(--skl)">📧</div>
             <div class="row-content">
               <div class="row-label">Email Address</div>
-              <div class="row-value">{{ $user->email }}</div>
+              <div class="row-value">{{ $user->email ?: 'Not provided' }}</div>
             </div>
-            <span class="row-chip chip-done">✓ Verified</span>
+            @if($user->email)
+              <span class="row-chip chip-done">✓ Verified</span>
+            @else
+              <span class="row-chip chip-warn" onclick="openModal()" style="cursor:pointer">+ Add</span>
+            @endif
           </div>
           <div class="info-row">
             <div class="row-icon" style="background:var(--yel)">📱</div>
@@ -341,7 +347,11 @@
       </div>
       <div class="form-group full">
         <label class="form-label">Email Address</label>
-        <input type="email" class="form-input" placeholder="Email" value="{{ $user->email }}" readonly style="opacity:0.7;cursor:not-allowed">
+        @if($user->email)
+          <input type="email" class="form-input" id="editEmail" placeholder="Email" value="{{ $user->email }}" readonly style="opacity:0.7;cursor:not-allowed">
+        @else
+          <input type="email" class="form-input" id="editEmail" placeholder="Add your email address" value="">
+        @endif
       </div>
       <div class="form-group">
         <label class="form-label">Phone Number</label>
@@ -640,6 +650,10 @@ function saveProfile(){
     const formData = new FormData();
     formData.append('first_name', document.getElementById('editFirstName').value.trim());
     formData.append('last_name', document.getElementById('editLastName').value.trim());
+    const emailEl = document.getElementById('editEmail');
+    if (emailEl && !emailEl.readOnly && emailEl.value.trim()) {
+        formData.append('email', emailEl.value.trim());
+    }
     formData.append('phone', document.getElementById('editPhone').value.trim());
     formData.append('dob', document.getElementById('editDob').value);
     formData.append('gender', document.getElementById('editGender').value);

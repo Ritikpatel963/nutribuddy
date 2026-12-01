@@ -36,7 +36,7 @@
         </div>
 
         <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
-            <a href="{{ route('account.orders') }}" style="padding:12px 24px;background:#6b21a8;color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:0.92rem;">
+            <a href="{{ route('order') }}" style="padding:12px 24px;background:#6b21a8;color:#fff;border-radius:10px;text-decoration:none;font-weight:700;font-size:0.92rem;">
                 View Your Orders
             </a>
             <a href="{{ url('/') }}" style="padding:12px 24px;background:#f1f5f9;color:#334155;border-radius:10px;text-decoration:none;font-weight:700;font-size:0.92rem;">

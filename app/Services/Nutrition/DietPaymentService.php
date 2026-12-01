@@ -498,7 +498,7 @@ class DietPaymentService
         return [
             'x-client-id' => config('services.cashfree.app_id'),
             'x-client-secret' => config('services.cashfree.secret_key'),
-            'x-api-version' => config('services.cashfree.api_version', '2025-01-01'),
+            'x-api-version' => config('services.cashfree.api_version', '2026-01-01'),
         ];
     }
 }

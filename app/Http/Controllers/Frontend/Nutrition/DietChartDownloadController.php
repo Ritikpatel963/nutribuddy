@@ -19,11 +19,14 @@ class DietChartDownloadController extends Controller
         try {
             $this->chartDisplay->authorizeChildAccess($child);
             $assessment = $child->assessments()->latest()->first();
-            $dietPlan = $assessment?->dietPlans()->where('status', 'active')->where('review_status', 'approved')->latest()->first()
-                ?? $assessment?->dietPlans()->latest()->first();
+            $dietPlan = $assessment?->dietPlans()
+                ->where('status', 'active')
+                ->where('review_status', 'approved')
+                ->latest()
+                ->first();
 
             if (! $dietPlan) {
-                return redirect()->back()->with('error', 'No diet plan found to download');
+                return redirect()->back()->with('error', 'No approved diet plan found to download.');
             }
 
             $formattedPlan = $this->chartDisplay->formatPlan($dietPlan, $assessment);

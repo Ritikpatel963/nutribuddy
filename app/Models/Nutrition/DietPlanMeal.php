@@ -48,7 +48,8 @@ class DietPlanMeal extends Model
      */
     public function scopeOrderByMealTime($query)
     {
-        $mealOrder = ['Breakfast' => 1, 'Lunch' => 2, 'Snack' => 3, 'Dinner' => 4];
-        return $query->orderByRaw("FIELD(meal_slot, '" . implode("','", array_keys($mealOrder)) . "')");
+        return $query->orderByRaw(
+            "CASE meal_slot WHEN 'Breakfast' THEN 1 WHEN 'Morning Snack' THEN 2 WHEN 'Lunch' THEN 3 WHEN 'Snack' THEN 4 WHEN 'Evening Snack' THEN 5 WHEN 'Dinner' THEN 6 ELSE 99 END"
+        );
     }
 }

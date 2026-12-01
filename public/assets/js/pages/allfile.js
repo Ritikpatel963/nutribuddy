@@ -3367,7 +3367,7 @@ window.addEventListener("DOMContentLoaded", () => {
             }
 
             const cashfree = Cashfree({
-                mode: payload.payment?.mode || config.cashfreeMode || 'sandbox'
+                mode: payload.payment?.mode || 'sandbox'
             });
 
             cashfree.checkout({

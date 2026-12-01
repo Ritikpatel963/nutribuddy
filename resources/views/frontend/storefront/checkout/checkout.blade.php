@@ -26,7 +26,6 @@
             csrfTokenUrl: @json(route('csrf.token')),
         },
         codOtpEnabled: @json(\App\Models\Setting::get('cod_otp_enabled', '1') === '1'),
-        cashfreeMode: @json(\App\Services\Payments\CashfreePaymentService::resolveEnvironment())
     };
 </script>
 

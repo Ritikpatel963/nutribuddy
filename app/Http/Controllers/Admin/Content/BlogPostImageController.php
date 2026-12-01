@@ -12,7 +12,7 @@ class BlogPostImageController extends Controller
     public function upload(UploadBlogPostImageRequest $request)
     {
         if ($request->hasFile('upload')) {
-            $extension = $request->file('upload')->getClientOriginalExtension();
+            $extension = $request->file('upload')->extension() ?: 'bin';
             $fileName = Str::uuid() . '.' . strtolower($extension);
             $path = $request->file('upload')->storeAs('blog-images', $fileName, 'public');
 

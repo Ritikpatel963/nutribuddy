@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Events\OrderPaid;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -28,7 +29,9 @@ class RazorpayOrderPaymentRegressionTest extends TestCase
     public function test_valid_verification_confirms_only_the_matching_local_order(): void
     {
         Event::fake();
+        $user = User::factory()->create();
         $order = Order::factory()->create([
+            'user_id' => $user->id,
             'status' => 'pending',
             'payment_status' => 'pending',
             'payment_method' => 'razorpay',
@@ -51,7 +54,7 @@ class RazorpayOrderPaymentRegressionTest extends TestCase
             ]),
         ]);
 
-        $this->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_gateway_123'))
+        $this->actingAs($user)->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_gateway_123'))
             ->assertOk()
             ->assertExactJson(['success' => true]);
 
@@ -77,7 +80,9 @@ class RazorpayOrderPaymentRegressionTest extends TestCase
     public function test_valid_signature_does_not_confirm_an_uncaptured_or_mismatched_payment(): void
     {
         Event::fake();
+        $user = User::factory()->create();
         $order = Order::factory()->create([
+            'user_id' => $user->id,
             'status' => 'pending',
             'payment_status' => 'pending',
             'payment_method' => 'razorpay',
@@ -100,7 +105,7 @@ class RazorpayOrderPaymentRegressionTest extends TestCase
             ]),
         ]);
 
-        $this->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_gateway_123'))
+        $this->actingAs($user)->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_gateway_123'))
             ->assertStatus(400)
             ->assertJsonPath('success', false);
 
@@ -146,12 +151,15 @@ class RazorpayOrderPaymentRegressionTest extends TestCase
     public function test_valid_signature_for_an_unrelated_gateway_order_cannot_mark_an_order_paid(): void
     {
         Event::fake();
+        $user = User::factory()->create();
         $order = Order::factory()->create([
+            'user_id' => $user->id,
             'status' => 'pending',
             'payment_status' => 'pending',
             'payment_method' => 'razorpay',
         ]);
         $attackerOrder = Order::factory()->create([
+            'user_id' => $user->id,
             'status' => 'pending',
             'payment_status' => 'pending',
             'payment_method' => 'razorpay',
@@ -171,7 +179,7 @@ class RazorpayOrderPaymentRegressionTest extends TestCase
             'gateway_order_id' => 'order_for_some_other_order',
         ]);
 
-        $this->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_for_some_other_order'))
+        $this->actingAs($user)->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_for_some_other_order'))
             ->assertStatus(400)
             ->assertExactJson([
                 'success' => false,
@@ -184,6 +192,60 @@ class RazorpayOrderPaymentRegressionTest extends TestCase
             'payment_status' => 'pending',
         ]);
         $this->assertDatabaseCount('order_status_histories', 0);
+        Event::assertNotDispatched(OrderPaid::class);
+    }
+
+    public function test_guest_cannot_verify_razorpay_payment(): void
+    {
+        Event::fake();
+        $owner = User::factory()->create();
+        $order = Order::factory()->create([
+            'user_id' => $owner->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'payment_method' => 'razorpay',
+            'grand_total' => 250,
+        ]);
+
+        $this->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_gateway_123'))
+            ->assertUnauthorized();
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'payment_status' => 'pending',
+        ]);
+        Event::assertNotDispatched(OrderPaid::class);
+    }
+
+    public function test_user_cannot_verify_another_users_razorpay_order(): void
+    {
+        Event::fake();
+        $owner = User::factory()->create();
+        $attacker = User::factory()->create();
+        $order = Order::factory()->create([
+            'user_id' => $owner->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'payment_method' => 'razorpay',
+            'grand_total' => 250,
+        ]);
+        Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'razorpay',
+            'status' => 'initiated',
+            'amount' => 250,
+            'gateway_order_id' => 'order_gateway_123',
+        ]);
+
+        $this->actingAs($attacker)
+            ->postJson(route('razorpay.verify'), $this->signedPayload($order->id, 'order_gateway_123'))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+        ]);
         Event::assertNotDispatched(OrderPaid::class);
     }
 

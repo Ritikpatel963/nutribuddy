@@ -23,8 +23,8 @@ class ProductReviewUploadRegressionTest extends TestCase
 
     public function test_review_uploads_are_saved_with_the_pending_review_and_existing_redirect_contract(): void
     {
-        $user = User::factory()->create();
         $product = Product::factory()->create();
+        $user = $this->buyerOf($product);
 
         $this->actingAs($user)
             ->post(route('reviews.store', $product), [
@@ -42,6 +42,37 @@ class ProductReviewUploadRegressionTest extends TestCase
         $this->assertCount(1, $review->images);
         Storage::disk('public')->assertExists($review->image_path);
         Storage::disk('public')->assertExists($review->video_path);
+    }
+
+    public function test_non_buyer_and_duplicate_reviewer_cannot_submit_review(): void
+    {
+        $product = Product::factory()->create();
+        $nonBuyer = User::factory()->create();
+        $buyer = $this->buyerOf($product);
+
+        $this->actingAs($nonBuyer)
+            ->post(route('reviews.store', $product), [
+                'rating' => 5,
+                'comment' => 'Never bought this',
+            ])
+            ->assertForbidden();
+
+        ProductReview::create([
+            'product_id' => $product->id,
+            'user_id' => $buyer->id,
+            'rating' => 5,
+            'comment' => 'First review',
+            'is_active' => false,
+        ]);
+
+        $this->actingAs($buyer)
+            ->post(route('reviews.store', $product), [
+                'rating' => 4,
+                'comment' => 'Duplicate review',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('product_reviews', 1);
     }
     
     private function buyerOf(Product $product, string $status = 'delivered'): User

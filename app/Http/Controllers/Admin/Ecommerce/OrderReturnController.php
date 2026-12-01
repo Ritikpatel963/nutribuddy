@@ -40,7 +40,7 @@ class OrderReturnController extends Controller
     public function update(UpdateOrderReturnRequest $request, OrderReturn $orderReturn, OrderReturnAdminService $returns)
     {
         $validated = $request->validated();
-        $orderReturn = $returns->updateStatus($orderReturn, $validated, (int) $request->user()->id);
+        $orderReturn = $returns->updateStatus($orderReturn, $validated, (int) $request->user('admin')->id);
 
         $customerEmail = $orderReturn->order?->customer_email;
         if ($customerEmail) {

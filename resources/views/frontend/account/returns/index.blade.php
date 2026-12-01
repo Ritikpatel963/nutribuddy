@@ -23,35 +23,10 @@
                         <div>
                             <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
                                 <span style="font-family: 'Fredoka One', cursive; font-size: 1.3rem; color: var(--dk);">#{{ $return->return_number }}</span>
-                                <!-- Status Dropdown -->
-                                <div style="position: relative; display: inline-block;">
-                                    <button type="button" onclick="toggleStatusDropdown(this)" 
-                                        class="status-badge {{ $return->status === 'completed' ? 's-delivered' : ($return->status === 'rejected' ? 's-cancelled' : 's-pending') }}" 
-                                        style="font-size: 0.75rem; padding: 6px 14px; border-radius: 50px; font-weight: 800; letter-spacing: 0.5px; border: none; cursor: pointer; display: flex; align-items: center; gap: 6px; background: inherit; color: inherit;">
-                                        {{ strtoupper($return->status) }}
-                                        <svg class="return-page-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
-                                    </button>
-                                    <div class="status-dropdown" style="display: none; position: absolute; top: 100%; right: 0; background: white; border: 1.5px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); min-width: 200px; z-index: 1000; margin-top: 8px;">
-                                        <div style="padding: 12px 0;">
-                                            <div class="status-option" data-status="pending" style="padding: 12px 20px; cursor: pointer; transition: all 0.2s; {{ $return->status === 'pending' ? 'background: var(--pkl); color: var(--pk);' : 'color: #555;' }}" onmouseover="this.style.background='var(--cr)'" onmouseout="this.style.background='{{ $return->status === 'pending' ? 'var(--pkl)' : 'transparent' }}'">
-                                                <svg class="return-page-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg> Pending
-                                                <span style="display: block; font-size: 0.7rem; color: #999; margin-top: 2px;">Waiting for approval</span>
-                                            </div>
-                                            <div class="status-option" data-status="approved" style="padding: 12px 20px; cursor: pointer; transition: all 0.2s; {{ $return->status === 'approved' ? 'background: var(--mnl); color: var(--mn);' : 'color: #555;' }}" onmouseover="this.style.background='var(--cr)'" onmouseout="this.style.background='{{ $return->status === 'approved' ? 'var(--mnl)' : 'transparent' }}'">
-                                                <svg class="return-page-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="m7.5 12.5 3 3 6-7" /></svg> Approved
-                                                <span style="display: block; font-size: 0.7rem; color: #999; margin-top: 2px;">Return approved & in progress</span>
-                                            </div>
-                                            <div class="status-option" data-status="rejected" style="padding: 12px 20px; cursor: pointer; transition: all 0.2s; {{ $return->status === 'rejected' ? 'background: #ffebee; color: #e11d48;' : 'color: #555;' }}" onmouseover="this.style.background='var(--cr)'" onmouseout="this.style.background='{{ $return->status === 'rejected' ? '#ffebee' : 'transparent' }}'">
-                                                <svg class="return-page-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" /></svg> Rejected
-                                                <span style="display: block; font-size: 0.7rem; color: #999; margin-top: 2px;">Return request rejected</span>
-                                            </div>
-                                            <div class="status-option" data-status="completed" style="padding: 12px 20px; cursor: pointer; transition: all 0.2s; {{ $return->status === 'completed' ? 'background: var(--mnl); color: var(--mn);' : 'color: #555;' }}" onmouseover="this.style.background='var(--cr)'" onmouseout="this.style.background='{{ $return->status === 'completed' ? 'var(--mnl)' : 'transparent' }}'">
-                                                <svg class="return-page-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18" /></svg> Refund Processed
-                                                <span style="display: block; font-size: 0.7rem; color: #999; margin-top: 2px;">Completed & refund sent</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                                <span class="status-badge {{ $return->status === 'completed' ? 's-delivered' : ($return->status === 'rejected' ? 's-cancelled' : 's-pending') }}"
+                                    style="font-size: 0.75rem; padding: 6px 14px; border-radius: 50px; font-weight: 800; letter-spacing: 0.5px; display: inline-flex; align-items: center; gap: 6px;">
+                                    {{ strtoupper($return->status) }}
+                                </span>
                             </div>
                             <div style="display: flex; flex-direction: column; gap: 6px;">
                                 <p style="margin: 0; color: #555; font-size: 0.95rem; font-weight: 600;">
@@ -77,18 +52,6 @@
                                 <svg class="return-page-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg> Return Progress
                             </strong>
                             <div style="background: white; border: 1.5px solid var(--border); border-radius: 14px; padding: 20px; position: relative;">
-                                <!-- Dropdown Select -->
-                                <div style="margin-bottom: 20px;">
-                                    <label style="display: block; font-size: 0.85rem; font-weight: 700; color: #666; margin-bottom: 10px;">Current Status:</label>
-                                    <select id="returnStatusSelect-{{ $return->id }}" style="width: 100%; padding: 12px 16px; border: 2px solid var(--border); border-radius: 10px; font-size: 1rem; font-weight: 700; color: var(--dk); background: white; cursor: pointer; transition: all 0.2s;" onchange="updateReturnStatus({{ $return->id }}, this.value)">
-                                        <option value="pending" {{ $return->status === 'pending' ? 'selected' : '' }}>Pickup Scheduled</option>
-                                        <option value="approved" {{ $return->status === 'approved' ? 'selected' : '' }}>Pickup Done</option>
-                                        <option value="in_transit" {{ $return->status === 'in_transit' ? 'selected' : '' }}>In Transit</option>
-                                        <option value="received" {{ $return->status === 'received' ? 'selected' : '' }}>Product Received</option>
-                                        <option value="completed" {{ $return->status === 'completed' ? 'selected' : '' }}>Refund Processed</option>
-                                    </select>
-                                </div>
-
                                 <!-- Visual Timeline -->
                                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
                                     @php
@@ -106,12 +69,12 @@
                                     @foreach($stageOrder as $index => $stage)
                                         @php
                                             $stageInfo = $stages[$stage];
-                                            $isCompleted = $index <= $currentIndex;
-                                            $isCurrent = $index === $currentIndex;
+                                            $isCompleted = $currentIndex !== false && $index <= $currentIndex;
+                                            $isCurrent = $currentIndex !== false && $index === $currentIndex;
                                         @endphp
                                         <div style="flex: 1; display: flex; flex-direction: column; align-items: center; position: relative;">
                                             <!-- Stage Circle -->
-                                            <div style="width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: {{ $isCompleted ? 'var(--pu)' : '#9ca3af' }}; background: {{ $isCompleted ? $stageInfo['color'] : '#f0f0f0' }}; border: 2.5px solid {{ $isCompleted ? ($isCurrent ? 'var(--pk)' : 'var(--mn)') : '#ddd' }}; margin-bottom: 10px; box-shadow: {{ $isCurrent ? '0 0 15px rgba(255, 77, 143, 0.3)' : 'none' }}; transition: all 0.3s; cursor: pointer;" onclick="document.getElementById('returnStatusSelect-{{ $return->id }}').value = '{{ $stage }}'; updateReturnStatus({{ $return->id }}, '{{ $stage }}');" title="Click to set status">
+                                            <div style="width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: {{ $isCompleted ? 'var(--pu)' : '#9ca3af' }}; background: {{ $isCompleted ? $stageInfo['color'] : '#f0f0f0' }}; border: 2.5px solid {{ $isCompleted ? ($isCurrent ? 'var(--pk)' : 'var(--mn)') : '#ddd' }}; margin-bottom: 10px; box-shadow: {{ $isCurrent ? '0 0 15px rgba(255, 77, 143, 0.3)' : 'none' }}; transition: all 0.3s;">
                                                 <svg class="return-page-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                                                     @switch($stage)
                                                         @case('pending')<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />@break
@@ -197,61 +160,3 @@
         </div>
     </div>
 @endsection
-
-<script>
-    function toggleStatusDropdown(button) {
-        const dropdown = button.nextElementSibling;
-        const isOpen = dropdown.style.display !== 'none';
-        
-        // Close all dropdowns first
-        document.querySelectorAll('.status-dropdown').forEach(d => {
-            d.style.display = 'none';
-        });
-        
-        // Toggle current dropdown
-        if (!isOpen) {
-            dropdown.style.display = 'block';
-        }
-    }
-    
-    // Close dropdown when clicking outside
-    document.addEventListener('click', function(event) {
-        if (!event.target.closest('.status-dropdown') && !event.target.closest('.status-badge')) {
-            document.querySelectorAll('.status-dropdown').forEach(d => {
-                d.style.display = 'none';
-            });
-        }
-    });
-
-    // Update return status
-    function updateReturnStatus(returnId, newStatus) {
-        // Show loading
-        nbToast('Updating return status...', 'info');
-        
-        // Make API request
-        fetch(`/user/orders/returns/${returnId}/status`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                'Accept': 'application/json'
-            },
-            body: JSON.stringify({
-                status: newStatus
-            })
-        })
-        .then(response => {
-            if (response.ok) {
-                nbToast('Return status updated successfully!', 'success');
-                // Reload page to reflect changes
-                setTimeout(() => location.reload(), 1000);
-            } else {
-                nbToast('Failed to update status. Please try again.', 'error');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            nbToast('An error occurred. Please try again.', 'error');
-        });
-    }
-</script>

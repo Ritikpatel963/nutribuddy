@@ -83,7 +83,7 @@ class OrderController extends Controller
     public function updateStatus(UpdateOrderStatusRequest $request, Order $order, OrderWorkflowService $workflow): RedirectResponse
     {
         $validated = $request->validated();
-        if (! $workflow->updateStatusByAdmin($order, $validated, (int) $request->user()->id)) {
+        if (! $workflow->updateStatusByAdmin($order, $validated, (int) $request->user('admin')->id)) {
             return back()->with('error', 'Invalid order status transition.');
         }
 

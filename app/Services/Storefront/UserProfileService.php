@@ -21,6 +21,9 @@ class UserProfileService
             'gender' => $data['gender'] ?? null,
             'bio' => $data['bio'] ?? null,
         ];
+        if (! $user->email && ! empty($data['email'])) {
+            $attributes['email'] = trim((string) $data['email']);
+        }
         $newAvatar = $avatar?->store('avatars', 'public');
         $previousAvatar = $user->avatar;
         if ($newAvatar) {

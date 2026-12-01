@@ -120,6 +120,7 @@ class GeneralSettingController extends Controller
     {
         $settings = [
             'phone_login_enabled'  => Setting::get('phone_login_enabled', '1'),
+            'aisensy_otp_campaign' => Setting::get(\App\Services\Notifications\AiSensyService::SETTING_OTP_CAMPAIGN, ''),
             'google_login_enabled' => Setting::get('google_login_enabled', '0'),
             'google_client_id'     => Setting::get('google_client_id', ''),
             'google_client_secret' => Setting::get('google_client_secret', ''),
@@ -133,6 +134,13 @@ class GeneralSettingController extends Controller
         $validated = $request->validated();
 
         Setting::set('phone_login_enabled', $request->has('phone_login_enabled') ? '1' : '0', 'auth');
+        if ($request->has('aisensy_otp_campaign')) {
+            Setting::set(
+                \App\Services\Notifications\AiSensyService::SETTING_OTP_CAMPAIGN,
+                trim((string) ($validated['aisensy_otp_campaign'] ?? '')),
+                'notifications'
+            );
+        }
         Setting::set('google_login_enabled', $request->has('google_login_enabled') ? '1' : '0', 'auth');
         Setting::set('google_client_id', $validated['google_client_id'] ?? '', 'auth');
         Setting::set('google_client_secret', $validated['google_client_secret'] ?? '', 'auth');

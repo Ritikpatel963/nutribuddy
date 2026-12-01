@@ -60,9 +60,11 @@ Route::get('/contact', [FrontendContactController::class, 'index'])->name('conta
 Route::post('/contact', [FrontendContactController::class, 'store'])->middleware('throttle:form-submit')->name('contact.store');
 
 // Product Subscribe & Save Pipeline (Isolated Pipeline)
-Route::get('/subscribe/checkout', [ProductSubscriptionController::class, 'checkout'])->name('subscribe.checkout');
-Route::post('/subscribe/initiate', [ProductSubscriptionController::class, 'initiate'])->name('subscribe.initiate');
-Route::get('/subscribe/payment/return', [ProductSubscriptionController::class, 'return'])->name('subscribe.return');
+Route::middleware('auth')->group(function () {
+    Route::get('/subscribe/checkout', [ProductSubscriptionController::class, 'checkout'])->name('subscribe.checkout');
+    Route::post('/subscribe/initiate', [ProductSubscriptionController::class, 'initiate'])->name('subscribe.initiate');
+    Route::get('/subscribe/payment/return', [ProductSubscriptionController::class, 'return'])->name('subscribe.return');
+});
 Route::post('/webhooks/cashfree/product-subscription', [ProductSubscriptionWebhookController::class, 'handle'])->name('webhooks.cashfree.product-subscription');
 Route::post('/newsletter/subscribe', [FrontendNewsletterSubscriberController::class, 'store'])->middleware('throttle:form-submit')->name('newsletter.subscribe');
 

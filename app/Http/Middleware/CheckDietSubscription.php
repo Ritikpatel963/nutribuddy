@@ -31,7 +31,7 @@ class CheckDietSubscription
         }
 
         if (! $slug) {
-            return redirect()->route('user.subscription')->with('error', $message);
+            return redirect()->route('subscription')->with('error', $message);
         }
 
         if ($feature && ! PlanAccess::allows($slug, $feature)) {

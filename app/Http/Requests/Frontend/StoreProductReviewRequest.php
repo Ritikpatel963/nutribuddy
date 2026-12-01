@@ -2,13 +2,28 @@
 
 namespace App\Http\Requests\Frontend;
 
+use App\Models\Product;
+use App\Services\Storefront\ProductReviewService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductReviewRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        $user = $this->user();
+        if (! $user) {
+            return false;
+        }
+
+        $product = $this->route('product');
+        if (! $product instanceof Product) {
+            return false;
+        }
+
+        $reviews = app(ProductReviewService::class);
+
+        return $reviews->hasPurchased($product, (int) $user->id)
+            && ! $reviews->existingReview($product, (int) $user->id);
     }
 
     public function rules(): array

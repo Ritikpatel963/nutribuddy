@@ -41,7 +41,7 @@ class AuthController extends Controller
             $user = User::create([
                 'name' => 'Customer '.substr($phone, -4),
                 'phone' => $phone,
-                'email' => $phone.'@nutribuddy.com',
+                'email' => null,
                 'password' => Hash::make(Str::random(16)),
                 'role' => 'customer',
             ]);

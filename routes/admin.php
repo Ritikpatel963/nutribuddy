@@ -379,5 +379,6 @@ Route::middleware(['auth:admin', 'permission:manage administration,admin'])
     ->name('admin.system.')
     ->group(function () {
         Route::get('notification-templates', [NotificationTemplateController::class, 'index'])->name('notification-templates.index');
+        Route::put('notification-templates/aisensy-campaigns', [NotificationTemplateController::class, 'updateCampaigns'])->name('notification-templates.campaigns.update');
         Route::put('notification-templates/{template}', [NotificationTemplateController::class, 'update'])->name('notification-templates.update');
     });

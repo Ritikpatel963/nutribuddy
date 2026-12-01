@@ -30,6 +30,35 @@
         </div>
     </div>
 
+    <div class="card border-0 radius-12 mb-24">
+        <div class="card-header"><h6 class="mb-0">Direct WhatsApp Campaigns (OTP &amp; Online Payment)</h6></div>
+        <div class="card-body p-24">
+            <form method="POST" action="{{ route('admin.system.notification-templates.campaigns.update') }}">
+                @csrf
+                @method('PUT')
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">OTP Verification Campaign Name</label>
+                        <input type="text" name="aisensy_otp_campaign" class="form-control" maxlength="100"
+                            value="{{ old('aisensy_otp_campaign', $directCampaigns['aisensy_otp_campaign'] ?? '') }}"
+                            placeholder="e.g. customer_otp_verification">
+                        <small class="text-secondary-light">Used for customer login OTP and COD order OTP (expects 1 param: <code>{otp}</code>).</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Order Paid (Online Payment) Campaign Name</label>
+                        <input type="text" name="aisensy_order_paid_campaign" class="form-control" maxlength="100"
+                            value="{{ old('aisensy_order_paid_campaign', $directCampaigns['aisensy_order_paid_campaign'] ?? '') }}"
+                            placeholder="e.g. order_paid_confirmation">
+                        <small class="text-secondary-light">Sent when Cashfree or Razorpay confirms payment (expects: name, order number, amount, link).</small>
+                    </div>
+                </div>
+                <div class="mt-16">
+                    <button type="submit" class="btn btn-primary-600 btn-sm">Save Campaigns</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     @foreach ($events as $eventKey => $event)
         <div class="card border-0 radius-12 mb-24">
             <div class="card-header"><h6 class="mb-0">{{ $event['label'] }}</h6></div>

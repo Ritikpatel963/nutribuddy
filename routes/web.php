@@ -29,7 +29,7 @@ Route::prefix('/payment/cashfree')->name('cashfree.')->group(function () {
 });
 
 Route::prefix('/payment/razorpay')->name('razorpay.')->group(function () {
-    Route::post('/verify', [RazorpayPaymentController::class, 'verify'])->name('verify');
+    Route::post('/verify', [RazorpayPaymentController::class, 'verify'])->middleware('auth')->name('verify');
     Route::post('/webhook', [RazorpayWebhookController::class, 'handle'])->name('webhook');
 });
 

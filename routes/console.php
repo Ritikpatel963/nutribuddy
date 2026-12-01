@@ -12,3 +12,4 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('diet:expire-subscriptions')->daily();
 Schedule::command('coins:unlock-pending')->hourly();
 Schedule::command('coins:expire')->daily();
+Schedule::command('orders:release-expired-online')->everyFifteenMinutes();

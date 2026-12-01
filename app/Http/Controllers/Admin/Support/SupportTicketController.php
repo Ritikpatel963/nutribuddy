@@ -58,7 +58,7 @@ class SupportTicketController extends Controller
     public function reply(ReplySupportTicketRequest $request, SupportTicket $supportTicket): RedirectResponse
     {
         $supportTicket->messages()->create([
-            'user_id' => auth()->id(),
+            'user_id' => $request->user('admin')?->id,
             'is_admin' => true,
             'message' => $request->message,
         ]);

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin\System;
 use App\Http\Controllers\Controller;
 use App\Models\NotificationLog;
 use App\Models\NotificationTemplate;
+use App\Models\Setting;
+use App\Services\Notifications\AiSensyService;
 use App\Support\NotificationEvents;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +21,32 @@ class NotificationTemplateController extends Controller
             'templates' => NotificationTemplate::all()->groupBy('event')->map->keyBy('channel'),
             'placeholders' => NotificationEvents::placeholders(),
             'logs' => NotificationLog::with('order:id,order_number')->latest('id')->limit(40)->get(),
+            'directCampaigns' => [
+                AiSensyService::SETTING_OTP_CAMPAIGN => (string) Setting::get(AiSensyService::SETTING_OTP_CAMPAIGN, ''),
+                AiSensyService::SETTING_ORDER_PAID_CAMPAIGN => (string) Setting::get(AiSensyService::SETTING_ORDER_PAID_CAMPAIGN, ''),
+            ],
         ]);
+    }
+
+    public function updateCampaigns(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            AiSensyService::SETTING_OTP_CAMPAIGN => ['nullable', 'string', 'max:100'],
+            AiSensyService::SETTING_ORDER_PAID_CAMPAIGN => ['nullable', 'string', 'max:100'],
+        ]);
+
+        Setting::set(
+            AiSensyService::SETTING_OTP_CAMPAIGN,
+            trim((string) ($data[AiSensyService::SETTING_OTP_CAMPAIGN] ?? '')),
+            'notifications'
+        );
+        Setting::set(
+            AiSensyService::SETTING_ORDER_PAID_CAMPAIGN,
+            trim((string) ($data[AiSensyService::SETTING_ORDER_PAID_CAMPAIGN] ?? '')),
+            'notifications'
+        );
+
+        return back()->with('success', 'WhatsApp campaigns saved.');
     }
 
     public function update(Request $request, NotificationTemplate $template): RedirectResponse
