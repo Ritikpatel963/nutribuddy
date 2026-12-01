@@ -5,10 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
-
-
-
     <div class="card basic-data-table border-0 radius-12 mb-24">
         <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div class="d-flex align-items-center gap-3">
@@ -25,6 +21,9 @@
                 </form>
             </div>
             <div class="d-flex align-items-center gap-2">
+                <a href="{{ route('admin.ecommerce.combos.index') }}" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1">
+                    <iconify-icon icon="solar:box-minimalistic-bold-duotone"></iconify-icon> Combo Packs
+                </a>
                 <a href="{{ route('admin.ecommerce.products.trash') }}" class="btn btn-sm btn-outline-danger-600">
                     <i class="fas fa-trash"></i> Trash
                     @if(($trashCount ?? 0) > 0)
@@ -70,6 +69,9 @@
                                             @if($product->is_featured)
                                                 <span class="badge text-xs bg-warning-100 text-warning-600 px-2 fw-medium">Featured</span>
                                             @endif
+                                            @if($product->is_combo)
+                                                <a href="{{ route('admin.ecommerce.combos.edit', $product) }}" class="badge text-xs bg-success-100 text-success-700 px-2 fw-medium text-decoration-none">Combo Pack</a>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>
@@ -101,6 +103,15 @@
                                 </td>
                                 <td class="text-end">
                                     <div class="d-flex align-items-center justify-content-end gap-2">
+                                           <a href="{{ route('admin.ecommerce.products.preview', $product) }}" target="_blank" rel="noopener"
+                                            class="btn btn-sm btn-outline-secondary radius-8 d-inline-flex align-items-center gap-1" title="Preview on desktop">
+                                             <iconify-icon icon="lucide:monitor"></iconify-icon> Preview
+                                        </a>
+                                         <a href="{{ route('admin.ecommerce.products.preview', $product) }}"
+                                           onclick="window.open(this.href, 'productPreviewMobile', 'width=420,height=860,resizable=yes,scrollbars=yes'); return false;"
+                                          class="btn btn-sm btn-outline-secondary radius-8 d-inline-flex align-items-center gap-1" title="Preview at phone width">
+                                          <iconify-icon icon="lucide:smartphone"></iconify-icon> Mobile
+                                        </a>
                                         <a href="{{ route('admin.ecommerce.products.edit', $product) }}" class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1">
                                             <iconify-icon icon="lucide:edit"></iconify-icon> Edit
                                         </a>

@@ -30,149 +30,129 @@
     const pdpFallbackCartMeta = config.fallbackCartMeta || {};
     const checkoutUrl = config.checkoutUrl || '/checkout';
 
-    function changePdpImage(el, src) {
+    function isSubscriptionPreviewSelected() {
+        return document.querySelector('input[name="pdpPurchaseOption"]:checked')?.value === 'subscribe';
+    }
+
+    function changePdpImage(el, src, imageNumber = null) {
         const mainImage = document.getElementById('mainPdpImage');
         if (!mainImage || !src) return;
 
         mainImage.src = src;
         document.dispatchEvent(new CustomEvent('nb:pdp-image-changed', { detail: { src } }));
-        document.querySelectorAll('.thumb').forEach(t => t.classList.remove('active'));
+        const thumbs = Array.from(document.querySelectorAll('.pdp-gallery .thumb'));
+        thumbs.forEach(t => t.classList.remove('active'));
         if (el) {
             el.classList.add('active');
-            el.scrollIntoView({
-                behavior: 'smooth',
-                block: 'nearest',
-                inline: 'center'
-            });
-        }
-    }
+            const thumbRow = el.closest('.thumb-row');
+            if (thumbRow) {
+                const rowRect = thumbRow.getBoundingClientRect();
+                const thumbRect = el.getBoundingClientRect();
 
-    function initPdpImageZoom() {
-        const gallery = document.querySelector('.pdp-gallery');
-        const source = document.querySelector('.pdp-zoom-source');
-        const mainImage = document.getElementById('mainPdpImage');
-        const lens = source?.querySelector('.pdp-zoom-lens');
-        const result = gallery?.querySelector('.pdp-zoom-result');
-
-        if (!gallery || !source || !mainImage || !lens || !result) return;
-
-        const zoom = Number(source.dataset.zoom || 2.25);
-        let activePointerId = null;
-        let lastPoint = null;
-
-        function clamp(value, min, max) {
-            return Math.min(Math.max(value, min), max);
-        }
-
-        function syncBackground() {
-            const src = mainImage.currentSrc || mainImage.src || '';
-            result.style.backgroundImage = src ? `url("${src}")` : '';
-        }
-
-        function hideZoom() {
-            gallery.classList.remove('is-zooming');
-            source.classList.remove('is-zooming');
-            activePointerId = null;
-            lastPoint = null;
-        }
-
-        function updateZoom(clientX, clientY) {
-            const imageRect = mainImage.getBoundingClientRect();
-            const sourceRect = source.getBoundingClientRect();
-
-            if (!imageRect.width || !imageRect.height) {
-                hideZoom();
-                return;
+                if (window.matchMedia('(max-width: 900px)').matches) {
+                    thumbRow.scrollTo({
+                        left: thumbRow.scrollLeft + thumbRect.left - rowRect.left - (thumbRow.clientWidth - thumbRect.width) / 2,
+                        behavior: 'smooth'
+                    });
+                } else {
+                    thumbRow.scrollTo({
+                        top: thumbRow.scrollTop + thumbRect.top - rowRect.top - (thumbRow.clientHeight - thumbRect.height) / 2,
+                        behavior: 'smooth'
+                    });
+                }
             }
-
-            syncBackground();
-            gallery.classList.add('is-zooming');
-            source.classList.add('is-zooming');
-
-            const rawLensSize = lens.offsetWidth || 118;
-            const lensSize = Math.max(48, Math.min(rawLensSize, imageRect.width, imageRect.height));
-            const relativeX = clamp(clientX - imageRect.left, 0, imageRect.width);
-            const relativeY = clamp(clientY - imageRect.top, 0, imageRect.height);
-            const lensX = clamp(relativeX - lensSize / 2, 0, imageRect.width - lensSize);
-            const lensY = clamp(relativeY - lensSize / 2, 0, imageRect.height - lensSize);
-            const sourceOffsetX = imageRect.left - sourceRect.left;
-            const sourceOffsetY = imageRect.top - sourceRect.top;
-
-            lens.style.width = `${lensSize}px`;
-            lens.style.height = `${lensSize}px`;
-            lens.style.left = `${sourceOffsetX + lensX}px`;
-            lens.style.top = `${sourceOffsetY + lensY}px`;
-
-            const resultRect = result.getBoundingClientRect();
-            const resultWidth = resultRect.width || 320;
-            const resultHeight = resultRect.height || resultWidth;
-            const backgroundWidth = imageRect.width * zoom;
-            const backgroundHeight = imageRect.height * zoom;
-            const focusX = lensX + lensSize / 2;
-            const focusY = lensY + lensSize / 2;
-            const maxOffsetX = Math.max(0, backgroundWidth - resultWidth);
-            const maxOffsetY = Math.max(0, backgroundHeight - resultHeight);
-            const offsetX = clamp(focusX * zoom - resultWidth / 2, 0, maxOffsetX);
-            const offsetY = clamp(focusY * zoom - resultHeight / 2, 0, maxOffsetY);
-
-            result.style.backgroundSize = `${backgroundWidth}px ${backgroundHeight}px`;
-            result.style.backgroundPosition = `-${offsetX}px -${offsetY}px`;
-            lastPoint = { clientX, clientY };
         }
-
-        source.addEventListener('pointerenter', event => {
-            if (event.pointerType === 'touch') return;
-            updateZoom(event.clientX, event.clientY);
-        });
-
-        source.addEventListener('pointermove', event => {
-            if (event.pointerType === 'touch' && activePointerId !== event.pointerId) return;
-            if (event.pointerType === 'touch') event.preventDefault();
-            updateZoom(event.clientX, event.clientY);
-        });
-
-        source.addEventListener('pointerleave', event => {
-            if (event.pointerType !== 'touch') hideZoom();
-        });
-
-        source.addEventListener('pointerdown', event => {
-            if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
-            activePointerId = event.pointerId;
-            source.setPointerCapture?.(event.pointerId);
-            event.preventDefault();
-            updateZoom(event.clientX, event.clientY);
-        });
-
-        source.addEventListener('pointerup', event => {
-            if (activePointerId === event.pointerId) hideZoom();
-        });
-
-        source.addEventListener('pointercancel', event => {
-            if (activePointerId === event.pointerId) hideZoom();
-        });
-
-        mainImage.addEventListener('load', () => {
-            syncBackground();
-            if (lastPoint) updateZoom(lastPoint.clientX, lastPoint.clientY);
-        });
-
-        document.addEventListener('nb:pdp-image-changed', () => {
-            syncBackground();
-            hideZoom();
-        });
-
-        window.addEventListener('resize', () => {
-            if (lastPoint) updateZoom(lastPoint.clientX, lastPoint.clientY);
-        });
-
-        syncBackground();
+        const index = imageNumber || thumbs.indexOf(el) + 1;
+        const count = document.querySelector('[data-gallery-count]');
+        if (count && index > 0) count.textContent = `${index} / ${thumbs.length}`;
     }
 
     function initPdpGallerySwipe() {
         const galleryTarget = document.querySelector('.pdp-gallery .main-img-wrap .p-image');
         const mainImage = document.getElementById('mainPdpImage');
         const thumbs = Array.from(document.querySelectorAll('.pdp-gallery .thumb'));
-        if (!galleryTarget || !mainImage || thumbs.length < 2) return;
+        if (!galleryTarget || !mainImage) return;
+
+        const moveGallery = direction => {
+            if (thumbs.length < 2) return;
+            const current = Math.max(0, thumbs.findIndex(thumb => thumb.classList.contains('active')));
+            const next = (current + direction + thumbs.length) % thumbs.length;
+            const nextThumb = thumbs[next];
+            changePdpImage(nextThumb, nextThumb.querySelector('img')?.src, next + 1);
+        };
+
+        document.querySelector('[data-gallery-prev]')?.addEventListener('click', () => moveGallery(-1));
+        document.querySelector('[data-gallery-next]')?.addEventListener('click', () => moveGallery(1));
+
+        const dialog = document.querySelector('[data-gallery-dialog]');
+        const dialogImage = dialog?.querySelector('img');
+        const dialogCount = dialog?.querySelector('[data-gallery-dialog-count]');
+        const dialogPrev = dialog?.querySelector('[data-gallery-dialog-prev]');
+        const dialogNext = dialog?.querySelector('[data-gallery-dialog-next]');
+        let customCursorWasEnabled = false;
+
+        const getActiveGalleryIndex = () => {
+            const activeIndex = thumbs.findIndex(thumb => thumb.classList.contains('active'));
+            if (activeIndex >= 0) return activeIndex;
+
+            const currentSrc = mainImage.getAttribute('src') || '';
+            const matchedIndex = thumbs.findIndex(thumb => thumb.querySelector('img')?.getAttribute('src') === currentSrc);
+            return matchedIndex >= 0 ? matchedIndex : 0;
+        };
+
+        const syncGalleryDialog = () => {
+            if (!dialogImage) return;
+
+            const index = getActiveGalleryIndex();
+            const total = Math.max(1, thumbs.length);
+            dialogImage.src = mainImage.currentSrc || mainImage.src;
+            if (dialogCount) dialogCount.textContent = `${index + 1} / ${total}`;
+            if (dialogPrev) dialogPrev.disabled = total < 2;
+            if (dialogNext) dialogNext.disabled = total < 2;
+        };
+
+        const restoreCustomCursor = () => {
+            if (customCursorWasEnabled) {
+                document.body.classList.add('has-custom-cursor');
+            }
+            customCursorWasEnabled = false;
+        };
+
+        const openGalleryDialog = () => {
+            if (!dialog || !dialogImage) return;
+            syncGalleryDialog();
+            customCursorWasEnabled = document.body.classList.contains('has-custom-cursor');
+            document.body.classList.remove('has-custom-cursor');
+
+            if (typeof dialog.showModal === 'function') {
+                dialog.showModal();
+            } else {
+                dialog.setAttribute('open', '');
+            }
+        };
+
+        document.querySelector('[data-gallery-zoom]')?.addEventListener('click', openGalleryDialog);
+        document.querySelector('[data-gallery-close]')?.addEventListener('click', () => dialog?.close());
+        dialogPrev?.addEventListener('click', () => {
+            if (thumbs.length < 2) return;
+            const nextIndex = (getActiveGalleryIndex() - 1 + thumbs.length) % thumbs.length;
+            const nextThumb = thumbs[nextIndex];
+            changePdpImage(nextThumb, nextThumb.querySelector('img')?.src, nextIndex + 1);
+            syncGalleryDialog();
+        });
+        dialogNext?.addEventListener('click', () => {
+            if (thumbs.length < 2) return;
+            const nextIndex = (getActiveGalleryIndex() + 1) % thumbs.length;
+            const nextThumb = thumbs[nextIndex];
+            changePdpImage(nextThumb, nextThumb.querySelector('img')?.src, nextIndex + 1);
+            syncGalleryDialog();
+        });
+        dialog?.addEventListener('close', restoreCustomCursor);
+        dialog?.addEventListener('click', event => {
+            if (event.target === dialog) dialog.close();
+        });
+
+        if (thumbs.length < 2) return;
 
         let startX = 0;
         let startY = 0;
@@ -190,14 +170,6 @@
             const currentSrc = mainImage.getAttribute('src') || '';
             const matchedIndex = thumbs.findIndex(thumb => thumb.querySelector('img')?.getAttribute('src') === currentSrc);
             return matchedIndex >= 0 ? matchedIndex : 0;
-        }
-
-        function moveGallery(direction) {
-            const current = activeThumbIndex();
-            const next = (current + direction + thumbs.length) % thumbs.length;
-            const nextThumb = thumbs[next];
-            const nextSrc = nextThumb.querySelector('img')?.getAttribute('src');
-            changePdpImage(nextThumb, nextSrc);
         }
 
         function onStart(event, mode = '') {
@@ -292,38 +264,40 @@
         return pdpVariants.find(variant => sameAttributes(variant, pdpSelectedAttributes)) || null;
     }
 
-    function syncPdpOptionButtons() {
-        document.querySelectorAll('.pdp-option-btn').forEach(item => {
-            const attr = item.dataset.attribute;
-            const val = item.dataset.value;
-            const selVal = getAttrValue(pdpSelectedAttributes, attr);
-            const isActive = selVal !== undefined && String(selVal).toLowerCase().trim() === String(val).toLowerCase().trim();
-            item.classList.toggle('active', isActive);
+    function syncPdpOptionSelects() {
+        document.querySelectorAll('[data-pdp-variant-select]').forEach(select => {
+            const selectedValue = getAttrValue(pdpSelectedAttributes, select.dataset.attribute);
+            if (selectedValue !== undefined) {
+                select.value = String(selectedValue);
+            }
         });
     }
 
     function updateVariantAvailability() {
-        document.querySelectorAll('.pdp-option-btn').forEach(button => {
-            const attribute = button.dataset.attribute;
-            const value = button.dataset.value;
+        document.querySelectorAll('[data-pdp-variant-select]').forEach(select => {
+            const attribute = select.dataset.attribute;
 
-            const possible = pdpVariants.some(variant => {
-                const vAttrs = variant.attributes || {};
-                const vVal = getAttrValue(vAttrs, attribute);
-                if (vVal === undefined) return false;
+            Array.from(select.options).forEach(option => {
+                const value = option.value;
+                const possible = pdpVariants.some(variant => {
+                    const vAttrs = variant.attributes || {};
+                    const vVal = getAttrValue(vAttrs, attribute);
+                    if (vVal === undefined) return false;
 
-                return Object.keys(vAttrs).every(key => {
-                    if (key.toLowerCase().trim() === String(attribute).toLowerCase().trim()) {
-                        return String(vAttrs[key] ?? '').toLowerCase().trim() === String(value).toLowerCase().trim();
-                    }
-                    const selVal = getAttrValue(pdpSelectedAttributes, key);
-                    if (selVal === undefined) {
-                        return true;
-                    }
-                    return String(vAttrs[key] ?? '').toLowerCase().trim() === String(selVal).toLowerCase().trim();
+                    return Object.keys(vAttrs).every(key => {
+                        if (key.toLowerCase().trim() === String(attribute).toLowerCase().trim()) {
+                            return String(vAttrs[key] ?? '').toLowerCase().trim() === String(value).toLowerCase().trim();
+                        }
+                        const selVal = getAttrValue(pdpSelectedAttributes, key);
+                        if (selVal === undefined) {
+                            return true;
+                        }
+                        return String(vAttrs[key] ?? '').toLowerCase().trim() === String(selVal).toLowerCase().trim();
+                    });
                 });
+
+                option.disabled = !possible;
             });
-            button.disabled = !possible;
         });
     }
 
@@ -334,6 +308,8 @@
         const selectedEl = document.getElementById('pdpVariantSelected');
         const skuEl = document.getElementById('pdpVariantSku');
         const priceNow = document.getElementById('pdpPriceNow');
+        const oneTimePrice = document.getElementById('pdpOneTimePrice');
+        const stickyPrice = document.getElementById('pdpStickyPrice');
         const priceOld = document.getElementById('pdpPriceOld');
         const priceSave = document.getElementById('pdpPriceSave');
         const discountBadge = document.getElementById('pdpDiscountBadge');
@@ -361,6 +337,8 @@
 
         selectedVariantId = variant.id;
         if (priceNow) priceNow.textContent = formatMoney(variant.price);
+        if (oneTimePrice) oneTimePrice.textContent = formatMoney(variant.price);
+        if (stickyPrice) stickyPrice.textContent = formatMoney(variant.price);
         if (priceOld) {
             priceOld.textContent = variant.compare_price > variant.price ? formatMoney(variant.compare_price) : '';
             priceOld.classList.toggle('d-none', !(variant.compare_price > variant.price));
@@ -375,7 +353,11 @@
             discountBadge.textContent = variant.discount_percent > 0 ? `${variant.discount_percent}% OFF` : '';
             discountBadge.classList.toggle('d-none', !(variant.discount_percent > 0));
         }
-        if (cashback) cashback.textContent = `Get ${variant.coins} NB Coins on this purchase!`;
+        if (cashback) cashback.textContent = `Earn ${variant.coins} NB Coins on this purchase`;
+        const coinsModalAmount = document.getElementById('pdpCoinsModalAmount');
+        const coinsModalPrice = document.getElementById('pdpCoinsModalPrice');
+        if (coinsModalAmount) coinsModalAmount.textContent = String(variant.coins);
+        if (coinsModalPrice) coinsModalPrice.textContent = formatMoney(variant.price);
         if (skuEl) skuEl.textContent = `SKU: ${variant.sku}`;
         if (selectedEl) selectedEl.textContent = pdpVariantLabel(variant);
         if (stockEl) {
@@ -449,9 +431,7 @@
         return true;
     }
 
-    function selectPdpOption(button) {
-        const attribute = button.dataset.attribute;
-        const value = button.dataset.value;
+    function selectPdpOption(attribute, value) {
         pdpSelectedAttributes[attribute] = value;
 
         const candidateVariants = pdpVariants.filter(variant => {
@@ -482,7 +462,7 @@
             Object.assign(pdpSelectedAttributes, bestVariant.attributes);
         }
 
-        syncPdpOptionButtons();
+        syncPdpOptionSelects();
         updateVariantAvailability();
         applyVariantToPage(bestVariant || candidateVariants[0] || null);
     }
@@ -589,10 +569,290 @@
 
     // Default set 5 stars
     window.addEventListener('DOMContentLoaded', () => {
+        const coinsTrigger = document.getElementById('pdpCoinsTrigger');
+        const coinsModal = document.getElementById('pdpCoinsModal');
+        const coinsCloseButtons = coinsModal?.querySelectorAll('[data-close-coins-modal]') || [];
+        const closeCoinsModal = () => {
+            if (!coinsModal || coinsModal.hidden) return;
+            coinsModal.hidden = true;
+            coinsModal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+            coinsTrigger?.focus();
+        };
+
+        if (coinsTrigger && coinsModal) {
+            coinsTrigger.addEventListener('click', () => {
+                coinsModal.hidden = false;
+                coinsModal.setAttribute('aria-hidden', 'false');
+                document.body.style.overflow = 'hidden';
+                coinsModal.querySelector('.pdp-coins-close')?.focus();
+            });
+            coinsCloseButtons.forEach(button => button.addEventListener('click', closeCoinsModal));
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape') closeCoinsModal();
+            });
+        }
+
+        const couponTrigger = document.getElementById('pdpCouponTrigger');
+        const couponModal = document.getElementById('pdpCouponModal');
+        const couponCloseButtons = couponModal?.querySelectorAll('[data-close-coupon-modal]') || [];
+        const closeCouponModal = () => {
+            if (!couponModal || couponModal.hidden) return;
+            couponModal.hidden = true;
+            couponModal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+            couponTrigger?.focus();
+        };
+
+        if (couponTrigger && couponModal) {
+            couponTrigger.addEventListener('click', () => {
+                couponModal.hidden = false;
+                couponModal.setAttribute('aria-hidden', 'false');
+                document.body.style.overflow = 'hidden';
+                couponModal.querySelector('.pdp-coins-close')?.focus();
+            });
+            couponCloseButtons.forEach(button => button.addEventListener('click', () => {
+                if (button.classList.contains('pdp-coupon-apply') && typeof nbToast === 'function') {
+                    nbToast('Use PREPAID5 with prepaid payment at checkout.', 'info');
+                }
+                closeCouponModal();
+            }));
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape') closeCouponModal();
+            });
+        }
+
+        const purchaseOptions = document.querySelectorAll('input[name="pdpPurchaseOption"]');
+        const purchaseOptionLabels = document.querySelectorAll('[data-pdp-purchase-option]');
+        const subscriptionPanel = document.getElementById('pdpSubscriptionPanel');
+        const subscriptionPlanLabels = document.querySelectorAll('[data-pdp-subscription-plan]');
+        const subscriptionSummary = document.getElementById('pdpSubscriptionSummary');
+        const planDeliveries = subscriptionSummary?.querySelector('[data-plan-deliveries]');
+        const planTotal = subscriptionSummary?.querySelector('[data-plan-total]');
+        const planSaving = subscriptionSummary?.querySelector('[data-plan-saving]');
+        const planRows = Array.from(subscriptionSummary?.querySelectorAll('[data-plan-row]') || []);
+        const stickyPurchaseType = document.querySelector('[data-pdp-sticky-purchase-type]');
+        const syncPurchaseOption = () => {
+            const subscriptionSelected = isSubscriptionPreviewSelected();
+            purchaseOptionLabels.forEach(label => {
+                const input = label.querySelector('input[name="pdpPurchaseOption"]');
+                label.classList.toggle('selected', Boolean(input?.checked));
+            });
+            if (subscriptionPanel) subscriptionPanel.hidden = !subscriptionSelected;
+            if (stickyPurchaseType) {
+                stickyPurchaseType.textContent = subscriptionSelected ? 'Subscription checkout preview' : 'One-time purchase';
+            }
+        };
+        purchaseOptions.forEach(input => input.addEventListener('change', syncPurchaseOption));
+        syncPurchaseOption();
+        document.querySelector('[data-pdp-subscribe-cta]')?.addEventListener('click', event => {
+            event.preventDefault();
+            const subscribeOption = document.querySelector('input[name="pdpPurchaseOption"][value="subscribe"]');
+            subscribeOption?.click();
+            document.getElementById('pdp-purchase-options')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            subscribeOption?.focus({ preventScroll: true });
+        });
+        const syncSubscriptionPlan = () => {
+            let selectedPlan = null;
+
+            subscriptionPlanLabels.forEach(plan => {
+                const input = plan.querySelector('input[name="pdpSubscriptionPlan"]');
+                const selected = Boolean(input?.checked);
+                plan.classList.toggle('selected', selected);
+                if (selected) selectedPlan = plan;
+            });
+
+            const subscriptionCta = document.getElementById('pdpSubscriptionCta');
+            if (subscriptionCta && selectedPlan) {
+                const m1 = selectedPlan.dataset.planM1 || '649';
+                subscriptionCta.textContent = `Start my subscription · ₹${Number(m1).toLocaleString('en-IN')} today`;
+            }
+
+            if (!subscriptionSummary) return;
+            subscriptionSummary.hidden = !selectedPlan;
+            if (!selectedPlan) return;
+
+            const months = Number(selectedPlan.dataset.planMonths || 0);
+            const monthly = selectedPlan.dataset.planMonthly || '';
+            planDeliveries.textContent = `${months} monthly deliveries`;
+            planTotal.textContent = `₹${selectedPlan.dataset.planTotal}`;
+            planSaving.textContent = `You save ₹${selectedPlan.dataset.planSaving} compared with MRP`;
+
+            planRows.forEach(row => {
+                const month = Number(row.dataset.planRow);
+                const visible = month <= months;
+                row.hidden = !visible;
+                if (visible && month > 1) {
+                    row.querySelector('strong').textContent = `₹${monthly}`;
+                }
+            });
+        };
+
+        const subscriptionCtaBtn = document.getElementById('pdpSubscriptionCta');
+        if (subscriptionCtaBtn) {
+            subscriptionCtaBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                const selectedPlanInput = document.querySelector('input[name="pdpSubscriptionPlan"]:checked');
+                if (!selectedPlanInput) {
+                    if (typeof nbToast === 'function') {
+                        nbToast('Please select a 2, 3, or 4-month subscription plan.', 'error');
+                    } else {
+                        alert('Please select a 2, 3, or 4-month subscription plan.');
+                    }
+                    return;
+                }
+                const planId = selectedPlanInput.value;
+                const variantId = selectedVariantId || (pdpVariants && pdpVariants[0] ? pdpVariants[0].id : '');
+                const subscribeCheckoutUrl = config.subscribeCheckoutUrl || '/subscribe/checkout';
+                window.location.href = `${subscribeCheckoutUrl}?plan_id=${encodeURIComponent(planId)}&variant_id=${encodeURIComponent(variantId)}`;
+            });
+        }
+
+        subscriptionPlanLabels.forEach(label => {
+            label.querySelector('input[name="pdpSubscriptionPlan"]')?.addEventListener('change', () => {
+                subscriptionPlanLabels.forEach(plan => {
+                    const input = plan.querySelector('input[name="pdpSubscriptionPlan"]');
+                    plan.classList.toggle('selected', Boolean(input?.checked));
+                });
+                syncSubscriptionPlan();
+            });
+        });
+        syncSubscriptionPlan();
+
+        const stickyPurchaseBar = document.querySelector('[data-pdp-sticky-purchase]');
+        if (stickyPurchaseBar) {
+            document.querySelectorAll('[data-pdp-sticky-action]').forEach(button => {
+                button.addEventListener('click', () => {
+                    if (isSubscriptionPreviewSelected()) {
+                        const subCta = document.getElementById('pdpSubscriptionCta');
+                        if (subCta) {
+                            subCta.click();
+                            return;
+                        }
+                    }
+                    const targetId = button.dataset.pdpStickyAction === 'buy' ? 'pdpBuyNowBtn' : 'pdpAddToCartBtn';
+                    document.getElementById(targetId)?.click();
+                });
+            });
+
+            const productHero = document.querySelector('.pdp-hero');
+            if (productHero && 'IntersectionObserver' in window) {
+                const stickyObserver = new IntersectionObserver(([entry]) => {
+                    const isVisible = window.scrollY > 120 && !entry.isIntersecting;
+                    stickyPurchaseBar.classList.toggle('is-visible', isVisible);
+                    stickyPurchaseBar.setAttribute('aria-hidden', String(!isVisible));
+                }, { threshold: 0 });
+                stickyObserver.observe(productHero);
+            }
+        }
+
+        const familySection = document.querySelector('[data-pdp-family]');
+        if (familySection) {
+            const familyTabs = Array.from(familySection.querySelectorAll('[data-family-tab]'));
+            const familyPanels = Array.from(familySection.querySelectorAll('[data-family-panel]'));
+            const activeFamilyPanel = () => familyPanels.find(panel => !panel.hidden);
+            const familyCards = panel => Array.from(panel.querySelectorAll('.pdp-family-card'));
+            const familyCardPosition = (track, card) => card.getBoundingClientRect().left - track.getBoundingClientRect().left + track.scrollLeft;
+
+            const updateFamilyPanel = panel => {
+                const track = panel.querySelector('[data-family-track]');
+                const cards = familyCards(panel);
+                const dots = panel.querySelector('[data-family-dots]');
+                if (!track || !cards.length || !dots) return;
+
+                if (dots.children.length !== cards.length) {
+                    dots.replaceChildren(...cards.map((card, index) => {
+                        const dot = document.createElement('button');
+                        dot.type = 'button';
+                        dot.setAttribute('aria-label', `Show ${card.querySelector('h3')?.textContent.trim() || `item ${index + 1}`}`);
+                        dot.addEventListener('click', () => track.scrollTo({
+                            left: familyCardPosition(track, cards[index]),
+                            behavior: 'smooth'
+                        }));
+                        return dot;
+                    }));
+                }
+
+                const currentIndex = cards.reduce((closest, card, index) => {
+                    const distance = Math.abs(familyCardPosition(track, card) - track.scrollLeft);
+                    const closestDistance = Math.abs(familyCardPosition(track, cards[closest]) - track.scrollLeft);
+                    return distance < closestDistance ? index : closest;
+                }, 0);
+                Array.from(dots.children).forEach((dot, index) => {
+                    dot.classList.toggle('is-active', index === currentIndex);
+                    dot.setAttribute('aria-current', String(index === currentIndex));
+                });
+
+                const canScroll = track.scrollWidth > track.clientWidth + 2;
+                panel.querySelectorAll('[data-family-move]').forEach(button => {
+                    const direction = Number(button.dataset.familyMove);
+                    button.disabled = !canScroll || (direction < 0 ? currentIndex === 0 : currentIndex === cards.length - 1);
+                });
+            };
+
+            const activateFamilyTab = tab => {
+                const selectedType = tab.dataset.familyTab;
+                familyTabs.forEach(item => {
+                    const selected = item === tab;
+                    item.setAttribute('aria-selected', String(selected));
+                    item.tabIndex = selected ? 0 : -1;
+                });
+                familyPanels.forEach(panel => {
+                    panel.hidden = panel.dataset.familyPanel !== selectedType;
+                });
+                const panel = activeFamilyPanel();
+                const track = panel?.querySelector('[data-family-track]');
+                if (track) track.scrollLeft = 0;
+                if (panel) updateFamilyPanel(panel);
+            };
+
+            familyTabs.forEach((tab, index) => {
+                tab.addEventListener('click', () => activateFamilyTab(tab));
+                tab.addEventListener('keydown', event => {
+                    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+                    event.preventDefault();
+                    const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : -1) + familyTabs.length) % familyTabs.length;
+                    activateFamilyTab(familyTabs[nextIndex]);
+                    familyTabs[nextIndex].focus();
+                });
+            });
+
+            familyPanels.forEach(panel => {
+                panel.querySelectorAll('[data-family-move]').forEach(button => {
+                    button.addEventListener('click', () => {
+                        const track = panel.querySelector('[data-family-track]');
+                        const cards = familyCards(panel);
+                        if (!track || !cards.length) return;
+                        const currentIndex = cards.reduce((closest, card, index) => {
+                            const distance = Math.abs(familyCardPosition(track, card) - track.scrollLeft);
+                            const closestDistance = Math.abs(familyCardPosition(track, cards[closest]) - track.scrollLeft);
+                            return distance < closestDistance ? index : closest;
+                        }, 0);
+                        const nextIndex = Math.max(0, Math.min(cards.length - 1, currentIndex + Number(button.dataset.familyMove)));
+                        track.scrollTo({ left: familyCardPosition(track, cards[nextIndex]), behavior: 'smooth' });
+                    });
+                });
+
+                panel.querySelector('[data-family-track]')?.addEventListener('scroll', () => {
+                    if (!panel.hidden) window.requestAnimationFrame(() => updateFamilyPanel(panel));
+                }, { passive: true });
+            });
+
+            const initialFamilyPanel = activeFamilyPanel();
+            if (initialFamilyPanel) updateFamilyPanel(initialFamilyPanel);
+        }
+
         const addToCartBtn = document.getElementById('pdpAddToCartBtn');
         if (addToCartBtn) {
             addToCartBtn.addEventListener('click', function(e) {
                 e.preventDefault();
+                if (isSubscriptionPreviewSelected()) {
+                    const subCta = document.getElementById('pdpSubscriptionCta');
+                    if (subCta) {
+                        subCta.click();
+                        return;
+                    }
+                }
                 handleAddToCart(config.productId, this);
             });
         }
@@ -601,18 +861,25 @@
         if (buyNowBtn) {
             buyNowBtn.addEventListener('click', function(e) {
                 e.preventDefault();
+                if (isSubscriptionPreviewSelected()) {
+                    const subCta = document.getElementById('pdpSubscriptionCta');
+                    if (subCta) {
+                        subCta.click();
+                        return;
+                    }
+                }
                 handleBuyNow(config.productId, this);
             });
         }
 
-        document.querySelectorAll('.pdp-option-btn').forEach(button => {
-            button.addEventListener('click', () => selectPdpOption(button));
+        document.querySelectorAll('[data-pdp-variant-select]').forEach(select => {
+            select.addEventListener('change', () => selectPdpOption(select.dataset.attribute, select.value));
         });
         const initialVariant = findMatchingVariant() || pdpVariants[0] || null;
         if (initialVariant && initialVariant.attributes) {
             Object.assign(pdpSelectedAttributes, initialVariant.attributes);
         }
-        syncPdpOptionButtons();
+        syncPdpOptionSelects();
         updateVariantAvailability();
         if (pdpVariants.length) {
             applyVariantToPage(initialVariant);
@@ -620,7 +887,6 @@
             applyVariantToPage(null);
         }
         initPdpGallerySwipe();
-        initPdpImageZoom();
 
         const defaultVal = 5;
         document.querySelectorAll('.star-opt').forEach(s => {
@@ -2343,6 +2609,36 @@ window.addEventListener("DOMContentLoaded", () => {
             document.getElementById('coinDiscountVal').textContent = `− ₹${coinDiscount.toLocaleString('en-IN')}`;
         }
 
+        // R9: COD fee row (only when charged)
+        const codFeeTax = Number(pricing.cod_fee_tax || 0);
+        const codFee = Number(pricing.cod_fee || 0);
+        const codFeeRow = document.getElementById('codFeeRow');
+        if (codFeeRow) {
+            codFeeRow.style.display = codFee > 0 ? 'flex' : 'none';
+            document.getElementById('codFeeVal').textContent = `+ ₹${codFee.toLocaleString('en-IN')}`;
+        const codFeeLabel = codFeeRow.querySelector('.pb-label');
+        if (codFeeLabel) codFeeLabel.textContent = codFeeTax > 0 ? 'COD Fee (incl. GST)' : 'COD Fee';
+        }
+
+        // R10: online payment discount row (only when applied)
+        const switchDiscount = Number(pricing.online_switch_discount || 0);
+        const switchRow = document.getElementById('onlineSwitchRow');
+        if (switchRow) {
+            switchRow.style.display = switchDiscount > 0 ? 'flex' : 'none';
+            document.getElementById('onlineSwitchVal').textContent = `− ₹${switchDiscount.toLocaleString('en-IN')}`;
+        }
+
+        // R8: hide COD when the order is above the admin COD limit (server also refuses it)
+        const codOption = document.getElementById('payMethodCod');
+        if (codOption && pricing.cod_limit_exceeded !== undefined) {
+            const hideCod = !!pricing.cod_limit_exceeded;
+            codOption.style.display = hideCod ? 'none' : '';
+            if (hideCod && codOption.classList.contains('selected')) {
+                const other = document.querySelector('.pay-method:not(#payMethodCod)');
+                if (other) selectPayMethod(other, other.getAttribute('data-method') || 'cashfree', true);
+            }
+        }
+
         // Update the auto-apply coin info card
         if (pricing.max_redeemable_coins !== undefined) {
             window.__maxRedeemableCoins = Number(pricing.max_redeemable_coins || 0);
@@ -2372,7 +2668,7 @@ window.addEventListener("DOMContentLoaded", () => {
             }
         }
         if (totalEl) totalEl.textContent = `₹${total.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-        if (savingsEl) savingsEl.textContent = `₹${totalDiscount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+        if (savingsEl) savingsEl.textContent = `₹${(totalDiscount + switchDiscount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
         // Earned Coins Display
         if (loyaltyEl) {
@@ -2493,7 +2789,9 @@ window.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    function selectPayMethod(el, type) {
+    function selectPayMethod(el, type, userClick = false) {
+        const methodChanged = window.__nbPayMethod !== type;
+        window.__nbPayMethod = type;
         document.querySelectorAll('.pay-method').forEach(m => m.classList.remove('selected'));
         el.classList.add('selected');
 
@@ -2506,6 +2804,9 @@ window.addEventListener("DOMContentLoaded", () => {
 
         const placeBtn = document.querySelector('.place-order-btn');
         if (placeBtn) placeBtn.innerHTML = btnText;
+
+        // R9/R10: only a real click re-prices the order (COD fee / online-switch discount).
+        if (userClick && methodChanged) refreshCheckoutSummary();
     }
 
     function syncPlaceBtn() {
@@ -2547,7 +2848,9 @@ window.addEventListener("DOMContentLoaded", () => {
             body: JSON.stringify({
                 coupon_code: normalizedCode || null,
                 // Always send the full balance; server caps it to the allowed % automatically
-                coins_to_redeem: window.NB_CHECKOUT_CONFIG?.userCoinsBalance || 0
+                coins_to_redeem: window.NB_CHECKOUT_CONFIG?.userCoinsBalance || 0,
+                // R9/R10: the server prices COD fee / online-switch discount for the selected method
+                payment_method: window.__nbPayMethod || null
             })
         });
 
@@ -3064,7 +3367,7 @@ window.addEventListener("DOMContentLoaded", () => {
             }
 
             const cashfree = Cashfree({
-                mode: payload.payment?.mode || config.cashfreeMode || 'sandbox'
+                mode: payload.payment?.mode || 'sandbox'
             });
 
             cashfree.checkout({

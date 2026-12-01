@@ -99,6 +99,10 @@
                                 class="ri-circle-fill circle-icon text-warning-main w-auto"></i> Products</a>
                     </li>
                     <li>
+                        <a href="{{ route('admin.ecommerce.combos.index') }}"><i
+                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Combo Packs</a>
+                    </li>
+                    <li>
                         <a href="{{ route('admin.ecommerce.products.trash') }}"><i
                                 class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Product Trash</a>
                     </li>
@@ -226,6 +230,12 @@
                         <a href="{{ route('admin.ecommerce.notifications.index') }}"><i
                                 class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Notifications</a>
                     </li>
+                    @can('manage administration')
+                    <li>
+                        <a href="{{ route('admin.system.notification-templates.index') }}"><i
+                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Order Messages</a>
+                    </li>
+                    @endcan
                     <li>
                         <a href="{{ route('admin.ecommerce.support-tickets.index') }}"><i
                                 class="ri-circle-fill circle-icon text-pink w-auto"></i> Support Tickets</a>
@@ -303,6 +313,22 @@
                 </a>
             </li>
             @endcan
+
+            @can('view audit log')
+            <li>
+                <a href="{{ route('admin.system.audit-log.index') }}">
+                    <iconify-icon icon="solar:history-bold" class="menu-icon"></iconify-icon>
+                    <span>Audit Log</span>
+                </a>
+            </li>
+            @endcan
+
+            <li>
+                <a href="{{ route('admin.2fa.setup') }}">
+                    <iconify-icon icon="solar:shield-keyhole-outline" class="menu-icon"></iconify-icon>
+                    <span>2FA Settings</span>
+                </a>
+            </li>
 
             <li>
                 <a href="javascript:void(0)"

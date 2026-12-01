@@ -6,6 +6,8 @@ use App\Http\Controllers\Frontend\Storefront\ContactController as FrontendContac
 use App\Http\Controllers\Frontend\Storefront\HomeController;
 use App\Http\Controllers\Frontend\Storefront\NewsletterSubscriberController as FrontendNewsletterSubscriberController;
 use App\Http\Controllers\Frontend\Storefront\ProductController;
+use App\Http\Controllers\Frontend\ProductSubscriptionController;
+use App\Http\Controllers\Api\Webhooks\ProductSubscriptionWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -28,8 +30,21 @@ Route::get('/diet-chart', function () {
 Route::middleware('auth')->group(function () {
     Route::post('/diet-chart/payment/create', [\App\Http\Controllers\Frontend\Nutrition\DietPaymentController::class, 'createOrder'])->name('diet.payment.create');
     Route::post('/diet-chart/payment/verify', [\App\Http\Controllers\Frontend\Nutrition\DietPaymentController::class, 'verifyPayment'])->name('diet.payment.verify');
+
+    // Section 3 PDF Subscriptions APIs
+    Route::post('/api/subscriptions/checkout', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'checkout'])->name('subscription.checkout');
+    Route::post('/api/subscriptions/pause', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'pause'])->name('subscription.pause');
+    Route::post('/api/subscriptions/resume', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'resume'])->name('subscription.resume');
+    Route::post('/api/subscriptions/cancel', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'cancel'])->name('subscription.cancel');
+    Route::get('/api/subscriptions/current', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'current'])->name('subscription.current');
 });
-Route::get('/diet-chart/payment/cashfree/return', [\App\Http\Controllers\Frontend\Nutrition\DietPaymentController::class, 'handleCashfreeReturn'])->name('diet.payment.cashfree.return');
+
+Route::match(['get', 'post'], '/diet-chart/payment/cashfree/return', [\App\Http\Controllers\Frontend\Nutrition\DietPaymentController::class, 'handleCashfreeReturn'])->name('diet.payment.cashfree.return');
+Route::post('/diet-chart/payment/cashfree/webhook', [\App\Http\Controllers\Frontend\Nutrition\DietPaymentController::class, 'handleCashfreeWebhook'])->name('diet.payment.cashfree.webhook');
+
+// Section 3 PDF Subscriptions Verification & Webhook
+Route::match(['get', 'post'], '/api/subscriptions/verify', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'verify'])->name('subscription.verify');
+Route::post('/api/webhooks/cashfree', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'webhook'])->name('cashfree.subscription.webhook');
 
 Route::get('/blog', [BlogController::class, 'index'])->name('blog');
 Route::view('/testimonials', 'frontend.storefront.pages.testimonials')->name('testimonials');
@@ -42,6 +57,12 @@ Route::view('/cart', 'frontend.storefront.checkout.cart')->name('cart.page');
 
 Route::get('/contact', [FrontendContactController::class, 'index'])->name('contact');
 Route::post('/contact', [FrontendContactController::class, 'store'])->middleware('throttle:form-submit')->name('contact.store');
+
+// Product Subscribe & Save Pipeline (Isolated Pipeline)
+Route::get('/subscribe/checkout', [ProductSubscriptionController::class, 'checkout'])->name('subscribe.checkout');
+Route::post('/subscribe/initiate', [ProductSubscriptionController::class, 'initiate'])->name('subscribe.initiate');
+Route::get('/subscribe/payment/return', [ProductSubscriptionController::class, 'return'])->name('subscribe.return');
+Route::post('/webhooks/cashfree/product-subscription', [ProductSubscriptionWebhookController::class, 'handle'])->name('webhooks.cashfree.product-subscription');
 Route::post('/newsletter/subscribe', [FrontendNewsletterSubscriberController::class, 'store'])->middleware('throttle:form-submit')->name('newsletter.subscribe');
 
 Route::prefix('/guest/checkout')->name('guest.checkout.')->middleware('throttle:checkout')->group(function () {

@@ -1456,7 +1456,7 @@ nav.scrolled {
     width: 520px !important;
     max-width: none;
     margin: 0;
-    transform: translateY(-115px);
+    transform: translateY(-30px);
     object-fit: contain;
     filter: drop-shadow(0 22px 28px rgba(76, 27, 158, .16));
 }
@@ -2179,7 +2179,7 @@ h1.htitle {
     border-radius: 32px;
     overflow: hidden;
     position: relative;
-    height: 480px;
+    height: 535 px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3652,7 +3652,7 @@ h1.htitle {
 
 /* ── SECTION COMMONS ── */
 .section-wrap {
-    padding: 20px 5%;
+        padding: 55px 20px 0%;
 }
 
 .sec-eye {
@@ -3945,9 +3945,19 @@ h1.htitle {
 }
 
 .feat-title {
-    font-family: 'Nunito', sans-serif;
-    font-size: clamp(1.8rem, 3vw, 2.6rem);
+    font-family: 'Fredoka', 'Fredoka One', sans-serif;
+    font-size: clamp(1.8rem, 3.5vw, 2.8rem);
+    font-weight: 600;
+    color: #281638;
+    line-height: 1.15;
     margin-bottom: 12px;
+}
+
+.feat-title .acc {
+    color: #f43791;
+    font-family: 'Fredoka', 'Fredoka One', sans-serif;
+    font-weight: 600;
+    font-style: normal;
 }
 
 .feat-sub {
@@ -9464,7 +9474,7 @@ testi-section {
    16. NEWSLETTER
 ══════════════════════════════════════════ */
 .newsletter {
-    margin: 80px 5% 80px;
+    margin: 55px 5% 55px;
     background: linear-gradient(135deg, var(--pu) 0%, #4c1d95 50%, #1e1b4b 100%);
     border-radius: var(--rL);
     padding: 56px;
@@ -10946,10 +10956,11 @@ testi-section {
 }
 
 .feat-title {
-    font-family: 'Nunito', sans-serif;
-    font-size: clamp(1.6rem, 3vw, 2.2rem);
-    color: var(--dk);
-    line-height: 1.2;
+    font-family: 'Fredoka', 'Fredoka One', sans-serif;
+    font-size: clamp(1.6rem, 3vw, 2.4rem);
+    font-weight: 600;
+    color: #281638;
+    line-height: 1.15;
     margin-bottom: 14px;
 }
 
@@ -11175,7 +11186,7 @@ testi-section {
 }
 
 .testi-section-new {
-    padding: 60px 5%;
+    padding: 15px 5%;
     background: var(--cr);
 }
 
@@ -12233,9 +12244,6 @@ testi-section {
     margin-bottom: 24px;
 }
 
-.nb-detail-benefits {
-    margin-bottom: 24px;
-}
 
 .nb-detail-benefits h5 {
     font-family: 'Nunito', sans-serif;
@@ -20220,7 +20228,7 @@ textarea.contact-form-control {
 }
 
 .panel-order-invoice .inv-wrap .inv-company-logo img {
-    height: 50px !important;
+    height: 100px !important;
     margin-bottom: 12px !important;
 }
 
@@ -23532,7 +23540,7 @@ textarea.contact-form-control {
 @media (max-width: 768px) { .steps { flex-direction: column; align-items: center; } .how .step:not(:last-child)::after { display: none; } }
 
 /* --- nutribuddy Features Section --- */
-#features { padding: 80px 20px; background: var(--wh); max-width: 1200px; margin: 0 auto; }
+#features { padding: 45px 20px; background: var(--wh); max-width: 1200px; margin: 0 auto; }
 #features .text-center { text-align: center; margin-bottom: 50px; }
 #features .section-label { color: var(--mn); font-weight: 800; text-transform: uppercase; letter-spacing: 2px; font-size: 0.85rem; margin-bottom: 10px; }
 #features .section-title { font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 2.8rem; color: var(--dk); margin-bottom: 15px; }
@@ -24490,4 +24498,429 @@ textarea.contact-form-control {
         right: -20px;
         width: 135px;
     }
+}
+#nb-ingredients {
+    padding: 0 0 56px;
+    background: radial-gradient(ellipse at 12% 18%, rgba(104, 35, 99, .48), transparent 42%),
+        radial-gradient(ellipse at 82% 66%, rgba(61, 35, 104, .26), transparent 46%), #130727;
+}
+
+#nb-ingredients .nb-ing-header {
+    width: min(100%, 1328px);
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 56px 24px 30px;
+}
+
+#nb-ingredients .nb-eyebrow {
+    display: block;
+    margin: 0 0 20px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #f6e5ff;
+    font-family: 'Nunito', sans-serif;
+    font-size: .72rem;
+    font-weight: 900;
+    letter-spacing: 2.2px;
+}
+
+#nb-ingredients .nb-ing-title {
+    margin: 0 0 12px;
+    color: #fff;
+    font-family: 'Nunito', sans-serif;
+    font-size: clamp(30px, 3.2vw, 44px);
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+#nb-ingredients .nb-ing-sub {
+    max-width: none;
+    color: #d5b9f1;
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+#nb-ingredients .nb-acc-pk { color: #ff378e; }
+
+#nb-ingredients .nb-ingredient-nav {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    width: min(100%, 1328px);
+    box-sizing: border-box;
+    align-items: center;
+    gap: 20px;
+    margin: 0 auto 38px;
+    padding: 0 20px;
+}
+
+#nb-ingredients .nb-ing-arrow {
+    display: grid;
+    width: 54px;
+    height: 54px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, .28);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .08);
+    color: white;
+    font-size: 34px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+#nb-ingredients .nb-list-scroll {
+    display: flex;
+    min-width: 0;
+    max-height: none;
+    flex: 1;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 0 8px;
+    scrollbar-width: none;
+}
+
+#nb-ingredients .nb-list-scroll::-webkit-scrollbar { display: none; }
+
+#nb-ingredients .nb-ing-tab {
+    flex: 0 0 auto;
+    padding: 9px 24px;
+    border: 1.5px solid rgba(255, 255, 255, .28);
+    border-radius: 30px;
+    background: rgba(255, 255, 255, .09);
+    color: #e2c9ff;
+    font: 800 19px 'Nunito', sans-serif;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#nb-ingredients .nb-ing-tab.nb-row-active {
+    padding: 8.5px 23.5px;
+    border: 2px solid #ff408c;
+    background: rgba(255, 64, 140, .15);
+    color: #fff;
+}
+
+#nb-ingredients .nb-ing-body {
+    display: block;
+    width: min(100%, 1328px);
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+#nb-ingredients .nb-detail-wrap { min-height: 0; }
+
+#nb-ingredients .nb-detail-card {
+    display: none;
+    grid-template-columns: minmax(300px, 30%) minmax(0, 1fr);
+    gap: 44px;
+    min-height: 340px;
+    padding: 32px 40px;
+    border: 2px solid #ff408c;
+    border-radius: 32px;
+    background: linear-gradient(115deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .045));
+    box-shadow: 0 14px 40px rgba(6, 3, 33, .2);
+}
+
+#nb-ingredients .nb-detail-card.nb-card-active {
+    display: grid;
+    animation: nbIngredientCardIn .35s ease both;
+}
+
+@keyframes nbIngredientCardIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+#nb-ingredients .nb-detail-photo-wrap {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 296px;
+    align-items: center;
+    justify-content: center;
+    isolation: isolate;
+    background:
+        radial-gradient(circle at 12% 20%, rgba(255, 255, 255, .9) 0 1px, transparent 2px),
+        radial-gradient(circle at 86% 22%, rgba(255, 255, 255, .75) 0 1px, transparent 2px),
+        radial-gradient(circle at 84% 82%, rgba(255, 255, 255, .8) 0 1px, transparent 2px),
+        radial-gradient(circle at 16% 78%, rgba(255, 255, 255, .65) 0 1px, transparent 2px);
+}
+
+#nb-ingredients .nb-detail-photo-wrap::before,
+#nb-ingredients .nb-detail-photo-wrap::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    content: '';
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+}
+
+#nb-ingredients .nb-detail-photo-wrap::before {
+    z-index: -1;
+    width: min(74%, 220px);
+    background: radial-gradient(circle at 35% 35%, #2a4a2a, #0d2a0d 78%);
+    box-shadow: 0 0 42px rgba(0, 214, 143, .2), inset 0 0 34px rgba(255, 255, 255, .05);
+}
+
+#nb-ingredients .nb-detail-photo-wrap::after {
+    z-index: 0;
+    width: min(92%, 272px);
+    border: 1px solid rgba(255, 255, 255, .12);
+    box-shadow: 0 0 0 12px rgba(255, 255, 255, .025), 0 0 0 25px rgba(255, 255, 255, .018);
+}
+
+#nb-ingredients .nb-detail-photo {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: min(100%, 270px);
+    aspect-ratio: 1;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    object-fit: contain;
+    filter: drop-shadow(0 10px 15px rgba(0, 0, 0, .2));
+}
+
+#nb-ingredients .nb-detail-copy { min-width: 0; }
+
+#nb-ingredients .nb-detail-name {
+    margin: 0;
+    color: #fff;
+    font: 600 clamp(30px, 2.5vw, 38px)/1.15 'Fredoka', 'Nunito', sans-serif;
+}
+
+#nb-ingredients .nb-detail-latin {
+    margin: 4px 0 16px;
+    color: #d5b9f1;
+    font-size: 19px;
+}
+
+#nb-ingredients .nb-ingredient-amount {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 9px 0;
+    border-block: 1px solid rgba(220, 180, 247, .5);
+}
+
+#nb-ingredients .nb-ingredient-amount b {
+    color: #e4c1ff;
+    font-size: 16px;
+    letter-spacing: .5px;
+}
+
+#nb-ingredients .nb-ingredient-amount strong {
+    color: #fff;
+    font-size: 24px;
+    white-space: nowrap;
+}
+
+#nb-ingredients .nb-detail-desc {
+    margin: 18px 0;
+    color: #fff;
+    font-size: 16px;
+    line-height: 1.55;
+}
+
+#nb-ingredients .nb-detail-what {
+    margin: 20px 0 4px;
+    color: #ff378e;
+    font-size: 22px;
+    font-weight: 800;
+}
+
+#nb-ingredients .nb-detail-read-more {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 8px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f4b2ff;
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#nb-ingredients .nb-detail-read-more span {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin: -4px 0 0 4px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform .2s ease;
+}
+
+#nb-ingredients .nb-detail-read-more.nb-read-more-open span {
+    margin-top: 5px;
+    transform: rotate(225deg);
+}
+
+#nb-ingredients .nb-detail-benefits[hidden] {
+    display: none !important;
+}
+
+#nb-ingredients .nb-detail-benefits h5 {
+    margin: 0 0 10px;
+    color: #ff78b4;
+    font-size: 14px;
+}
+
+#nb-ingredients .nb-benefit-tags { display: flex; flex-wrap: wrap; gap: 9px; }
+
+#nb-ingredients .nb-benefit-tag {
+    padding: 7px 13px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 24px;
+    background: rgba(255, 255, 255, .08);
+    color: #f2e6fb;
+    font-size: 12px;
+}
+
+#nb-ingredients .nb-mob-cards { display: none; }
+
+@media (max-width: 900px) {
+    #nb-ingredients { padding: 0 0 36px; }
+    #nb-ingredients .nb-ing-header { padding: 42px 20px 24px; }
+    #nb-ingredients .nb-ing-title { font-size: clamp(28px, 7vw, 38px); }
+    #nb-ingredients .nb-ing-sub { font-size: 15px; }
+    #nb-ingredients .nb-ingredient-nav { gap: 10px; margin-bottom: 22px; padding: 0 14px; }
+    #nb-ingredients .nb-ing-arrow { width: 42px; height: 42px; font-size: 27px; }
+    #nb-ingredients .nb-ing-tab { padding: 8px 16px; font-size: 15px; }
+    #nb-ingredients .nb-ing-tab.nb-row-active { padding: 7.5px 15.5px; }
+    #nb-ingredients .nb-ing-body { display: none; }
+    #nb-ingredients .nb-mob-cards {
+        display: flex;
+        gap: 12px;
+        padding: 0 14px;
+    }
+    #nb-ingredients .nb-mob-card {
+        width: 100%;
+        border: 1.5px solid #ff408c;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, .08);
+        overflow: hidden;
+    }
+    #nb-ingredients .nb-mob-card-head {
+        min-height: 0;
+        padding: 16px 16px 14px;
+        gap: 12px;
+        cursor: default;
+    }
+    #nb-ingredients .nb-mob-card-emoji {
+        width: 72px;
+        height: 72px;
+        border: 2px solid rgba(255, 255, 255, .92);
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #2a4a2a, #0d2a0d 78%);
+        box-shadow: 0 0 0 4px rgba(255, 255, 255, .04), 0 0 0 5px rgba(255, 255, 255, .14), 0 6px 16px rgba(0, 0, 0, .2);
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 72px;
+    }
+    #nb-ingredients .nb-mob-card-emoji img {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: transparent;
+        object-fit: contain;
+    }
+    #nb-ingredients .nb-mob-card-heading { min-width: 0; }
+    #nb-ingredients .nb-mob-card-name {
+        color: #fff;
+        font-family: 'Nunito', sans-serif;
+        font-size: 23px;
+        font-weight: 900;
+        line-height: 1.1;
+    }
+    #nb-ingredients .nb-mob-card-latin {
+        margin-top: 5px;
+        color: #d5b9f1;
+        font-size: 13px;
+        line-height: 1.35;
+    }
+    #nb-ingredients .nb-mob-card-body {
+        max-height: none;
+        padding: 0 16px 18px;
+        overflow: visible;
+    }
+    #nb-ingredients .nb-mob-card-amount {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 0;
+        border-block: 1px solid rgba(220, 180, 247, .35);
+    }
+    #nb-ingredients .nb-mob-card-amount b {
+        color: #d5b9f1;
+        font-size: 11px;
+        letter-spacing: .4px;
+    }
+    #nb-ingredients .nb-mob-card-amount strong {
+        color: #fff;
+        font-size: 20px;
+    }
+    #nb-ingredients .nb-mob-card-desc {
+        margin: 12px 0 10px;
+        color: #fff;
+        font-size: 14px;
+        line-height: 1.65;
+    }
+    #nb-ingredients .nb-mob-read-more {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #d5b9f1;
+        font-family: 'Nunito', sans-serif;
+        font-size: 13px;
+        font-weight: 800;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    #nb-ingredients .nb-mob-read-more:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 3px;
+    }
+    #nb-ingredients .nb-mob-read-more-chevron {
+        width: 7px;
+        height: 7px;
+        flex: 0 0 auto;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: rotate(45deg);
+    }
+    #nb-ingredients .nb-mob-read-more[aria-expanded="true"] .nb-mob-read-more-chevron {
+        transform: rotate(225deg);
+    }
+    #nb-ingredients .nb-mob-card-benefits {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 12px;
+    }
+    #nb-ingredients .nb-mob-card-benefits[hidden] { display: none; }
 }

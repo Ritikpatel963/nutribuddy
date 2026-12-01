@@ -35,7 +35,7 @@ return [
         'app_id' => env('CASHFREE_APP_ID'),
         'secret_key' => env('CASHFREE_SECRET_KEY'),
         'env' => env('CASHFREE_ENV', 'sandbox'),
-        'api_version' => env('CASHFREE_API_VERSION', '2025-01-01'),
+        'api_version' => env('CASHFREE_API_VERSION', '2026-01-01'),
     ],
 
     'razorpay' => [
@@ -49,12 +49,15 @@ return [
         'uat_otp_enabled' => env('AISENSY_UAT_OTP_ENABLED', false),
         'api_key' => env('AISENSY_API_KEY'),
         'endpoint' => env('AISENSY_ENDPOINT', 'https://backend.aisensy.com/campaign/t1/api/v2'),
+        // Campaign names are stored in the settings table via Admin UI, falling back to env if unset.
         'order_paid_campaign' => env('AISENSY_ORDER_PAID_CAMPAIGN'),
         'otp_campaign' => env('AISENSY_OTP_CAMPAIGN'),
         'webhook_secret' => env('AISENSY_WEBHOOK_SECRET'),
     ],
 
     'shiprocket' => [
+        'pickup_location' => env('SHIPROCKET_PICKUP_LOCATION', 'work'),
+        'webhook_token' => env('SHIPROCKET_WEBHOOK_TOKEN'),
         'email' => env('SHIPROCKET_EMAIL'),
         'password' => env('SHIPROCKET_PASSWORD'),
         'base_url' => env('SHIPROCKET_BASE_URL', 'https://apiv2.shiprocket.in'),

@@ -17,6 +17,7 @@ class Order extends Model
         'invoice_number',
         'checkout_token',
         'user_id',
+        'product_subscription_id',
         'coupon_id',
         'status',
         'fulfillment_status',
@@ -79,6 +80,11 @@ class Order extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function productSubscription(): BelongsTo
+    {
+        return $this->belongsTo(ProductSubscription::class, 'product_subscription_id');
+    }
+
     public function coupon(): BelongsTo
     {
         return $this->belongsTo(Coupon::class);
@@ -111,6 +117,25 @@ class Order extends Model
 
     public function getDisplayInvoiceNumberAttribute(): string
     {
-        return $this->invoice_number ?: ('INV-' . $this->order_number);
+        return $this->invoice_number ?: ('INV-'.$this->order_number);
+    }
+
+    public function getTransactionIdAttribute(): ?string
+    {
+        $payment = $this->payments->first(fn ($p) => ! empty($p->gateway_payment_id))
+            ?? $this->latestPayment;
+
+        if ($payment?->gateway_payment_id) {
+            return (string) $payment->gateway_payment_id;
+        }
+
+        if ($payment?->gateway_order_id && $payment->gateway_order_id !== $this->order_number) {
+            return (string) $payment->gateway_order_id;
+        }
+
+        return $this->pricing_snapshot['transaction_id']
+            ?? $this->pricing_snapshot['payment_id']
+            ?? $this->pricing_snapshot['cf_payment_id']
+            ?? null;
     }
 }

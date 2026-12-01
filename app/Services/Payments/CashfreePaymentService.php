@@ -204,6 +204,23 @@ class CashfreePaymentService
         return $order->refresh();
     }
 
+    public function webhookTimestampIsValid(?string $timestamp, int $toleranceSeconds = 300): bool
+    {
+        if (! $timestamp || ! is_numeric($timestamp)) {
+            return false;
+        }
+
+        $numeric = (float) $timestamp;
+        // Cashfree sends milliseconds (13 digits) on newer API versions and seconds (10 digits) on older ones.
+        $epochSeconds = $numeric > 9999999999 ? (int) floor($numeric / 1000) : (int) $numeric;
+
+        if ($epochSeconds <= 0) {
+            return false;
+        }
+
+        return abs(time() - $epochSeconds) <= $toleranceSeconds;
+    }
+
     public function webhookSignatureIsValid(string $rawBody, ?string $signature, ?string $timestamp): bool
     {
         if (!$signature || !$timestamp) {
@@ -223,7 +240,7 @@ class CashfreePaymentService
             ->withHeaders([
                 'x-client-id' => $this->appId(),
                 'x-client-secret' => $this->secretKey(),
-                'x-api-version' => (string) config('services.cashfree.api_version', '2025-01-01'),
+                'x-api-version' => (string) config('services.cashfree.api_version', '2026-01-01'),
             ])
             ->timeout(20);
     }

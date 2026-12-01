@@ -20,7 +20,7 @@ class RazorpayPaymentController extends Controller
     {
         $validated = $request->validated();
 
-        $order = Order::findOrFail($validated['order_id']);
+        $order = Order::where('user_id', $request->user()->id)->findOrFail($validated['order_id']);
 
         if (! $this->razorpay->verifySignature($validated)
             || ! $this->razorpay->belongsToOrder((int) $order->id, $validated['razorpay_order_id'])) {

@@ -52,8 +52,13 @@ class CashfreePaymentController extends Controller
         $signature = $request->header('x-webhook-signature');
         $timestamp = $request->header('x-webhook-timestamp');
 
-        if (!$signature || !$timestamp) {
+        if (! $signature || ! $timestamp) {
             abort(401, 'Missing webhook signature or timestamp');
+        }
+
+        if (! $cashfree->webhookTimestampIsValid($timestamp)) {
+            Log::warning('Cashfree webhook timestamp expired or invalid.', ['timestamp' => $timestamp]);
+            abort(401, 'Invalid or expired webhook timestamp');
         }
 
         abort_unless($cashfree->webhookSignatureIsValid($rawBody, $signature, $timestamp), 401);

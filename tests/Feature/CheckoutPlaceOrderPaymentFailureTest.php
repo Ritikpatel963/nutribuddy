@@ -78,6 +78,10 @@ class CheckoutPlaceOrderPaymentFailureTest extends TestCase
             'quantity' => 1,
         ])->assertOk();
 
+        $this->get(route('checkout.index'))
+            ->assertOk()
+            ->assertDontSee('cashfreeMode');
+
         $summary = $this->postJson(route('user.checkout.summary'))->assertOk()->json();
 
         Http::fake([
@@ -97,6 +101,7 @@ class CheckoutPlaceOrderPaymentFailureTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('payment.provider', 'cashfree')
+            ->assertJsonPath('payment.mode', 'sandbox')
             ->assertJsonPath('payment.payment_session_id', 'session_xyz_789');
 
         $this->assertDatabaseCount('orders', 1);

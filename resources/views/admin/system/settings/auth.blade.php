@@ -167,7 +167,7 @@
             @csrf
 
             {{-- ── Phone / OTP Login ─────────────────────────────────── --}}
-            <div class="auth-card">
+            <div class="auth-card has-body">
                 <div class="auth-card-header">
                     <div class="d-flex align-items-center gap-16">
                         <div class="auth-icon-wrap auth-icon-phone">
@@ -188,6 +188,21 @@
                                 onchange="updateBadge('phoneStatusBadge', this.checked)">
                             <span class="nb-toggle-slider"></span>
                         </label>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">AiSensy OTP Campaign Name</label>
+                        <div class="icon-field">
+                            <span class="icon"><iconify-icon icon="solar:chat-round-dots-outline"></iconify-icon></span>
+                            <input type="text" name="aisensy_otp_campaign"
+                                value="{{ old('aisensy_otp_campaign', $settings['aisensy_otp_campaign'] ?? '') }}"
+                                class="form-control"
+                                maxlength="100"
+                                placeholder="e.g. customer_otp_verification">
+                        </div>
+                        <small class="text-secondary-light">Approved AiSensy campaign used for login &amp; COD OTP messages.</small>
+                        @error('aisensy_otp_campaign')<span class="text-danger small">{{ $message }}</span>@enderror
                     </div>
                 </div>
             </div>

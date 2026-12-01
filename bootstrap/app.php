@@ -5,7 +5,14 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 
-return Application::configure(basePath: dirname(__DIR__))
+// Laravel 11.57's framework defaults still reference the deprecated PDO MySQL
+// SSL constant on PHP 8.5 while the application config uses the replacement.
+set_error_handler(static function (int $severity, string $message): bool {
+    return $severity === E_DEPRECATED
+        && str_contains($message, 'PDO::MYSQL_ATTR_SSL_CA');
+});
+
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
@@ -31,16 +38,26 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\CheckUserIsActive::class,
             \App\Http\Middleware\SecurityHeaders::class,
+            \App\Http\Middleware\AdminSessionTimeout::class,
+            \App\Http\Middleware\RequireAdminTwoFactor::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [
+            'payment/cashfree/return',
+            'diet-chart/payment/cashfree/return',
+            'subscribe/payment/return',
             'payment/cashfree/webhook',
             'payment/razorpay/webhook',
+            'diet-chart/payment/cashfree/webhook',
+            'api/webhooks/cashfree',
+            'webhooks/cashfree/product-subscription',
             'webhooks/aisensy',
         ]);
         
         $middleware->alias([
             'diet.subscription' => \App\Http\Middleware\CheckDietSubscription::class,
+            'admin.timeout' => \App\Http\Middleware\AdminSessionTimeout::class,
+            'admin.2fa' => \App\Http\Middleware\RequireAdminTwoFactor::class,
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
@@ -49,3 +66,5 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions) {
         //
     })->create();
+
+return $app;

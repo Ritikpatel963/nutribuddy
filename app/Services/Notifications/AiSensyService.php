@@ -3,15 +3,20 @@
 namespace App\Services\Notifications;
 
 use App\Models\Order;
+use App\Models\Setting;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class AiSensyService
 {
+    public const SETTING_OTP_CAMPAIGN = 'aisensy_otp_campaign';
+
+    public const SETTING_ORDER_PAID_CAMPAIGN = 'aisensy_order_paid_campaign';
+
     public function sendOtp(string $phone, string $otp): bool
     {
         $apiKey = (string) config('services.aisensy.api_key');
-        $campaignName = (string) config('services.aisensy.otp_campaign');
+        $campaignName = $this->resolveCampaign(self::SETTING_OTP_CAMPAIGN, 'services.aisensy.otp_campaign');
         $destination = $this->normalizePhone($phone);
 
         if (! (bool) config('services.aisensy.enabled', true) || $apiKey === '' || $campaignName === '' || $destination === '') {
@@ -44,18 +49,32 @@ class AiSensyService
     public function sendOrderPaid(Order $order): bool
     {
         return $this->sendCampaign(
-            (string) config('services.aisensy.order_paid_campaign'),
+            $this->resolveCampaign(self::SETTING_ORDER_PAID_CAMPAIGN, 'services.aisensy.order_paid_campaign'),
             $order,
             [
-                $order->customer_name ?: 'Customer',
-                $order->order_number,
+                (string) ($order->customer_name ?: 'Customer'),
+                (string) $order->order_number,
                 'Rs. '.number_format((float) $order->grand_total, 0),
                 route('user.orders.detail-page', $order),
             ],
-            ['order_paid', 'cashfree']
+            ['order_paid', $order->payment_method ?: 'online']
         );
     }
 
+    private function resolveCampaign(string $settingKey, string $configKey): string
+    {
+        $dbCampaign = trim((string) Setting::get($settingKey, ''));
+        if ($dbCampaign !== '') {
+            return $dbCampaign;
+        }
+
+        return trim((string) config($configKey, ''));
+    }
+    /** Generic order message from an approved AiSensy campaign (customer notifications, point 26). */
+    public function sendOrderTemplate(Order $order, string $campaignName, array $templateParams, array $tags = []): bool
+    {
+    return $this->sendCampaign($campaignName, $order, $templateParams, $tags);
+    }
     private function sendCampaign(string $campaignName, Order $order, array $templateParams, array $tags = []): bool
     {
         if (! (bool) config('services.aisensy.enabled', true)) {

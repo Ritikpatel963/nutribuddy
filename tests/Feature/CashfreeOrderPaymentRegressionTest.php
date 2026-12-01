@@ -58,6 +58,7 @@ class CashfreeOrderPaymentRegressionTest extends TestCase
         Http::assertSent(fn ($request) => $request->url() === 'https://sandbox.cashfree.com/pg/orders'
             && $request['order_amount'] === 123.45
             && $request['order_currency'] === 'INR'
+            && $request->header('x-api-version')[0] === '2026-01-01'
             && $request->hasHeader('x-idempotency-key'));
         Http::assertSentCount(1);
     }
@@ -147,7 +148,7 @@ class CashfreeOrderPaymentRegressionTest extends TestCase
         $body = json_encode([
             'data' => ['order' => ['order_id' => (string) $order->order_number]],
         ], JSON_THROW_ON_ERROR);
-        $timestamp = '1730000000';
+        $timestamp = (string) time();
         $signature = base64_encode(hash_hmac('sha256', $timestamp . $body, 'test-secret-key', true));
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
@@ -167,11 +168,76 @@ class CashfreeOrderPaymentRegressionTest extends TestCase
         Event::assertDispatchedTimes(OrderPaid::class, 1);
     }
 
+    public function test_cashfree_webhook_rejects_expired_or_invalid_timestamp_and_accepts_millisecond_timestamps(): void
+    {
+        Event::fake();
+        $order = Order::factory()->create([
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'payment_method' => 'cashfree',
+            'grand_total' => 100,
+        ]);
+        Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'cashfree',
+            'transaction_type' => 'capture',
+            'status' => 'initiated',
+            'amount' => 100,
+            'currency' => 'INR',
+            'gateway_order_id' => (string) $order->order_number,
+        ]);
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/orders/' . $order->order_number => Http::response([
+                'order_id' => (string) $order->order_number,
+                'order_status' => 'PAID',
+                'order_amount' => 100,
+                'order_currency' => 'INR',
+            ]),
+        ]);
+
+        $body = json_encode([
+            'data' => ['order' => ['order_id' => (string) $order->order_number]],
+        ], JSON_THROW_ON_ERROR);
+
+        // Stale timestamp (> 5 minutes old) must be rejected even with a valid signature.
+        $expiredTimestamp = (string) (time() - 301);
+        $expiredSignature = base64_encode(hash_hmac('sha256', $expiredTimestamp . $body, 'test-secret-key', true));
+        $this->call('POST', route('cashfree.webhook'), [], [], [], [
+            'HTTP_X_WEBHOOK_SIGNATURE' => $expiredSignature,
+            'HTTP_X_WEBHOOK_TIMESTAMP' => $expiredTimestamp,
+            'CONTENT_TYPE' => 'application/json',
+        ], $body)->assertUnauthorized();
+
+        // Non-numeric timestamp must be rejected.
+        $invalidSignature = base64_encode(hash_hmac('sha256', 'not-a-timestamp' . $body, 'test-secret-key', true));
+        $this->call('POST', route('cashfree.webhook'), [], [], [], [
+            'HTTP_X_WEBHOOK_SIGNATURE' => $invalidSignature,
+            'HTTP_X_WEBHOOK_TIMESTAMP' => 'not-a-timestamp',
+            'CONTENT_TYPE' => 'application/json',
+        ], $body)->assertUnauthorized();
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'payment_status' => 'pending']);
+        Event::assertNotDispatched(OrderPaid::class);
+
+        // Valid millisecond timestamp within 300s must succeed.
+        $msTimestamp = (string) (time() * 1000);
+        $msSignature = base64_encode(hash_hmac('sha256', $msTimestamp . $body, 'test-secret-key', true));
+        $this->call('POST', route('cashfree.webhook'), [], [], [], [
+            'HTTP_X_WEBHOOK_SIGNATURE' => $msSignature,
+            'HTTP_X_WEBHOOK_TIMESTAMP' => $msTimestamp,
+            'CONTENT_TYPE' => 'application/json',
+        ], $body)->assertOk()->assertExactJson(['ok' => true]);
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'payment_status' => 'paid']);
+        Event::assertDispatchedTimes(OrderPaid::class, 1);
+    }
+
     public function test_cashfree_webhook_rejects_an_invalid_signature(): void
     {
+        $timestamp = (string) time();
         $this->call('POST', route('cashfree.webhook'), [], [], [], [
             'HTTP_X_WEBHOOK_SIGNATURE' => 'invalid',
-            'HTTP_X_WEBHOOK_TIMESTAMP' => '1730000000',
+            'HTTP_X_WEBHOOK_TIMESTAMP' => $timestamp,
             'CONTENT_TYPE' => 'application/json',
         ], '{"data":{}}')->assertUnauthorized();
     }
