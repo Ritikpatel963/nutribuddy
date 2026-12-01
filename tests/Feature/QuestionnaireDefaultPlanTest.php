@@ -20,7 +20,9 @@ class QuestionnaireDefaultPlanTest extends TestCase
     use RefreshDatabase;
 
     private User $parent;
+
     private Child $child;
+
     /** @var array<string, SubscriptionPlan> */
     private array $plans = [];
 
@@ -30,9 +32,9 @@ class QuestionnaireDefaultPlanTest extends TestCase
 
         foreach (['basic', 'plus', 'pro', 'premium'] as $slug) {
             $this->plans[$slug] = SubscriptionPlan::create([
-                'name'      => ucfirst($slug),
-                'slug'      => $slug,
-                'price'     => 0,
+                'name' => ucfirst($slug),
+                'slug' => $slug,
+                'price' => 0,
                 'is_active' => true,
             ]);
         }
@@ -41,40 +43,40 @@ class QuestionnaireDefaultPlanTest extends TestCase
         foreach (['1 Basic', '2 Plus', '3 Pro', '4 Premium'] as $model) {
             for ($i = 1; $i <= 2; $i++) {
                 QuestionnaireQuestion::create([
-                    'model'       => $model,
-                    'section'     => $model . ' section',
-                    'question'    => "Question {$model} #{$i}",
+                    'model' => $model,
+                    'section' => $model.' section',
+                    'question' => "Question {$model} #{$i}",
                     'answer_type' => 'Text',
-                    'sort_order'  => $order++,
+                    'sort_order' => $order++,
                     'is_optional' => true,
                 ]);
             }
         }
 
         $this->parent = User::factory()->create();
-        $this->child  = Child::create(['user_id' => $this->parent->id, 'name' => 'Default Kid', 'sex' => 'boy']);
+        $this->child = Child::create(['user_id' => $this->parent->id, 'name' => 'Default Kid', 'sex' => 'boy']);
         ChildAssessment::create([
-            'child_id'          => $this->child->id,
-            'model_level'       => 'basic',
+            'child_id' => $this->child->id,
+            'model_level' => 'basic',
             'current_weight_kg' => 20,
             'current_height_cm' => 115,
-            'diet_type'         => 'vegetarian',
+            'diet_type' => 'vegetarian',
         ]);
     }
 
     private function subscribe(string $slug, ?\DateTimeInterface $expires = null): void
     {
         DietSubscription::create([
-            'user_id'              => $this->parent->id,
-            'child_id'             => $this->child->id,
+            'user_id' => $this->parent->id,
+            'child_id' => $this->child->id,
             'subscription_plan_id' => $this->plans[$slug]->id,
-            'model'                => ucfirst($slug) . ' (Monthly)',
-            'status'               => 'active',
-            'payment_status'       => 'paid',
-            'amount_paid'          => 299,
-            'razorpay_order_id'    => 'cf_default_' . $slug . '_' . uniqid(),
-            'starts_at'            => now()->subDay(),
-            'expires_at'           => $expires ?? now()->addDays(30),
+            'model' => ucfirst($slug).' (Monthly)',
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'amount_paid' => 299,
+            'razorpay_order_id' => 'cf_default_'.$slug.'_'.uniqid(),
+            'starts_at' => now()->subDay(),
+            'expires_at' => $expires ?? now()->addDays(30),
         ]);
     }
 
@@ -125,7 +127,7 @@ class QuestionnaireDefaultPlanTest extends TestCase
         $this->subscribe('plus');
 
         $response = $this->actingAs($this->parent)
-            ->get(route('frontend.nutrition.questionnaire.child', $this->child->id) . '?plan=basic')
+            ->get(route('frontend.nutrition.questionnaire.child', $this->child->id).'?plan=basic')
             ->assertOk();
 
         $this->assertSame('basic', $response->viewData('plan')->slug);
@@ -139,5 +141,26 @@ class QuestionnaireDefaultPlanTest extends TestCase
 
         $this->assertSame('basic', $response->viewData('plan')->slug);
         $this->assertSame(['Question 1 Basic #1', 'Question 1 Basic #2'], $this->questionTexts($response));
+    }
+
+    public function test_stepper_steps_are_clickable_and_allow_free_navigation(): void
+    {
+        $newUser = User::factory()->create();
+
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'premium']))
+            ->assertOk();
+
+        $response->assertSee('onclick="qzGoToStep(1)"', false)
+            ->assertSee('onclick="qzGoToStep(2)"', false)
+            ->assertSee('onclick="qzGoToStep(3)"', false)
+            ->assertSee('onclick="qzGoToStep(4)"', false)
+            ->assertSee('data-step="4"', false);
+
+        $js = file_get_contents(public_path('js/questionnaire.js'));
+        $this->assertStringContainsString('function qzGoToStep(to', $js);
+        $this->assertStringContainsString('function qzValidateAllPanels()', $js);
+        $this->assertStringContainsString('if (!qzValidateAllPanels()) return;', $js);
+        $this->assertStringContainsString("function qzGo(from, to) {\n    qzGoToStep(to);\n}", str_replace("\r\n", "\n", $js));
     }
 }

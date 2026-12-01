@@ -81,9 +81,46 @@ function qzUpdateStepper(to) {
     const QZ_STEPS = getQZSteps();
     for (let i = 1; i <= QZ_STEPS; i++) {
         const sp = document.getElementById('qzSp' + i);
-        if (sp) { sp.classList.remove('active', 'done'); if (i < to) sp.classList.add('done'); else if (i === to) sp.classList.add('active'); }
+        if (sp) {
+            sp.classList.remove('active', 'done');
+            sp.removeAttribute('aria-current');
+            if (i < to) {
+                sp.classList.add('done');
+            } else if (i === to) {
+                sp.classList.add('active');
+                sp.setAttribute('aria-current', 'step');
+            }
+        }
         const ln = document.getElementById('qzLine' + i);
         if (ln) ln.style.width = i < to ? '100%' : '0%';
+    }
+}
+
+function qzGetActiveStep() {
+    const activePanel = document.querySelector('.qz-step-panel.active');
+    if (activePanel && activePanel.id && activePanel.id.startsWith('qzPanel')) {
+        const num = parseInt(activePanel.id.replace('qzPanel', ''), 10);
+        if (!isNaN(num)) return num;
+    }
+    return 1;
+}
+
+function qzGoToStep(to, options = {}) {
+    const QZ_STEPS = getQZSteps();
+    const targetStep = parseInt(to, 10);
+    if (isNaN(targetStep) || targetStep < 1 || targetStep > QZ_STEPS) return;
+
+    const targetPanel = document.getElementById('qzPanel' + targetStep);
+    if (!targetPanel) return;
+
+    qzAutoApplyHeights();
+
+    document.querySelectorAll('.qz-step-panel.active').forEach(p => p.classList.remove('active'));
+    targetPanel.classList.add('active');
+    qzUpdateStepper(targetStep);
+
+    if (options.scroll !== false) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 }
 
@@ -121,7 +158,8 @@ function qzFieldIsHidden(field) {
 // Returns true if valid, false if any visible required field is empty.
 // Shows the .qz-error element for each failing field and scrolls to the first.
 // ---------------------------------------------------------------------------
-function qzValidatePanel(panel) {
+function qzValidatePanel(panel, options = {}) {
+    if (!panel) return true;
     let valid = true;
     let firstInvalid = null;
     panel.querySelectorAll('.qz-form-field[required]').forEach(f => {
@@ -131,24 +169,47 @@ function qzValidatePanel(panel) {
             valid = false;
             const e = document.getElementById('qzErr_' + f.dataset.qid);
             if (e) e.classList.add('show');
-            if (!firstInvalid) firstInvalid = e || f;
+            const block = f.closest('.qz-question-block') || f;
+            if (!firstInvalid) firstInvalid = e || block;
         }
     });
-    if (!valid && firstInvalid) {
+    if (!valid && firstInvalid && options.scroll !== false) {
         firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     return valid;
 }
 
+function qzValidateAllPanels() {
+    const QZ_STEPS = getQZSteps();
+    let firstInvalidStep = null;
+
+    for (let step = 1; step <= QZ_STEPS; step++) {
+        const panel = document.getElementById('qzPanel' + step);
+        if (!panel) continue;
+        const ok = qzValidatePanel(panel, { scroll: false });
+        if (!ok && firstInvalidStep === null) {
+            firstInvalidStep = step;
+        }
+    }
+
+    if (firstInvalidStep !== null) {
+        qzGoToStep(firstInvalidStep, { scroll: false });
+        const invalidPanel = document.getElementById('qzPanel' + firstInvalidStep);
+        const firstErr = invalidPanel
+            ? (invalidPanel.querySelector('.qz-error.show') || invalidPanel.querySelector('.qz-form-field[required]'))
+            : null;
+        if (firstErr) {
+            firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        qzNotify('Please fill in all required details in Section ' + firstInvalidStep + ' before submitting.', 'warning', 'Form Incomplete');
+        return false;
+    }
+
+    return true;
+}
+
 function qzGo(from, to) {
-    qzAutoApplyHeights();
-    const panel = document.getElementById('qzPanel' + from);
-    // C7-FIX-A: use qzValidatePanel which skips hidden blocks
-    if (!qzValidatePanel(panel)) return;
-    document.getElementById('qzPanel' + from).classList.remove('active');
-    document.getElementById('qzPanel' + to).classList.add('active');
-    qzUpdateStepper(to);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    qzGoToStep(to);
 }
 
 function qzCollect() {
@@ -248,6 +309,8 @@ function qzNotify(msg, type = 'warning', title = '') {
 // ---------------------------------------------------------------------------
 function qzShowServerErrors(errors) {
     const errorMessages = [];
+    let firstErrEl = null;
+
     for (const [key, messages] of Object.entries(errors || {})) {
         const msg = Array.isArray(messages) ? messages[0] : messages;
         if (!msg) continue;
@@ -258,23 +321,36 @@ function qzShowServerErrors(errors) {
             if (errEl) {
                 errEl.textContent = msg;
                 errEl.classList.add('show');
+                if (!firstErrEl) firstErrEl = errEl;
                 continue;
             }
         }
         errorMessages.push(msg);
     }
+
+    if (firstErrEl) {
+        const errPanel = firstErrEl.closest('.qz-step-panel');
+        if (errPanel && errPanel.id && errPanel.id.startsWith('qzPanel')) {
+            const errStep = parseInt(errPanel.id.replace('qzPanel', ''), 10);
+            if (!isNaN(errStep)) {
+                qzGoToStep(errStep, { scroll: false });
+            }
+        }
+        firstErrEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
     if (errorMessages.length > 0) {
         qzNotify('Please fix the following:\n' + errorMessages.join('\n'), 'warning', 'Form Incomplete');
+    } else if (firstErrEl) {
+        qzNotify('Please check the highlighted required field(s).', 'warning', 'Form Incomplete');
     }
 }
 
 async function qzSubmit(btn) {
     qzAutoApplyHeights();
-    const QZ_STEPS = getQZSteps();
-    const panel = document.getElementById('qzPanel' + QZ_STEPS);
-    // C7-FIX-A: use qzValidatePanel which skips hidden blocks and shows errors
-    if (!qzValidatePanel(panel)) return;
+    if (!qzValidateAllPanels()) return;
 
+    const defaultLabel = btn.dataset.defaultLabel || (window.qzSkipPayment ? 'Submit' : 'Submit & Pay');
     const data = qzCollect();
 
     if (window.isUserLoggedIn === false) {
@@ -324,7 +400,7 @@ async function qzSubmit(btn) {
             } else {
                 qzNotify(result.message || 'Error submitting questionnaire', 'error', 'Submission Error');
             }
-            btn.disabled = false; btn.textContent = 'Submit & Pay';
+            btn.disabled = false; btn.textContent = defaultLabel;
             return;
         }
         // Success path
@@ -336,7 +412,7 @@ async function qzSubmit(btn) {
         qzInitiatePayment(data.plan_slug, data.cycle, result.child_id, btn);
     } catch (e) {
         console.error(e); qzNotify('An unexpected error occurred.', 'error');
-        btn.disabled = false; btn.textContent = 'Submit & Pay';
+        btn.disabled = false; btn.textContent = defaultLabel;
     }
 }
 
@@ -420,6 +496,16 @@ async function qzInitiatePayment(planSlug, cycle, childId, btn) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.qz-form-field').forEach(field => {
+        const clear = () => {
+            if (field.dataset.qid && field.value.trim() !== '') {
+                hideErr(field.dataset.qid);
+            }
+        };
+        field.addEventListener('input', clear);
+        field.addEventListener('change', clear);
+    });
+
     if (window.isUserLoggedIn === true) {
         const pending = localStorage.getItem('pendingQzData');
         if (pending) {

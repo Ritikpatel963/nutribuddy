@@ -421,13 +421,19 @@
 
         <div class="qz-main">
 
-            <div class="qz-stepper">
+            <div class="qz-stepper" role="tablist" aria-label="Questionnaire sections">
                 @php $stepCount = count($questions); $si = 1; @endphp
                 @foreach($questions as $sectionName => $sectionQuestions)
-                    <div class="qz-sp-step {{ $si === 1 ? 'active' : '' }}" id="qzSp{{ $si }}">
-                        <div class="qz-sp-ball">{{ $si }}</div>
-                        <div class="qz-sp-label">{{ Str::words($sectionName, 2, '') }}</div>
-                    </div>
+                    <button type="button"
+                            class="qz-sp-step {{ $si === 1 ? 'active' : '' }}"
+                            id="qzSp{{ $si }}"
+                            data-step="{{ $si }}"
+                            onclick="qzGoToStep({{ $si }})"
+                            aria-label="Step {{ $si }}: {{ $sectionName }}"
+                            @if($si === 1) aria-current="step" @endif>
+                        <span class="qz-sp-ball">{{ $si }}</span>
+                        <span class="qz-sp-label">{{ Str::words($sectionName, 2, '') }}</span>
+                    </button>
                     @if($si < $stepCount)
                         <div class="qz-sp-line"><div class="qz-sp-line-fill" id="qzLine{{ $si }}"></div></div>
                     @endif
@@ -755,9 +761,7 @@
                         @endif
                     @endif
 
-                    @if(!$isHeight && !$isWeight)
-                        <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
-                    @endif
+                    <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
                 </div>
                 @endforeach
 
@@ -771,7 +775,9 @@
                     @if($step < $stepCount)
                         <button class="qz-btn-next" type="button" onclick="qzGo({{ $step }}, {{ $step + 1 }})">Continue &#8594;</button>
                     @else
-                        <button class="qz-btn-submit" type="button" id="qzSubmitBtn" onclick="qzSubmit(this)">
+                        <button class="qz-btn-submit" type="button" id="qzSubmitBtn"
+                                data-default-label="{{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit & Pay' }}"
+                                onclick="qzSubmit(this)">
                             &#10024; {{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit &amp; Pay' }}
                         </button>
                     @endif
@@ -921,6 +927,7 @@
         }
 
         state.valueCm = cm;
+        if (typeof hideErr === 'function') hideErr(qid);
         // Simpler: store as ft+in (cm) for ft mode, cm only for cm mode
         if (state.mode === 'cm') {
             hidEl.value = cm + ' cm';
@@ -994,6 +1001,7 @@
 
         // SUCCESS
         state.valueCm = cm;
+        if (typeof hideErr === 'function') hideErr(qid);
         if (state.mode === 'cm') {
             if (hidEl) hidEl.value = cm + ' cm';
         } else {
@@ -1192,5 +1200,5 @@ function qzRemoveFile(qid) {
     window.nutribuddyConfig = window.nutribuddyConfig || {};
     window.nutribuddyConfig.cashfreeEnv = '{{ config("services.cashfree.env", "sandbox") }}';
 </script>
-<script src="{{ asset('js/questionnaire.js') }}"></script>
+<script src="{{ asset('js/questionnaire.js') }}?v={{ filemtime(public_path('js/questionnaire.js')) }}"></script>
 @endsection
