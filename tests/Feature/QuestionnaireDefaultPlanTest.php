@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\DietSubscription;
 use App\Models\Nutrition\Child;
 use App\Models\Nutrition\ChildAssessment;
+use App\Models\Nutrition\NutritionTip;
 use App\Models\Nutrition\QuestionnaireQuestion;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Services\Nutrition\ComboEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -215,5 +217,101 @@ class QuestionnaireDefaultPlanTest extends TestCase
         $qzJs = file_get_contents(public_path('js/questionnaire.js'));
         $this->assertStringContainsString("const QZ_EXCLUSIVE_VALUES = ['none', 'none of the above', 'not sure', 'no preference'];", $qzJs);
         $this->assertStringContainsString('function qzIsExclusiveChip(chip)', $qzJs);
+    }
+
+    public function test_diagnosed_condition_renders_yes_no_food_dropdown_and_rarely_daily(): void
+    {
+        $diagQ = QuestionnaireQuestion::create([
+            'model' => '1 Basic',
+            'section' => 'B · Food Frame',
+            'question' => 'Any diagnosed condition or medicine?',
+            'answer_type' => 'Yes/No → text',
+            'options_scale' => 'e.g. asthma, thyroid, none',
+            'sort_order' => 12,
+            'is_optional' => false,
+        ]);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'basic']))
+            ->assertOk();
+
+        $response->assertSee('id="diagYesNoRow_'.$diagQ->id.'"', false)
+            ->assertSee('id="diagFoodSelect_'.$diagQ->id.'"', false)
+            ->assertSee('<option value="Fruit">Fruit</option>', false)
+            ->assertSee('<option value="Vegetables">Vegetables</option>', false)
+            ->assertSee('<option value="Dal/pulses">Dal/pulses</option>', false)
+            ->assertSee('<option value="Egg/Non Veg">Egg/Non Veg</option>', false)
+            ->assertSee('id="diagFreqWrap_'.$diagQ->id.'"', false)
+            ->assertSee('data-freq="Rarely"', false)
+            ->assertSee('data-freq="Daily"', false)
+            ->assertSee('data-qz-scalar="true"', false);
+
+        // Unrelated text questions still render as normal text inputs
+        $response->assertSee('class="qz-text-input qz-form-field"', false);
+
+        // Backend accepts both "No" and "Yes: Fruit - Daily | Vegetables - Rarely"
+        $this->actingAs($newUser)
+            ->postJson(route('api.nutrition.questionnaire.submit'), [
+                'plan_slug' => 'plus',
+                'q_'.$diagQ->id => 'Yes: Fruit - Daily | Vegetables - Rarely',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+    }
+
+    public function test_main_goal_allows_multiple_selection_and_maps_all_combo_categories(): void
+    {
+        $goalQ = QuestionnaireQuestion::create([
+            'model' => '3 Pro',
+            'section' => 'E · Goal',
+            'question' => 'Main goal',
+            'answer_type' => 'Choice',
+            'options_scale' => 'Height & strength / Healthy weight gain / Weight management / Immunity / Brain & focus / Fix picky eating',
+            'sort_order' => 22,
+            'is_optional' => false,
+        ]);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'pro']))
+            ->assertOk();
+
+        $response->assertSee('(Select all that apply)', false)
+            ->assertSee("qzSelectChip(this,'choiceRow_{$goalQ->id}','{$goalQ->id}',true)", false);
+
+        $submitResponse = $this->actingAs($newUser)
+            ->postJson(route('api.nutrition.questionnaire.submit'), [
+                'plan_slug' => 'pro',
+                'q_'.$goalQ->id => ['Height & strength', 'Immunity'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $assessment = ChildAssessment::findOrFail($submitResponse->json('assessment_id'));
+        $this->assertSame('Height & strength, Immunity', $assessment->main_goal);
+        $this->assertSame(
+            ['Height & strength', 'Immunity'],
+            $assessment->answers()->where('question_id', $goalQ->id)->first()?->answer_value
+        );
+
+        NutritionTip::forceCreate([
+            'benefit' => 'Strength & Muscle',
+            'combination' => 'Dal + Rice',
+            'science_reason' => 'Complete amino acids',
+            'sex' => 'all',
+        ]);
+        NutritionTip::forceCreate([
+            'benefit' => 'Immunity',
+            'combination' => 'Amla + Honey',
+            'science_reason' => 'Vitamin C boost',
+            'sex' => 'all',
+        ]);
+
+        $tips = app(ComboEngine::class)->getCombos($assessment->main_goal);
+        $this->assertEqualsCanonicalizing(
+            ['Strength & Muscle', 'Immunity'],
+            $tips->pluck('benefit')->all()
+        );
     }
 }

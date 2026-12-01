@@ -62,6 +62,130 @@ function hideErr(qid) {
     if (e) e.classList.remove('show');
 }
 
+// ---------------------------------------------------------------------------
+// Conditional Yes/No + Food Dropdown + Rarely/Daily selector (Q12)
+// ---------------------------------------------------------------------------
+const qzDiagState = {};
+
+function qzDiagSync(qid) {
+    const state = qzDiagState[qid];
+    const hid = document.getElementById('hidDiag_' + qid);
+    const tagsEl = document.getElementById('diagTags_' + qid);
+    if (!state || !hid) return;
+
+    if (state.choice === 'No') {
+        hid.value = 'No';
+        if (tagsEl) tagsEl.innerHTML = '';
+        hideErr(qid);
+        return;
+    }
+
+    if (state.choice !== 'Yes') {
+        hid.value = '';
+        if (tagsEl) tagsEl.innerHTML = '';
+        return;
+    }
+
+    const entries = Object.entries(state.items || {});
+    if (tagsEl) {
+        tagsEl.innerHTML = '';
+        entries.forEach(([food, freq]) => {
+            const tag = document.createElement('span');
+            tag.className = 'qz-diag-tag';
+            const label = document.createElement('span');
+            label.textContent = food + ': ' + freq;
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'qz-diag-tag-remove';
+            rm.setAttribute('aria-label', 'Remove ' + food);
+            rm.textContent = '×';
+            rm.addEventListener('click', () => qzDiagRemoveItem(qid, food));
+            tag.appendChild(label);
+            tag.appendChild(rm);
+            tagsEl.appendChild(tag);
+        });
+    }
+
+    if (entries.length === 0) {
+        hid.value = '';
+    } else {
+        hid.value = 'Yes: ' + entries.map(([food, freq]) => food + ' - ' + freq).join(' | ');
+        hideErr(qid);
+    }
+}
+
+function qzDiagRefreshFreqButtons(qid) {
+    const state = qzDiagState[qid];
+    const wrap = document.getElementById('diagFreqWrap_' + qid);
+    if (!state || !wrap) return;
+
+    if (!state.activeFood) {
+        wrap.classList.remove('show');
+        wrap.querySelectorAll('.qz-diag-freq-btn').forEach(btn => btn.classList.remove('selected'));
+        return;
+    }
+
+    wrap.classList.add('show');
+    const selectedFreq = state.items[state.activeFood] || '';
+    wrap.querySelectorAll('.qz-diag-freq-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.freq === selectedFreq);
+    });
+}
+
+function qzDiagSelectYesNo(qid, choice, chipEl) {
+    const row = document.getElementById('diagYesNoRow_' + qid);
+    const followup = document.getElementById('diagFollowup_' + qid);
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: '', activeFood: '', items: {} };
+    }
+    const state = qzDiagState[qid];
+
+    if (row) {
+        row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+    }
+    if (chipEl) {
+        chipEl.classList.add('selected');
+    }
+
+    state.choice = choice;
+    if (choice === 'Yes') {
+        if (followup) followup.classList.add('show');
+    } else {
+        if (followup) followup.classList.remove('show');
+    }
+
+    qzDiagSync(qid);
+}
+
+function qzDiagFoodChanged(qid, food) {
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: 'Yes', activeFood: '', items: {} };
+    }
+    qzDiagState[qid].activeFood = food || '';
+    qzDiagRefreshFreqButtons(qid);
+}
+
+function qzDiagSelectFreq(qid, freq) {
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: 'Yes', activeFood: '', items: {} };
+    }
+    const state = qzDiagState[qid];
+    if (!state.activeFood) return;
+
+    state.choice = 'Yes';
+    state.items[state.activeFood] = freq;
+    qzDiagRefreshFreqButtons(qid);
+    qzDiagSync(qid);
+}
+
+function qzDiagRemoveItem(qid, food) {
+    const state = qzDiagState[qid];
+    if (!state) return;
+    delete state.items[food];
+    qzDiagRefreshFreqButtons(qid);
+    qzDiagSync(qid);
+}
+
 function qzUpdateStepper(to) {
     const QZ_STEPS = getQZSteps();
     for (let i = 1; i <= QZ_STEPS; i++) {
@@ -214,7 +338,7 @@ function qzCollect() {
         // C7-FIX-B: skip the __file_pending__ placeholder value; files handled separately
         if (f.id && f.id.startsWith('hidFile_') && f.dataset.pendingFile) return;
         const key = 'q_' + f.dataset.qid;
-        if (f.type === 'hidden' && f.value.includes(',')) {
+        if (!f.dataset.qzScalar && f.type === 'hidden' && f.value.includes(',')) {
             data[key] = f.value.split(',').map(value => value.trim()).filter(Boolean);
         } else {
             data[key] = f.value;

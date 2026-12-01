@@ -391,6 +391,103 @@
         font-weight: 600;
         min-height: 1.2em;
     }
+
+    /* ── Q12 Diagnosed condition conditional selector ───────────────────── */
+    .qz-diag-followup {
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 12px;
+        padding: 14px 16px;
+        border: 1.5px solid #e6e1f0;
+        border-radius: 14px;
+        background: #faf8ff;
+    }
+    .qz-diag-followup.show { display: flex; }
+    .qz-diag-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
+    .qz-diag-select {
+        flex: 1 1 220px;
+        min-width: 180px;
+        padding: 11px 38px 11px 14px;
+        font-size: .92rem;
+        font-weight: 600;
+        color: #1e293b;
+        background-color: #fff;
+        border: 1.5px solid #e6e1f0;
+        border-radius: 12px;
+        cursor: pointer;
+        font-family: inherit;
+        outline: none;
+        appearance: none;
+        -webkit-appearance: none;
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237c3aed' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 14px center;
+    }
+    .qz-diag-select:focus {
+        border-color: #845ec2;
+        box-shadow: 0 0 0 4px rgba(132, 94, 194, .12);
+    }
+    .qz-diag-freq-wrap {
+        display: none;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .qz-diag-freq-wrap.show { display: inline-flex; }
+    .qz-diag-freq-btn {
+        border: 2px solid #e8e0f5;
+        border-radius: 999px;
+        padding: 8px 18px;
+        font-family: 'Nunito', sans-serif;
+        font-weight: 700;
+        font-size: .82rem;
+        color: #5c5075;
+        background: #fff;
+        cursor: pointer;
+        transition: all .18s ease;
+    }
+    .qz-diag-freq-btn:hover {
+        border-color: #c9b3f0;
+        background: #f8f4ff;
+    }
+    .qz-diag-freq-btn.selected {
+        background: linear-gradient(135deg, #9363e7, #c45ba0);
+        border-color: transparent;
+        color: #fff;
+        box-shadow: 0 3px 12px rgba(147, 99, 231, .3);
+    }
+    .qz-diag-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .qz-diag-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #ede9fe;
+        color: #4c1d95;
+        font-size: .82rem;
+        font-weight: 700;
+    }
+    .qz-diag-tag-remove {
+        border: none;
+        background: transparent;
+        color: #6d28d9;
+        font-size: .95rem;
+        font-weight: 800;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 2px;
+    }
 </style>
 
 <div class="qz-wrap">
@@ -475,7 +572,9 @@
                     $isAgeQ      = str_contains($ql, 'age') && $q->answer_type === 'Choice';
                     $isGenderQ   = str_contains($ql, 'gender') || str_contains($ql, 'sex');
                     $isMulti     = $q->answer_type === 'Multi'
-                        || (str_contains($ql, 'region') && str_contains($ql, 'cuisine'));
+                        || (str_contains($ql, 'region') && str_contains($ql, 'cuisine'))
+                        || $q->sort_order === 22
+                        || str_contains($ql, 'main goal');
                     // Q32: periods question — hidden until gender is known, default hidden
                     $isPeriodsQ  = $q->sort_order === 32
                         || str_contains($ql, 'periods started');
@@ -650,6 +749,8 @@
                             $qLowerStr = strtolower($q->question);
                             $isH2 = str_contains($qLowerStr, 'height');
                             $isW2 = str_contains($qLowerStr, 'weight');
+                            $isDiagnosedConditionQ = ($q->sort_order === 12)
+                                || str_contains($qLowerStr, 'diagnosed condition');
                         @endphp
 
                         @if($isH2)
@@ -751,6 +852,52 @@
                             </div>
                             {{-- Hidden value sent in form data; filled by qzHandleFileChange --}}
                             <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidFile_{{ $q->id }}">
+
+                        @elseif($isDiagnosedConditionQ)
+                            @php
+                                $diagFoodItems = ['Fruit', 'Vegetables', 'Dal/pulses', 'Egg/Non Veg'];
+                            @endphp
+                            <label class="qz-field-label">
+                                {{ $q->question }} <span style="color:#e84040">*</span>
+                            </label>
+                            <div class="qz-choice-row" id="diagYesNoRow_{{ $q->id }}">
+                                <div class="qz-choice-chip"
+                                     data-val="Yes"
+                                     onclick="qzDiagSelectYesNo('{{ $q->id }}', 'Yes', this)">Yes</div>
+                                <div class="qz-choice-chip"
+                                     data-val="No"
+                                     onclick="qzDiagSelectYesNo('{{ $q->id }}', 'No', this)">No</div>
+                            </div>
+                            <div class="qz-diag-followup" id="diagFollowup_{{ $q->id }}">
+                                <div class="qz-diag-controls">
+                                    <select class="qz-diag-select"
+                                            id="diagFoodSelect_{{ $q->id }}"
+                                            aria-label="Select item"
+                                            onchange="qzDiagFoodChanged('{{ $q->id }}', this.value)">
+                                        <option value="">Select option...</option>
+                                        @foreach($diagFoodItems as $diagItem)
+                                            <option value="{{ $diagItem }}">{{ $diagItem }}</option>
+                                        @endforeach
+                                    </select>
+                                    <div class="qz-diag-freq-wrap" id="diagFreqWrap_{{ $q->id }}">
+                                        <button type="button"
+                                                class="qz-diag-freq-btn"
+                                                data-freq="Rarely"
+                                                onclick="qzDiagSelectFreq('{{ $q->id }}', 'Rarely')">Rarely</button>
+                                        <button type="button"
+                                                class="qz-diag-freq-btn"
+                                                data-freq="Daily"
+                                                onclick="qzDiagSelectFreq('{{ $q->id }}', 'Daily')">Daily</button>
+                                    </div>
+                                </div>
+                                <div class="qz-diag-tags" id="diagTags_{{ $q->id }}"></div>
+                            </div>
+                            <input type="hidden"
+                                   class="qz-form-field"
+                                   data-qid="{{ $q->id }}"
+                                   data-qz-scalar="true"
+                                   id="hidDiag_{{ $q->id }}"
+                                   required>
 
                         @else
                             <label class="qz-field-label">

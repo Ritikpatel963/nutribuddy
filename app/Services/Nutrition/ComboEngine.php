@@ -129,10 +129,16 @@ class ComboEngine
     {
         $categories = [];
 
-        // Map goal(s) to categories
+        // Map goal(s) to categories (supports arrays or comma-separated strings from multi-select main_goal)
         foreach ((array) $goals as $goal) {
-            $mapped = self::GOAL_CATEGORY_MAP[$goal] ?? [$goal]; // fallback: use as-is
-            $categories = array_merge($categories, $mapped);
+            foreach ((is_string($goal) ? explode(',', $goal) : [$goal]) as $part) {
+                $part = trim((string) $part);
+                if ($part === '') {
+                    continue;
+                }
+                $mapped = self::GOAL_CATEGORY_MAP[$part] ?? [$part]; // fallback: use as-is
+                $categories = array_merge($categories, $mapped);
+            }
         }
 
         // Map flag likely_gap strings to categories

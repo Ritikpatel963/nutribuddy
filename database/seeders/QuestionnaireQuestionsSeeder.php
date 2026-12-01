@@ -244,7 +244,7 @@ class QuestionnaireQuestionsSeeder extends Seeder
             {
               "id": 22,
               "question": "Main goal",
-              "answer_type": "Choice",
+              "answer_type": "Multi",
               "options_scale": "Height & strength / Healthy weight gain / Weight management / Immunity / Brain & focus / Fix picky eating",
               "clinical_reason": "Focuses the whole plan",
               "shapes_chart": "Tips filter + gap priority",
