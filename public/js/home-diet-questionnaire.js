@@ -13,6 +13,39 @@ function initHomeDietQuestionnaire() {
     let childId = null;
     const heightStates = new Map();
 
+    function promptHomeDietLogin(onSuccess = null) {
+        if (window.homeDietIsLoggedIn) return false;
+        if (typeof window.openLoginModal === 'function') {
+            const titleEl = document.getElementById('loginModalTitle');
+            const subEl = document.getElementById('loginModalSub');
+            if (titleEl) titleEl.textContent = 'Account Required';
+            if (subEl) subEl.textContent = 'Please log in or sign up before filling out the diet chart form.';
+            window.openLoginModal((loginData) => {
+                window.homeDietIsLoggedIn = true;
+                window.nutribuddyConfig.csrfToken = loginData?.csrf_token
+                    || document.querySelector('meta[name="csrf-token"]')?.content
+                    || window.nutribuddyConfig.csrfToken;
+                if (typeof onSuccess === 'function') onSuccess(loginData);
+            }, { googleRedirect: window.location.origin + '/#diet-chart' });
+        } else if (checkoutMessage) {
+            checkoutMessage.textContent = 'Please log in before filling out the diet chart form.';
+            checkoutMessage.hidden = false;
+        }
+        return true;
+    }
+
+    const guardHomeDietBeforeFill = (event) => {
+        if (window.homeDietIsLoggedIn) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.target && typeof event.target.blur === 'function') {
+            event.target.blur();
+        }
+        promptHomeDietLogin();
+    };
+    form.addEventListener('click', guardHomeDietBeforeFill, true);
+    form.addEventListener('focusin', guardHomeDietBeforeFill, true);
+
     function heightLabel(cm, mode) {
         if (mode === 'cm') return `${cm} cm`;
         const totalInches = Math.round(cm / 2.54);
@@ -181,6 +214,7 @@ function initHomeDietQuestionnaire() {
     });
 
     document.getElementById('homeDietShowPlans')?.addEventListener('click', () => {
+        if (promptHomeDietLogin()) return;
         updateConditionalQuestions();
         let firstInvalid = null;
         form.querySelectorAll('.home-diet-question').forEach((field) => {

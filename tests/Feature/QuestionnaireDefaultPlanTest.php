@@ -163,4 +163,31 @@ class QuestionnaireDefaultPlanTest extends TestCase
         $this->assertStringContainsString('if (!qzValidateAllPanels()) return;', $js);
         $this->assertStringContainsString("function qzGo(from, to) {\n    qzGoToStep(to);\n}", str_replace("\r\n", "\n", $js));
     }
+
+    public function test_guest_sees_login_modal_check_before_filling_diet_chart_forms(): void
+    {
+        $questionnaireResponse = $this->get(route('frontend.nutrition.questionnaire', ['plan' => 'basic']))
+            ->assertOk();
+
+        $questionnaireResponse->assertSee('id="nbLoginModal"', false)
+            ->assertSee('function openLoginModal(', false)
+            ->assertSee('window.isUserLoggedIn = false;', false);
+
+        $dietChartResponse = $this->get(route('diet_chart'))
+            ->assertOk();
+
+        $dietChartResponse->assertSee('isLoggedIn: false,', false);
+
+        $qzJs = file_get_contents(public_path('js/questionnaire.js'));
+        $this->assertStringContainsString('function qzPromptLoginBeforeForm(', $qzJs);
+        $this->assertStringContainsString("if (window.isUserLoggedIn === false) {\n        qzPromptLoginBeforeForm();", str_replace("\r\n", "\n", $qzJs));
+        $this->assertStringContainsString("qzMain.addEventListener('click', guardUnauthenticatedForm, true);", $qzJs);
+
+        $homeJs = file_get_contents(public_path('js/home-diet-questionnaire.js'));
+        $this->assertStringContainsString('function promptHomeDietLogin(', $homeJs);
+        $this->assertStringContainsString("form.addEventListener('click', guardHomeDietBeforeFill, true);", $homeJs);
+
+        $paymentJs = file_get_contents(public_path('assets/js/pages/diet-chart-payment.js'));
+        $this->assertStringContainsString('window.nutribuddyConfig.isLoggedIn === false', $paymentJs);
+    }
 }

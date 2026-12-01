@@ -346,6 +346,36 @@ function qzShowServerErrors(errors) {
     }
 }
 
+function qzPromptLoginBeforeForm(onSuccess = null) {
+    if (window.isUserLoggedIn !== false) return false;
+
+    if (typeof openLoginModal === 'function') {
+        const titleEl = document.getElementById('loginModalTitle');
+        const subEl = document.getElementById('loginModalSub');
+        if (titleEl) titleEl.textContent = 'Account Required';
+        if (subEl) subEl.textContent = 'Please log in or sign up before filling out the diet chart form.';
+
+        openLoginModal(function (loginData) {
+            window.isUserLoggedIn = true;
+            if (typeof onSuccess === 'function') {
+                onSuccess(loginData);
+            } else {
+                window.location.reload();
+            }
+        }, { googleRedirect: window.location.href });
+    } else {
+        const form = document.getElementById('questionnaireForm');
+        const planSlug = form?.querySelector('input[name="plan_slug"]')?.value || '';
+        const cycle = form?.querySelector('input[name="cycle"]')?.value || 'monthly';
+        if (typeof qzNotify === 'function') {
+            qzNotify('Please log in or create an account before filling out the diet chart form.', 'warning', 'Account Required');
+        }
+        window.location.href = window.loginUrlBase + '?plan=' + encodeURIComponent(planSlug) + '&cycle=' + encodeURIComponent(cycle);
+    }
+
+    return true;
+}
+
 async function qzSubmit(btn) {
     qzAutoApplyHeights();
     if (!qzValidateAllPanels()) return;
@@ -360,17 +390,9 @@ async function qzSubmit(btn) {
         if (fileInfo) {
             qzNotify('Note: your file attachment (blood report) cannot be saved during login. Please attach it again after logging in.', 'info', 'Notice');
         }
-        if (typeof openLoginModal === 'function') {
-            document.getElementById('loginModalTitle').textContent = 'Account Required';
-            document.getElementById('loginModalSub').textContent = 'Please log in to save your child\'s profile and complete the purchase.';
-            openLoginModal(function (data) {
-                window.isUserLoggedIn = true;
-                qzSubmit(btn);
-            });
-        } else {
-            qzNotify("Please log in or create an account to complete the purchase.", 'warning', 'Account Required');
-            window.location.href = window.loginUrlBase + '?plan=' + encodeURIComponent(data.plan_slug) + '&cycle=' + encodeURIComponent(data.cycle);
-        }
+        qzPromptLoginBeforeForm(function () {
+            qzSubmit(btn);
+        });
         return;
     }
     btn.disabled = true; btn.textContent = 'Saving...';
@@ -496,6 +518,25 @@ async function qzInitiatePayment(planSlug, cycle, childId, btn) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const qzMain = document.querySelector('.qz-main');
+    if (qzMain) {
+        const guardUnauthenticatedForm = (event) => {
+            if (window.isUserLoggedIn !== false) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.target && typeof event.target.blur === 'function') {
+                event.target.blur();
+            }
+            qzPromptLoginBeforeForm();
+        };
+        qzMain.addEventListener('click', guardUnauthenticatedForm, true);
+        qzMain.addEventListener('focusin', guardUnauthenticatedForm, true);
+    }
+
+    if (window.isUserLoggedIn === false) {
+        qzPromptLoginBeforeForm();
+    }
+
     document.querySelectorAll('.qz-form-field').forEach(field => {
         const clear = () => {
             if (field.dataset.qid && field.value.trim() !== '') {

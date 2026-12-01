@@ -231,5 +231,19 @@ window.startQuestionnaire = function(planSlug) {
     const activeCycleBtn = document.querySelector('.billing-btn.active');
     const cycle = activeCycleBtn ? activeCycleBtn.dataset.cycle : 'monthly';
     const payload = btoa(`plan=${planSlug}&cycle=${cycle}`);
-    window.location.href = `/nutrition/questionnaire?payload=${payload}`;
+    const targetUrl = `/nutrition/questionnaire?payload=${payload}`;
+
+    if (window.nutribuddyConfig && window.nutribuddyConfig.isLoggedIn === false && typeof window.openLoginModal === 'function') {
+        const titleEl = document.getElementById('loginModalTitle');
+        const subEl = document.getElementById('loginModalSub');
+        if (titleEl) titleEl.textContent = 'Account Required';
+        if (subEl) subEl.textContent = 'Please log in or sign up before filling out the diet chart form.';
+        window.openLoginModal(function () {
+            window.nutribuddyConfig.isLoggedIn = true;
+            window.location.href = targetUrl;
+        }, { googleRedirect: window.location.origin + targetUrl });
+        return;
+    }
+
+    window.location.href = targetUrl;
 }
