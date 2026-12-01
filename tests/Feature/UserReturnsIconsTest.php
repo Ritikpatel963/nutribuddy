@@ -39,7 +39,9 @@ class UserReturnsIconsTest extends TestCase
         $response->assertOk()
             ->assertSee('Return Progress')
             ->assertSee('Pickup Scheduled')
-            ->assertSee('class="return-page-icon"', false);
-        $this->assertSame(13, substr_count($response->getContent(), 'class="return-page-icon"'));
+            ->assertSee('class="return-page-icon"', false)
+            ->assertDontSee('updateReturnStatus')
+            ->assertDontSee('returnStatusSelect-');
+        $this->assertSame(8, substr_count($response->getContent(), 'class="return-page-icon"'));
     }
 }

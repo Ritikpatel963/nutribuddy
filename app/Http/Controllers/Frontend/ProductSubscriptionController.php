@@ -84,9 +84,14 @@ class ProductSubscriptionController extends Controller
             'shipping_postal_code' => 'required_without:address_id|string|max:20',
         ]);
 
-        $user = auth()->user();
-        $plan = ProductSubscriptionPlan::with('freeGiftVariant')->findOrFail($validated['plan_id']);
-        $variant = ProductVariant::with('product')->findOrFail($validated['variant_id']);
+        $user = $request->user();
+        $plan = ProductSubscriptionPlan::with('freeGiftVariant')
+            ->where('is_active', true)
+            ->findOrFail($validated['plan_id']);
+        $variant = ProductVariant::with('product')
+            ->where('product_id', $plan->product_id)
+            ->where('is_active', true)
+            ->findOrFail($validated['variant_id']);
 
         // Resolve Address
         $address = null;
@@ -146,6 +151,7 @@ class ProductSubscriptionController extends Controller
 
         $paymentSessionId = null;
         $authUrl = null;
+        $allowSimulated = app()->environment(['local', 'testing']) && (! $appId || ! $secretKey || config('services.cashfree.env') === 'testing');
 
         if ($appId && $secretKey && config('services.cashfree.env') !== 'testing') {
             try {
@@ -154,7 +160,7 @@ class ProductSubscriptionController extends Controller
                     'customer_details' => [
                         'customer_id' => (string) $user->id,
                         'customer_name' => $user->name,
-                        'customer_email' => $user->email,
+                        'customer_email' => $user->email ?: 'customer-' . $user->id . '@nutribuddy.invalid',
                         'customer_phone' => preg_replace('/\D/', '', (string) ($address->phone ?: $user->phone ?: '9999999999')),
                     ],
                     'plan_details' => [
@@ -181,8 +187,29 @@ class ProductSubscriptionController extends Controller
                 $authUrl = $cfResponse['auth_url'] ?? null;
                 $paymentSessionId = $cfResponse['payment_session_id'] ?? null;
             } catch (\Throwable $e) {
-                Log::warning('Cashfree product subscription initiate failed, falling back to simulated session: ' . $e->getMessage());
+                Log::error('Cashfree product subscription initiation failed.', [
+                    'subscription_id' => $subscription->id,
+                    'message' => $e->getMessage(),
+                ]);
+
+                if (! app()->environment(['local', 'testing'])) {
+                    $subscription->update(['status' => 'FAILED']);
+
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => 'Unable to start subscription payment right now. Please try again.',
+                    ], 502);
+                }
             }
+        }
+
+        if (! $authUrl && ! $paymentSessionId && ! $allowSimulated && ! app()->environment(['local', 'testing'])) {
+            $subscription->update(['status' => 'FAILED']);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Subscription payment gateway is not available. Please try again later.',
+            ], 502);
         }
 
         return response()->json([
@@ -191,7 +218,9 @@ class ProductSubscriptionController extends Controller
             'sub_ref' => $subRef,
             'auth_url' => $authUrl,
             'payment_session_id' => $paymentSessionId,
-            'redirect_url' => $authUrl ?: route('subscribe.return', ['sub_ref' => $subRef, 'simulated' => '1']),
+            'redirect_url' => $authUrl ?: (app()->environment(['local', 'testing'])
+                ? route('subscribe.return', ['sub_ref' => $subRef, 'simulated' => '1'])
+                : null),
         ]);
     }
 
@@ -201,28 +230,63 @@ class ProductSubscriptionController extends Controller
      */
     public function return(Request $request): View|RedirectResponse
     {
-        $subRef = $request->query('sub_ref');
-        $simulated = $request->boolean('simulated');
+        $subRef = (string) $request->query('sub_ref', '');
+        $simulated = $request->boolean('simulated') && app()->environment(['local', 'testing']);
 
         $subscription = ProductSubscription::with(['product', 'variant', 'plan'])
             ->where('cf_sub_reference', $subRef)
+            ->where('user_id', $request->user()->id)
             ->first();
 
         if (! $subscription) {
-            return redirect()->route('account.orders')->with('error', 'Subscription not found.');
+            return redirect()->route('order')->with('error', 'Subscription not found.');
         }
 
-        if ($simulated && $subscription->status === 'PENDING') {
-            // Activate simulated test flow
-            $subscription->update([
-                'status' => 'ACTIVE',
-                'cycles_completed' => 1,
-                'last_billed_at' => now(),
-                'next_billing_at' => now()->addMonth(),
-            ]);
+        if ($subscription->status === 'PENDING') {
+            if ($simulated) {
+                $subscription->update([
+                    'status' => 'ACTIVE',
+                    'cycles_completed' => 1,
+                    'last_billed_at' => now(),
+                    'next_billing_at' => now()->addMonth(),
+                ]);
 
-            // Fulfill initial Cycle 1 order
-            app(\App\Services\ProductSubscriptionFulfillmentService::class)->fulfillCycle($subscription, 1, $subscription->month_1_price, 'SIMULATED_TEST');
+                app(\App\Services\ProductSubscriptionFulfillmentService::class)->fulfillCycle($subscription, 1, $subscription->month_1_price, 'SIMULATED_TEST');
+            } else {
+                try {
+                    $gatewaySubId = $subscription->cashfree_subscription_id ?: $subRef;
+                    $cfData = $this->cashfreeService->getSubscription($gatewaySubId);
+                    $cfStatus = strtoupper((string) ($cfData['subscription_status'] ?? ''));
+
+                    if ($cfStatus !== 'ACTIVE') {
+                        return redirect()->route('order')
+                            ->with('warning', 'Subscription mandate is not active yet. We will update your order once payment confirms.');
+                    }
+
+                    $payments = $this->cashfreeService->getSubscriptionPayments($gatewaySubId);
+                    $paidPayment = collect(is_array($payments) ? ($payments['data'] ?? $payments) : [])
+                        ->first(fn ($p) => is_array($p) && strtoupper((string) ($p['payment_status'] ?? '')) === 'SUCCESS');
+
+                    if (! $paidPayment) {
+                        return redirect()->route('order')
+                            ->with('warning', 'Mandate authorized; waiting for first payment confirmation.');
+                    }
+
+                    $cfPaymentId = (string) ($paidPayment['cf_payment_id'] ?? $paidPayment['payment_id'] ?? 'CF_SUB_RETURN');
+                    $amount = (float) ($paidPayment['payment_amount'] ?? $subscription->month_1_price);
+
+                    app(\App\Services\ProductSubscriptionFulfillmentService::class)->fulfillCycle($subscription, 1, $amount, $cfPaymentId);
+                    $subscription->refresh();
+                } catch (\Throwable $e) {
+                    Log::error('Cashfree product subscription return verification failed.', [
+                        'subscription_id' => $subscription->id,
+                        'message' => $e->getMessage(),
+                    ]);
+
+                    return redirect()->route('order')
+                        ->with('warning', 'Unable to verify subscription payment right now. Your order will update automatically once confirmed.');
+                }
+            }
         }
 
         return view('frontend.storefront.subscription.confirmation', [
