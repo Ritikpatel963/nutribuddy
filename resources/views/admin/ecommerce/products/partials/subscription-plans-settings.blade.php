@@ -21,6 +21,14 @@
     }
     $submittedPlans = $submittedPlans ?: [];
     $giftVariants = $availableVariants ?? collect();
+    $storewideDefaultPlans = \App\Models\ProductSubscriptionPlan::whereNull('product_id')
+        ->where('is_active', true)
+        ->orderBy('sort_order')
+        ->orderBy('duration_months')
+        ->get();
+    $syncedDefaultMappings = ($currentProduct && $currentProduct->id)
+        ? \App\Models\ProductCashfreeSubscriptionPlan::where('product_id', $currentProduct->id)->get()->keyBy('plan_id')
+        : collect();
 @endphp
 
 <!-- SUBSCRIBE & SAVE PLANS CONFIGURATION -->
@@ -53,27 +61,42 @@
                     <h6 class="fw-bold mb-1 text-dark">Storewide Default Plans Active for this Product</h6>
                     <p class="text-secondary small mb-3">Customers can subscribe on the storefront PDP using standard storewide tiers:</p>
                     <div class="row g-2">
-                        <div class="col-md-4">
-                            <div class="p-12 rounded bg-white border">
-                                <span class="badge bg-light text-dark mb-1">2 Months Tier</span>
-                                <div class="fw-bold fs-6">₹699 <small class="text-muted fw-normal">Month 1</small> / ₹749 <small class="text-muted fw-normal">Mo</small></div>
-                                <small class="text-success fw-semibold">Save 42%</small>
+                        @if ($storewideDefaultPlans->isNotEmpty())
+                            @foreach ($storewideDefaultPlans as $defaultPlan)
+                                @php
+                                    $mapped = $syncedDefaultMappings->get($defaultPlan->id);
+                                @endphp
+                                <div class="col-md-4">
+                                    <div class="p-12 rounded bg-white border h-100">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="badge bg-light text-dark">{{ $defaultPlan->duration_months }} Months Tier</span>
+                                            @if ($mapped)
+                                                <span class="badge bg-{{ $mapped->cashfree_plan_synced_at ? 'success-focus text-success-main' : 'warning-focus text-warning-main' }} text-xs">
+                                                    {{ $mapped->cashfree_plan_synced_at ? 'Synced' : 'Pending' }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <div class="fw-bold fs-6">₹{{ number_format($defaultPlan->month_1_price, 0) }} <small class="text-muted fw-normal">Month 1</small> / ₹{{ number_format($defaultPlan->recurring_price, 0) }} <small class="text-muted fw-normal">Mo</small></div>
+                                        @if ($defaultPlan->free_gift_label)
+                                            <small class="text-success fw-semibold d-block">{{ $defaultPlan->free_gift_label }}</small>
+                                        @endif
+                                        @if ($mapped && $mapped->cashfree_plan_id)
+                                            <code class="d-block mt-1 text-xs text-break">{{ $mapped->cashfree_plan_id }}</code>
+                                        @elseif ($currentProduct && $currentProduct->id)
+                                            <small class="text-muted d-block mt-1">Cashfree ID will be generated on save</small>
+                                        @else
+                                            <small class="text-muted d-block mt-1">Auto-created on product save</small>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        @else
+                            <div class="col-12">
+                                <div class="p-12 rounded bg-white border text-muted small">
+                                    No storewide default plans found in the database yet. Seed default plans (`ProductSubscriptionPlanSeeder`) or enable <strong>Custom Product Plans</strong> below.
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="p-12 rounded bg-white border">
-                                <span class="badge bg-light text-dark mb-1">3 Months Tier</span>
-                                <div class="fw-bold fs-6">₹649 <small class="text-muted fw-normal">Month 1</small> / ₹699 <small class="text-muted fw-normal">Mo</small></div>
-                                <small class="text-success fw-semibold">Save 46% + Free Perk</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="p-12 rounded bg-white border">
-                                <span class="badge bg-light text-dark mb-1">4 Months Tier</span>
-                                <div class="fw-bold fs-6">₹599 <small class="text-muted fw-normal">Month 1</small> / ₹649 <small class="text-muted fw-normal">Mo</small></div>
-                                <small class="text-success fw-semibold">Save 50% + Free Perk</small>
-                            </div>
-                        </div>
+                        @endif
                     </div>
                     <small class="text-muted d-block mt-3">To override these and set product-specific pricing, discounts, or bonus gifts, toggle <strong>"Custom Product Plans"</strong> above.</small>
                 </div>

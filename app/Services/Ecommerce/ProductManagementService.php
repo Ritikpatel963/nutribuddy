@@ -5,6 +5,7 @@ namespace App\Services\Ecommerce;
 use App\Models\Attribute;
 use App\Models\Inventory;
 use App\Models\Product;
+use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductComboItem;
 use App\Models\ProductImage;
 use App\Models\ProductSubscriptionPlan;
@@ -224,10 +225,12 @@ class ProductManagementService
         $this->content->unsetProblemSolutionFields($validated);
         $this->content->unsetTransformSectionFields($validated);
 
-        DB::transaction(function () use ($product, $validated, $request, $hasVariations, $variations, $parentStockQty) {
+        $taxRateChanged = (int) ($product->tax_rate_id ?? 0) !== (int) ($validated['tax_rate_id'] ?? 0);
+
+        DB::transaction(function () use ($product, $validated, $request, $hasVariations, $variations, $parentStockQty, $taxRateChanged) {
             $product->update($validated);
             $this->syncComboItems($product, $request);
-            $this->syncSubscriptionPlans($product, $request);
+            $this->syncSubscriptionPlans($product, $request, $taxRateChanged);
             $this->content->storeProductCardImages($request, $product);
 
             $product->update(['tags' => $this->content->prepareProductTags($request)]);
@@ -432,14 +435,33 @@ class ProductManagementService
         }
     }
 
-    protected function syncSubscriptionPlans(Product $product, Request $request): void
+    protected function syncSubscriptionPlans(Product $product, Request $request, bool $taxRateChanged = false): void
     {
         $hasCustom = (bool) $request->input('has_custom_subscriptions', false);
+        $cashfree = app(CashfreeSubscriptionService::class);
+
         if (! $hasCustom) {
             $product->subscriptionPlans()->delete();
+            $defaultPlans = ProductSubscriptionPlan::whereNull('product_id')
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('duration_months')
+                ->get();
+
+            $activeDefaultIds = $defaultPlans->pluck('id')->all();
+            ProductCashfreeSubscriptionPlan::where('product_id', $product->id)
+                ->when(! empty($activeDefaultIds), fn ($q) => $q->whereNotIn('plan_id', $activeDefaultIds))
+                ->when(empty($activeDefaultIds), fn ($q) => $q)
+                ->delete();
+
+            foreach ($defaultPlans as $defaultPlan) {
+                $cashfree->syncDefaultPlanForProduct($defaultPlan, $product, $taxRateChanged);
+            }
 
             return;
         }
+
+        ProductCashfreeSubscriptionPlan::where('product_id', $product->id)->delete();
 
         $submittedPlans = $request->input('subscription_plans', []);
         $existingPlanIds = $product->subscriptionPlans()->pluck('id')->all();
@@ -465,7 +487,8 @@ class ProductManagementService
             if (! empty($planData['id']) && in_array((int) $planData['id'], $existingPlanIds)) {
                 $plan = ProductSubscriptionPlan::find($planData['id']);
                 if ($plan) {
-                    $pricingOrDurationChanged = (int) $plan->duration_months !== $planAttributes['duration_months']
+                    $pricingOrDurationChanged = $taxRateChanged
+                        || (int) $plan->duration_months !== $planAttributes['duration_months']
                         || round((float) $plan->month_1_price, 2) !== round($planAttributes['month_1_price'], 2)
                         || round((float) $plan->recurring_price, 2) !== round($planAttributes['recurring_price'], 2);
 
@@ -477,7 +500,7 @@ class ProductManagementService
 
                     $plan->update($planAttributes);
                     if ($plan->is_active && (empty($plan->cashfree_plan_id) || empty($plan->cashfree_plan_synced_at))) {
-                        app(CashfreeSubscriptionService::class)->syncProductPlan($plan->fresh(), $product);
+                        $cashfree->syncProductPlan($plan->fresh(), $product);
                     }
                     $keptPlanIds[] = $plan->id;
                 }
@@ -485,7 +508,7 @@ class ProductManagementService
                 $planAttributes['cashfree_plan_version'] = 1;
                 $created = ProductSubscriptionPlan::create($planAttributes);
                 if ($created->is_active) {
-                    app(CashfreeSubscriptionService::class)->syncProductPlan($created, $product);
+                    $cashfree->syncProductPlan($created, $product);
                 }
                 $keptPlanIds[] = $created->id;
             }

@@ -735,5 +735,123 @@ class ProductSubscriptionLifecycleTest extends TestCase
         $created = \App\Models\ProductSubscription::latest('id')->firstOrFail();
         $this->assertSame($globalPlan->expectedCashfreePlanId($product), $created->cashfree_plan_id);
         $this->assertNull($globalPlan->fresh()->cashfree_plan_id);
+        $this->assertDatabaseHas('product_cashfree_subscription_plans', [
+            'product_id' => $product->id,
+            'plan_id' => $globalPlan->id,
+            'cashfree_plan_id' => $globalPlan->expectedCashfreePlanId($product),
+        ]);
+    }
+
+    public function test_new_product_creation_pre_syncs_storewide_default_cashfree_plan_ids_and_reuses_at_checkout(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->app[PermissionRegistrar::class]->forgetCachedPermissions();
+        Permission::findOrCreate('manage products', 'admin');
+        $role = Role::findOrCreate('Catalog Manager Default Plans', 'admin');
+        $role->givePermissionTo('manage products');
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin->assignRole($role);
+
+        $category = Category::factory()->create(['is_active' => true]);
+        $taxRate5 = TaxRate::factory()->create(['rate' => 5, 'code' => 'GST5']);
+        $taxRate12 = TaxRate::factory()->create(['rate' => 12, 'code' => 'GST12']);
+
+        $defaultPlan = ProductSubscriptionPlan::create([
+            'product_id' => null,
+            'duration_months' => 2,
+            'month_1_price' => 649,
+            'recurring_price' => 599,
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        config([
+            'services.cashfree.subscription_app_id' => 'cf-sub-app',
+            'services.cashfree.subscription_secret_key' => 'cf-sub-secret',
+            'services.cashfree.env' => 'sandbox',
+        ]);
+
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/plans/*' => Http::response(['message' => 'Not found'], 404),
+            'https://sandbox.cashfree.com/pg/plans' => Http::response(['plan_id' => 'SYNCED', 'plan_status' => 'ACTIVE'], 200),
+        ]);
+
+        // 1. Admin creates product with default plans enabled (has_custom_subscriptions = 0) -> Cashfree plan pre-synced & stored.
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.ecommerce.products.store'), [
+                'name' => 'Default Sync Product',
+                'category_id' => $category->id,
+                'tax_rate_id' => $taxRate5->id,
+                'base_price' => 649.00,
+                'product_type' => 'simple',
+                'stock_qty' => 12,
+                'is_active' => 1,
+                'has_custom_subscriptions' => 0,
+            ])
+            ->assertRedirect(route('admin.ecommerce.products.index'));
+
+        $product = Product::where('name', 'Default Sync Product')->with('variants')->firstOrFail();
+        $variant = $product->variants()->firstOrFail();
+
+        $mapping = \App\Models\ProductCashfreeSubscriptionPlan::where('product_id', $product->id)
+            ->where('plan_id', $defaultPlan->id)
+            ->firstOrFail();
+
+        $this->assertSame(1, $mapping->cashfree_plan_version);
+        $this->assertSame($defaultPlan->expectedCashfreePlanId($product, 1), $mapping->cashfree_plan_id);
+        $this->assertNotNull($mapping->cashfree_plan_synced_at);
+
+        // 2. Customer checkout with storewide default plan reuses cached cashfree_plan_id without calling POST /pg/plans again.
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/subscriptions' => Http::response([
+                'cf_subscription_id' => 'CF_DEFAULT_REUSE_1',
+                'subscription_session_id' => 'sub_sess_default_reuse_1',
+                'subscription_status' => 'INITIALIZED',
+            ], 200),
+        ]);
+
+        $buyer = User::factory()->create(['is_active' => true]);
+        $this->actingAs($buyer)
+            ->postJson(route('subscribe.initiate'), [
+                'plan_id' => $defaultPlan->id,
+                'variant_id' => $variant->id,
+                'use_new_address' => 1,
+                'shipping_name' => 'Default Reuse Buyer',
+                'shipping_phone' => '9876543211',
+                'shipping_address_line_1' => '22 CG Road',
+                'shipping_city' => 'Ahmedabad',
+                'shipping_state' => 'Gujarat',
+                'shipping_postal_code' => '380009',
+            ])
+            ->assertOk()
+            ->assertJsonPath('subscription_session_id', 'sub_sess_default_reuse_1');
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/pg/plans'));
+
+        // 3. Updating product tax rate bumps cashfree_plan_version for cached default plans cleanly.
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/plans/*' => Http::response(['message' => 'Not found'], 404),
+            'https://sandbox.cashfree.com/pg/plans' => Http::response(['plan_id' => 'SYNCED_V2', 'plan_status' => 'ACTIVE'], 200),
+        ]);
+
+        $this->actingAs($admin, 'admin')
+            ->put(route('admin.ecommerce.products.update', $product), [
+                'name' => 'Default Sync Product',
+                'category_id' => $category->id,
+                'tax_rate_id' => $taxRate12->id,
+                'base_price' => 649.00,
+                'product_type' => 'simple',
+                'stock_qty' => 12,
+                'is_active' => 1,
+                'has_custom_subscriptions' => 0,
+            ])
+            ->assertRedirect(route('admin.ecommerce.products.index'));
+
+        $mapping->refresh();
+        $this->assertSame(2, $mapping->cashfree_plan_version);
+        $this->assertSame($defaultPlan->expectedCashfreePlanId($product, 2), $mapping->cashfree_plan_id);
+        $this->assertNotNull($mapping->cashfree_plan_synced_at);
     }
 }

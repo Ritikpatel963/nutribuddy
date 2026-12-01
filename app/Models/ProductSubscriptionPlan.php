@@ -51,20 +51,25 @@ class ProductSubscriptionPlan extends Model
         return $this->hasMany(ProductSubscription::class, 'plan_id');
     }
 
-    public function expectedCashfreePlanId(?Product $product = null): string
+    public function cashfreeProductPlans(): HasMany
+    {
+        return $this->hasMany(ProductCashfreeSubscriptionPlan::class, 'plan_id');
+    }
+
+    public function expectedCashfreePlanId(?Product $product = null, ?int $versionOverride = null): string
     {
         $resolvedProductId = $this->product_id ?: $product?->id;
         $productPart = $resolvedProductId ? "PROD_{$resolvedProductId}" : 'GLOBAL';
-        $version = max(1, (int) ($this->cashfree_plan_version ?: 1));
+        $version = max(1, (int) ($versionOverride ?: $this->cashfree_plan_version ?: 1));
 
         return "NB_{$productPart}_PLAN_{$this->id}_M{$this->duration_months}_V{$version}";
     }
 
-    public function buildCashfreePlanPayload(Product $product, ?float $maxCycleGrossAmount = null): array
+    public function buildCashfreePlanPayload(Product $product, ?float $maxCycleGrossAmount = null, ?string $planIdOverride = null): array
     {
-        $planId = ($this->product_id !== null && $this->cashfree_plan_id)
+        $planId = $planIdOverride ?: (($this->product_id !== null && $this->cashfree_plan_id)
             ? $this->cashfree_plan_id
-            : $this->expectedCashfreePlanId($product);
+            : $this->expectedCashfreePlanId($product));
         $recurringGross = $maxCycleGrossAmount ?? (float) max($this->month_1_price, $this->recurring_price);
         $taxPercent = (float) ($product->taxRate?->rate ?? 0);
         $recurringTotalWithTax = $taxPercent > 0

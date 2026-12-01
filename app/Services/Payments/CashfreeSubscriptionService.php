@@ -3,6 +3,7 @@
 namespace App\Services\Payments;
 
 use App\Models\Product;
+use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductSubscriptionPlan;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -82,7 +83,7 @@ class CashfreeSubscriptionService
     }
 
     /**
-     * Pre-registers a ProductSubscriptionPlan on Cashfree and stores its cashfree_plan_id.
+     * Pre-registers a product-scoped ProductSubscriptionPlan on Cashfree and stores its cashfree_plan_id.
      */
     public function syncProductPlan(ProductSubscriptionPlan $plan, ?Product $product = null): ProductSubscriptionPlan
     {
@@ -91,34 +92,82 @@ class CashfreeSubscriptionService
             return $plan;
         }
 
-        $product->loadMissing('taxRate');
-        $isProductScoped = $plan->product_id !== null;
-        $planId = ($isProductScoped && $plan->cashfree_plan_id)
-            ? $plan->cashfree_plan_id
-            : $plan->expectedCashfreePlanId($product);
+        if ($plan->product_id === null) {
+            $this->syncDefaultPlanForProduct($plan, $product);
 
-        if ($isProductScoped && $plan->cashfree_plan_id !== $planId) {
-            $plan->forceFill(['cashfree_plan_id' => $planId])->save();
-        }
-
-        if (! $this->hasCredentials() || config('services.cashfree.env') === 'testing') {
             return $plan;
         }
 
-        try {
-            $this->ensurePlan($plan->buildCashfreePlanPayload($product));
-            if ($isProductScoped) {
-                $plan->forceFill(['cashfree_plan_synced_at' => now()])->save();
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Cashfree product plan pre-sync deferred.', [
-                'product_subscription_plan_id' => $plan->id,
-                'cashfree_plan_id' => $planId,
-                'message' => $e->getMessage(),
-            ]);
+        $product->loadMissing('taxRate');
+        $planId = $plan->cashfree_plan_id ?: $plan->expectedCashfreePlanId($product);
+
+        if ($plan->cashfree_plan_id !== $planId) {
+            $plan->forceFill(['cashfree_plan_id' => $planId])->save();
+        }
+
+        if ($this->registerPlanOnGateway($plan, $product, $planId)) {
+            $plan->forceFill(['cashfree_plan_synced_at' => now()])->save();
         }
 
         return $plan->refresh();
+    }
+
+    /**
+     * Pre-registers and stores the per-product Cashfree plan ID for a storewide default plan (product_id = null).
+     */
+    public function syncDefaultPlanForProduct(
+        ProductSubscriptionPlan $defaultPlan,
+        Product $product,
+        bool $bumpVersion = false
+    ): ProductCashfreeSubscriptionPlan {
+        $product->loadMissing('taxRate');
+
+        $mapping = ProductCashfreeSubscriptionPlan::firstOrNew([
+            'product_id' => $product->id,
+            'plan_id' => $defaultPlan->id,
+        ]);
+
+        $version = max(1, (int) ($mapping->exists ? $mapping->cashfree_plan_version : ($defaultPlan->cashfree_plan_version ?: 1)));
+        if ($mapping->exists && $bumpVersion) {
+            $version++;
+            $mapping->cashfree_plan_synced_at = null;
+        }
+
+        $planId = $defaultPlan->expectedCashfreePlanId($product, $version);
+        $mapping->cashfree_plan_version = $version;
+        $mapping->cashfree_plan_id = $planId;
+        $mapping->save();
+
+        if (! $mapping->cashfree_plan_synced_at && $this->registerPlanOnGateway($defaultPlan, $product, $planId)) {
+            $mapping->forceFill(['cashfree_plan_synced_at' => now()])->save();
+        }
+
+        return $mapping->refresh();
+    }
+
+    /**
+     * Registers or verifies a subscription plan payload on Cashfree when credentials are configured.
+     */
+    private function registerPlanOnGateway(ProductSubscriptionPlan $plan, Product $product, string $planId): bool
+    {
+        if (! $this->hasCredentials() || config('services.cashfree.env') === 'testing') {
+            return false;
+        }
+
+        try {
+            $this->ensurePlan($plan->buildCashfreePlanPayload($product, null, $planId));
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('Cashfree product plan pre-sync deferred.', [
+                'product_subscription_plan_id' => $plan->id,
+                'product_id' => $product->id,
+                'cashfree_plan_id' => $planId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 
     /**

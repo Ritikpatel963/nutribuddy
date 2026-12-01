@@ -5,6 +5,7 @@ namespace App\Services\Subscriptions;
 use App\Models\CustomerAddress;
 use App\Models\Inventory;
 use App\Models\Order;
+use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductSubscription;
 use App\Models\ProductSubscriptionPlan;
 use App\Models\ProductVariant;
@@ -207,14 +208,22 @@ class ProductSubscriptionService
             return [$subscription, $address, $month1Pricing];
         });
 
-        // Reuse pre-stored Cashfree plan ID for product plans; scope storewide default plans per product on Cashfree.
-        $isProductScoped = $plan->product_id !== null;
-        if (! $isProductScoped || empty($plan->cashfree_plan_id) || empty($plan->cashfree_plan_synced_at)) {
-            $plan = $this->cashfree->syncProductPlan($plan, $product);
+        // Reuse pre-stored Cashfree plan ID (custom product plan or per-product cached storewide default plan).
+        if ($plan->product_id !== null) {
+            if (empty($plan->cashfree_plan_id) || empty($plan->cashfree_plan_synced_at)) {
+                $plan = $this->cashfree->syncProductPlan($plan, $product);
+            }
+            $cashfreePlanId = $plan->cashfree_plan_id ?: $plan->expectedCashfreePlanId($product);
+        } else {
+            $defaultMapping = ProductCashfreeSubscriptionPlan::where('product_id', $product->id)
+                ->where('plan_id', $plan->id)
+                ->first();
+
+            if (! $defaultMapping || empty($defaultMapping->cashfree_plan_id) || empty($defaultMapping->cashfree_plan_synced_at)) {
+                $defaultMapping = $this->cashfree->syncDefaultPlanForProduct($plan, $product);
+            }
+            $cashfreePlanId = $defaultMapping->cashfree_plan_id ?: $plan->expectedCashfreePlanId($product);
         }
-        $cashfreePlanId = ($isProductScoped && $plan->cashfree_plan_id)
-            ? $plan->cashfree_plan_id
-            : $plan->expectedCashfreePlanId($product);
         $subscription->forceFill(['cashfree_plan_id' => $cashfreePlanId])->save();
 
         $subscriptionSessionId = null;
