@@ -672,20 +672,22 @@
             subscriptionSummary.hidden = !selectedPlan;
             if (!selectedPlan) return;
 
-            const months = Number(selectedPlan.dataset.planMonths || 0);
+            const months = Math.max(1, Number(selectedPlan.dataset.planMonths || 0));
+            const m1 = selectedPlan.dataset.planM1 || '';
             const monthly = selectedPlan.dataset.planMonthly || '';
             planDeliveries.textContent = `${months} monthly deliveries`;
             planTotal.textContent = `₹${selectedPlan.dataset.planTotal}`;
             planSaving.textContent = `You save ₹${selectedPlan.dataset.planSaving} compared with MRP`;
 
-            planRows.forEach(row => {
-                const month = Number(row.dataset.planRow);
-                const visible = month <= months;
-                row.hidden = !visible;
-                if (visible && month > 1) {
-                    row.querySelector('strong').textContent = `₹${monthly}`;
-                }
-            });
+            const rowsContainer = subscriptionSummary.querySelector('.pdp-subscription-summary-rows');
+            if (rowsContainer) {
+                rowsContainer.innerHTML = Array.from({ length: months }, (_, idx) => {
+                    const monthNum = idx + 1;
+                    const label = monthNum === 1 ? 'Month 1 (today)' : `Month ${monthNum}`;
+                    const amount = monthNum === 1 ? m1 : monthly;
+                    return `<div data-plan-row="${monthNum}"><span>${label}</span><strong>₹${Number(amount).toLocaleString('en-IN')}</strong></div>`;
+                }).join('');
+            }
         };
 
         const subscriptionCtaBtn = document.getElementById('pdpSubscriptionCta');

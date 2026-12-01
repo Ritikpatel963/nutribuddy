@@ -3,85 +3,108 @@
 
 @section('content')
 <div style="background:#faf8f5;min-height:85vh;padding:40px 16px;">
-    <div style="max-width:960px;margin:0 auto;">
+    <div style="max-width:980px;margin:0 auto;">
         <div style="margin-bottom:28px;">
-            <a href="{{ route('product.show', $product->slug) }}" style="color:#64748b;font-size:0.88rem;text-decoration:none;font-weight:600;">← Back to {{ $product->name }}</a>
+            <a href="{{ route('product.show', $product->slug) }}" style="color:#64748b;font-size:0.88rem;text-decoration:none;font-weight:600;">&larr; Back to {{ $product->name }}</a>
             <h1 style="font-family:'DM Sans',sans-serif;font-size:1.85rem;color:#1e293b;margin:8px 0 4px;font-weight:800;">
                 Subscribe &amp; Save Checkout
             </h1>
             <p style="color:#64748b;font-size:0.95rem;margin:0;">
-                Set up recurring auto-deliveries. Save from month two · Pause or cancel anytime.
+                Monthly Cashfree AutoPay mandate &middot; Pause, resume, or cancel anytime from your account.
             </p>
         </div>
 
+        @if (! $inStock)
+            <div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:12px;padding:14px 18px;margin-bottom:20px;font-weight:600;">
+                Selected variant is currently out of stock. Please choose another variant on the product page.
+            </div>
+        @endif
+
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:32px;">
-            {{-- Left Column: Address & Details --}}
+            {{-- Left Column: Shipping Address & Mandate Authorization --}}
             <div style="background:#fff;border-radius:16px;padding:28px;box-shadow:0 4px 20px rgba(0,0,0,0.04);border:1px solid #f1f5f9;">
-                <h2 style="font-size:1.2rem;color:#1e293b;font-weight:800;margin:0 0 20px;">1. Shipping Address</h2>
+                <h2 style="font-size:1.2rem;color:#1e293b;font-weight:800;margin:0 0 20px;">1. Shipping &amp; Billing Details</h2>
 
                 <form id="subscribeForm" method="POST" action="{{ route('subscribe.initiate') }}">
                     @csrf
                     <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                     <input type="hidden" name="variant_id" value="{{ $variant->id }}">
 
+                    @if (! $user->email)
+                        <div style="margin-bottom:18px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:12px;">
+                            <label style="display:block;font-size:0.82rem;font-weight:700;color:#9a3412;margin-bottom:4px;">Email Address for GST Invoices &amp; Renewal Alerts (Optional)</label>
+                            <input type="email" name="customer_email" placeholder="you@example.com" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;background:#fff;">
+                        </div>
+                    @endif
+
                     @if ($addresses->isNotEmpty())
-                        <div style="margin-bottom:20px;">
-                            <label style="display:block;font-size:0.85rem;font-weight:700;color:#475569;margin-bottom:8px;">Choose Saved Address:</label>
-                            <div style="display:flex;flex-direction:column;gap:10px;">
+                        <div style="margin-bottom:18px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                <label style="font-size:0.85rem;font-weight:700;color:#475569;">Choose Saved Address:</label>
+                                <label style="font-size:0.8rem;font-weight:700;color:#6b21a8;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+                                    <input type="checkbox" id="useNewAddressToggle" name="use_new_address" value="1">
+                                    Use new address
+                                </label>
+                            </div>
+                            <div id="savedAddressList" style="display:flex;flex-direction:column;gap:10px;">
                                 @foreach ($addresses as $addr)
                                     <label style="display:flex;align-items:flex-start;gap:12px;padding:12px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;">
-                                        <input type="radio" name="address_id" value="{{ $addr->id }}" @checked($loop->first) style="margin-top:3px;">
+                                        <input type="radio" name="address_id" value="{{ $addr->id }}" data-state="{{ $addr->state }}" @checked(($selectedAddressId ?? $addresses->first()->id) === $addr->id) style="margin-top:3px;">
                                         <span style="font-size:0.88rem;color:#334155;line-height:1.4;">
-                                            <strong>{{ $addr->name }}</strong> ({{ $addr->phone }})<br>
-                                            {{ $addr->address_line_1 }} {{ $addr->address_line_2 }}, {{ $addr->city }}, {{ $addr->state }} - {{ $addr->postal_code }}
+                                            <strong>{{ $addr->full_name ?: $user->name }}</strong> ({{ $addr->phone }})<br>
+                                            {{ $addr->address_line_1 }}{{ $addr->address_line_2 ? ', '.$addr->address_line_2 : '' }}, {{ $addr->city }}, {{ $addr->state }} - {{ $addr->postal_code }}
                                         </span>
                                     </label>
                                 @endforeach
                             </div>
                         </div>
-                    @else
+                    @endif
+
+                    <div id="newAddressFields" style="{{ $addresses->isNotEmpty() ? 'display:none;' : '' }}">
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
                             <div>
                                 <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Full Name *</label>
-                                <input type="text" name="shipping_name" value="{{ $user->name }}" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                <input type="text" name="shipping_name" value="{{ $user->name }}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                             </div>
                             <div>
                                 <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Phone Number *</label>
-                                <input type="tel" name="shipping_phone" value="{{ $user->phone }}" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                <input type="tel" name="shipping_phone" value="{{ $user->phone }}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                             </div>
                         </div>
                         <div style="margin-bottom:14px;">
                             <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Street Address *</label>
-                            <input type="text" name="shipping_address_line_1" placeholder="Flat / House no / Street" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                            <input type="text" name="shipping_address_line_1" placeholder="Flat / House no / Street" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px;">
                             <div>
                                 <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">City *</label>
-                                <input type="text" name="shipping_city" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                <input type="text" name="shipping_city" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                             </div>
                             <div>
                                 <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">State *</label>
-                                <input type="text" name="shipping_state" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                <input type="text" name="shipping_state" id="newShippingState" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                             </div>
                             <div>
                                 <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Pincode *</label>
-                                <input type="text" name="shipping_postal_code" pattern="[0-9]{6}" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                <input type="text" name="shipping_postal_code" pattern="[0-9]{6}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                             </div>
                         </div>
-                    @endif
+                    </div>
 
-                    <button type="submit" id="submitBtn" style="width:100%;padding:14px;background:#6b21a8;color:#fff;border:none;border-radius:12px;font-size:1rem;font-weight:800;cursor:pointer;margin-top:12px;transition:background 0.2s;">
-                        Set Up Mandate &amp; Pay ₹{{ number_format($plan->month_1_price, 0) }} Today →
+                    <div id="subscribeErrorBox" style="display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:10px 12px;font-size:0.85rem;margin-bottom:12px;"></div>
+
+                    <button type="submit" id="submitBtn" @disabled(! $inStock) style="width:100%;padding:14px;background:{{ $inStock ? '#6b21a8' : '#94a3b8' }};color:#fff;border:none;border-radius:12px;font-size:1rem;font-weight:800;cursor:{{ $inStock ? 'pointer' : 'not-allowed' }};margin-top:8px;transition:background 0.2s;">
+                        Authorize AutoPay &amp; Pay ₹{{ number_format($month1Pricing['grand_total'], 2) }} Today &rarr;
                     </button>
                     <p style="text-align:center;font-size:0.78rem;color:#64748b;margin:8px 0 0;">
-                        Secure 256-bit automated mandate via Cashfree Payments
+                        Secured by Cashfree AutoPay (UPI / Card / eMandate) &middot; Monthly Billing
                     </p>
                 </form>
             </div>
 
-            {{-- Right Column: Plan & Pricing Summary --}}
+            {{-- Right Column: Plan & Indian GST Summary --}}
             <div style="background:#fff;border-radius:16px;padding:28px;box-shadow:0 4px 20px rgba(0,0,0,0.04);border:1px solid #f1f5f9;height:fit-content;">
-                <h2 style="font-size:1.2rem;color:#1e293b;font-weight:800;margin:0 0 16px;">2. Plan Summary</h2>
+                <h2 style="font-size:1.2rem;color:#1e293b;font-weight:800;margin:0 0 16px;">2. Plan &amp; GST Summary</h2>
 
                 <div style="display:flex;gap:16px;align-items:center;padding-bottom:16px;border-bottom:1px solid #e2e8f0;margin-bottom:16px;">
                     <div style="width:64px;height:64px;border-radius:10px;background:#f8fafc;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #e2e8f0;">
@@ -97,7 +120,7 @@
                             {{ $variant->name ?: collect($variant->attributes)->implode(' · ') }}
                         </span>
                         <span style="display:inline-block;background:#ede9fe;color:#6b21a8;font-size:0.75rem;font-weight:700;padding:2px 8px;border-radius:12px;margin-top:4px;">
-                            {{ $plan->duration_months }} Months Plan
+                            {{ $plan->duration_months }} Months Plan &middot; Monthly AutoPay
                         </span>
                     </div>
                 </div>
@@ -106,19 +129,40 @@
                     <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:10px;margin-bottom:18px;">
                         <span style="font-size:1.2rem;">🎁</span>
                         <div style="font-size:0.85rem;color:#065f46;font-weight:700;">
-                            Bonus Perk Included: {{ $plan->free_gift_label }}
+                            Cycle 1 Bonus Perk: {{ $plan->free_gift_label }}
                         </div>
                     </div>
                 @endif
 
                 <div style="display:flex;flex-direction:column;gap:10px;font-size:0.9rem;color:#334155;margin-bottom:18px;">
                     <div style="display:flex;justify-content:space-between;">
-                        <span>Month 1 (due today)</span>
-                        <strong>₹{{ number_format($plan->month_1_price, 2) }}</strong>
+                        <span>Month 1 Price</span>
+                        <strong>₹{{ number_format($month1Pricing['subtotal'], 2) }}</strong>
+                    </div>
+                    @if ($month1Pricing['tax_amount'] > 0)
+                        <div style="display:flex;justify-content:space-between;color:#475569;font-size:0.85rem;">
+                            <span id="gstLabel">
+                                @if ($month1Pricing['is_interstate'])
+                                    IGST ({{ number_format($month1Pricing['tax_percent'], 0) }}%)
+                                @else
+                                    CGST + SGST ({{ number_format($month1Pricing['tax_percent'], 0) }}%)
+                                @endif
+                            </span>
+                            <strong>₹{{ number_format($month1Pricing['tax_amount'], 2) }}</strong>
+                        </div>
+                    @else
+                        <div style="display:flex;justify-content:space-between;color:#64748b;font-size:0.82rem;">
+                            <span>GST</span>
+                            <span>Inclusive</span>
+                        </div>
+                    @endif
+                    <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid #e2e8f0;font-size:0.98rem;">
+                        <strong>Month 1 Total Due Today</strong>
+                        <strong>₹{{ number_format($month1Pricing['grand_total'], 2) }}</strong>
                     </div>
                     <div style="display:flex;justify-content:space-between;color:#059669;">
-                        <span>Months 2 to {{ $plan->duration_months }}</span>
-                        <strong>₹{{ number_format($plan->recurring_price, 2) }} / month</strong>
+                        <span>Months 2 to {{ $plan->duration_months }} (AutoPay)</span>
+                        <strong>₹{{ number_format($recurringPricing['grand_total'], 2) }} / month</strong>
                     </div>
                     <div style="display:flex;justify-content:space-between;padding-top:10px;border-top:1px dashed #cbd5e1;font-size:1rem;">
                         <strong>Total Plan Value</strong>
@@ -132,51 +176,129 @@
                     @endif
                 </div>
 
-                <div style="background:#f8fafc;border-radius:10px;padding:12px;font-size:0.8rem;color:#64748b;line-height:1.5;">
-                    ✓ Zero commitment beyond scheduled plan<br>
-                    ✓ Pause, skip, or cancel future cycles anytime from your account<br>
-                    ✓ Automatic monthly delivery to your doorstep
+                <div style="background:#f8fafc;border-radius:10px;padding:12px;font-size:0.8rem;color:#64748b;line-height:1.55;">
+                    ✓ Separate GST Tax Invoice generated for every monthly cycle<br>
+                    ✓ Pause, resume, or cancel future AutoPay cycles anytime<br>
+                    ✓ Automatic monthly doorstep delivery &amp; cycle tracking
                 </div>
             </div>
         </div>
     </div>
 </div>
 
+<script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
 <script>
-document.getElementById('subscribeForm').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    const btn = document.getElementById('submitBtn');
-    btn.disabled = true;
-    btn.textContent = 'Setting up Mandate...';
+(function () {
+    const newAddrToggle = document.getElementById('useNewAddressToggle');
+    const savedList = document.getElementById('savedAddressList');
+    const newAddrFields = document.getElementById('newAddressFields');
+    const submitBtn = document.getElementById('submitBtn');
+    const errorBox = document.getElementById('subscribeErrorBox');
+    const originalBtnText = submitBtn ? submitBtn.textContent : '';
 
-    const formData = new FormData(this);
-
-    try {
-        const res = await fetch(this.action, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json',
-            },
-            body: formData
+    if (newAddrToggle && savedList && newAddrFields) {
+        newAddrToggle.addEventListener('change', function () {
+            const useNew = this.checked;
+            savedList.style.opacity = useNew ? '0.45' : '1';
+            savedList.querySelectorAll('input[type="radio"]').forEach(r => { r.disabled = useNew; });
+            newAddrFields.style.display = useNew ? 'block' : 'none';
+            newAddrFields.querySelectorAll('input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]').forEach(el => {
+                el.required = useNew;
+            });
         });
-
-        const data = await res.json();
-        if (data.redirect_url) {
-            window.location.href = data.redirect_url;
-        } else if (data.auth_url) {
-            window.location.href = data.auth_url;
-        } else {
-            alert(data.message || data.error || 'Failed to initiate subscription mandate.');
-            btn.disabled = false;
-            btn.textContent = 'Set Up Mandate & Pay Today →';
-        }
-    } catch (err) {
-        console.error(err);
-        alert('An unexpected error occurred. Please try again.');
-        btn.disabled = false;
-        btn.textContent = 'Set Up Mandate & Pay Today →';
     }
-});
+
+    const storeState = @json(strtolower(trim($storeState ?? 'Gujarat')));
+    const taxPercent = @json((float) ($month1Pricing['tax_percent'] ?? 0));
+    const gstLabelEl = document.getElementById('gstLabel');
+
+    function updateGstLabel(stateText) {
+        if (!gstLabelEl || taxPercent <= 0) return;
+        const clean = (stateText || '').trim().toLowerCase();
+        const isSame = !clean || clean === storeState;
+        gstLabelEl.textContent = (isSame ? 'CGST + SGST' : 'IGST') + ' (' + Math.round(taxPercent) + '%)';
+    }
+
+    document.querySelectorAll('input[name="address_id"]').forEach(radio => {
+        radio.addEventListener('change', function () {
+            updateGstLabel(this.dataset.state || '');
+        });
+    });
+
+    const newStateInput = document.getElementById('newShippingState');
+    if (newStateInput) {
+        newStateInput.addEventListener('input', function () {
+            updateGstLabel(this.value);
+        });
+    }
+
+    function showError(msg) {
+        if (errorBox) {
+            errorBox.textContent = msg;
+            errorBox.style.display = 'block';
+        } else {
+            alert(msg);
+        }
+    }
+
+    document.getElementById('subscribeForm')?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!submitBtn || submitBtn.disabled) return;
+        if (errorBox) errorBox.style.display = 'none';
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Setting up Cashfree AutoPay...';
+
+        const formData = new FormData(this);
+
+        try {
+            const res = await fetch(this.action, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                },
+                body: formData
+            });
+
+            const data = await res.json();
+            if (!res.ok) {
+                showError(data.message || data.error || 'Failed to initiate subscription mandate.');
+                submitBtn.disabled = false;
+                submitBtn.textContent = originalBtnText;
+                return;
+            }
+
+            if (data.subscription_session_id && typeof Cashfree === 'function') {
+                const cashfree = Cashfree({ mode: data.mode || 'sandbox' });
+                const result = await cashfree.subscriptionsCheckout({
+                    subsSessionId: data.subscription_session_id,
+                    subscriptionSessionId: data.subscription_session_id,
+                    redirectTarget: '_self'
+                });
+                if (result && result.error) {
+                    showError(result.error.message || 'AutoPay authorization was cancelled or failed.');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = originalBtnText;
+                }
+                return;
+            }
+
+            if (data.redirect_url || data.auth_url) {
+                window.location.href = data.redirect_url || data.auth_url;
+                return;
+            }
+
+            showError(data.message || 'Unable to launch Cashfree AutoPay checkout.');
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalBtnText;
+        } catch (err) {
+            console.error(err);
+            showError('An unexpected network error occurred. Please try again.');
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalBtnText;
+        }
+    });
+})();
 </script>
 @endsection

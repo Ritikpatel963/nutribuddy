@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\CustomerAddress;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Payment;
@@ -15,12 +16,15 @@ use App\Models\TaxRate;
 use App\Models\User;
 use App\Services\PricingService;
 use App\Services\ProductSubscriptionFulfillmentService;
+use App\Services\Subscriptions\ProductSubscriptionService;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class ProductSubscriptionLifecycleTest extends TestCase
@@ -232,5 +236,239 @@ class ProductSubscriptionLifecycleTest extends TestCase
         $this->assertSame('success', $payment->status);
         $this->assertSame('CF_PAY_GST_1', $payment->gateway_payment_id);
         $this->assertSame(590.00, (float) $payment->amount);
+    }
+
+    public function test_initiate_reuses_pre_synced_cashfree_plan_id_without_plan_api_call_and_enforces_stock(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        Setting::set('store_state', 'Gujarat');
+
+        config([
+            'services.cashfree.subscription_app_id' => 'cf-sub-app',
+            'services.cashfree.subscription_secret_key' => 'cf-sub-secret',
+            'services.cashfree.env' => 'sandbox',
+        ]);
+
+        $category = Category::factory()->create();
+        $gst18 = TaxRate::factory()->create(['rate' => 18, 'code' => 'GST18']);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'tax_rate_id' => $gst18->id,
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => '30 Gummies',
+            'sku' => 'SUB-INIT-30',
+            'price' => 500.00,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+        $inventory = Inventory::create([
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'stock_qty' => 0,
+            'track_stock' => true,
+            'is_in_stock' => false,
+        ]);
+        $plan = ProductSubscriptionPlan::create([
+            'product_id' => $product->id,
+            'duration_months' => 3,
+            'month_1_price' => 500.00,
+            'recurring_price' => 450.00,
+            'cashfree_plan_id' => 'NB_PRE_SYNCED_PLAN_V1',
+            'cashfree_plan_synced_at' => now(),
+            'is_active' => true,
+        ]);
+
+        $user = User::factory()->create(['email' => null, 'phone' => '9876543210']);
+        $address = CustomerAddress::create([
+            'user_id' => $user->id,
+            'full_name' => 'Asha Parent',
+            'phone' => '9876543210',
+            'address_line_1' => '11 MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'postal_code' => '411001',
+            'country' => 'India',
+        ]);
+
+        // Out-of-stock variant is rejected before gateway call.
+        $this->actingAs($user)
+            ->postJson(route('subscribe.initiate'), [
+                'plan_id' => $plan->id,
+                'variant_id' => $variant->id,
+                'address_id' => $address->id,
+            ])
+            ->assertStatus(422);
+
+        // Restore stock and initiate Cashfree AutoPay subscription.
+        $inventory->update(['stock_qty' => 5, 'is_in_stock' => true]);
+
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/subscriptions' => Http::response([
+                'cf_subscription_id' => 'CF_AUTOPAY_001',
+                'subscription_session_id' => 'sub_sess_abc123',
+                'authorisation_details' => [
+                    'authorization_url' => 'https://sandbox.cashfree.com/auth/abc123',
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson(route('subscribe.initiate'), [
+                'plan_id' => $plan->id,
+                'variant_id' => $variant->id,
+                'address_id' => $address->id,
+            ])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'success',
+                'cashfree_plan_id' => 'NB_PRE_SYNCED_PLAN_V1',
+                'subscription_session_id' => 'sub_sess_abc123',
+            ]);
+
+        $sub = ProductSubscription::findOrFail($response->json('subscription_id'));
+        $this->assertSame('NB_PRE_SYNCED_PLAN_V1', $sub->cashfree_plan_id);
+        $this->assertSame('sub_sess_abc123', $sub->subscription_session_id);
+
+        // Only POST /pg/subscriptions should be called — NO /pg/plans calls, and NO synthetic email sent!
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->url() === 'https://sandbox.cashfree.com/pg/subscriptions'
+            && ($request['plan_details']['plan_id'] ?? null) === 'NB_PRE_SYNCED_PLAN_V1'
+            && (float) $request['first_charge'] === 590.00
+            && ! array_key_exists('customer_email', $request['customer_details'] ?? []));
+    }
+
+    public function test_staging_webhook_enforces_hmac_signature_replay_window_and_lifecycle_events(): void
+    {
+        $category = Category::factory()->create();
+        $product = Product::factory()->create(['category_id' => $category->id, 'tax_rate_id' => null]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => '60 Gummies',
+            'sku' => 'SUB-WH-60',
+            'price' => 600.00,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+        $plan = ProductSubscriptionPlan::create([
+            'product_id' => $product->id,
+            'duration_months' => 4,
+            'month_1_price' => 600.00,
+            'recurring_price' => 550.00,
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create();
+        $sub = ProductSubscription::create([
+            'user_id' => $user->id,
+            'plan_id' => $plan->id,
+            'product_id' => $product->id,
+            'variant_id' => $variant->id,
+            'cf_sub_reference' => 'PSUB_STG_1',
+            'cashfree_subscription_id' => 'CF_STG_1',
+            'status' => 'ACTIVE',
+            'cycles_completed' => 1,
+            'max_cycles' => 4,
+            'month_1_price' => 600.00,
+            'recurring_price' => 550.00,
+        ]);
+
+        config([
+            'services.cashfree.subscription_app_id' => 'cf-sub-app',
+            'services.cashfree.subscription_secret_key' => 'test-webhook-secret',
+            'services.cashfree.env' => 'sandbox',
+        ]);
+
+        // Simulate staging environment -> unsigned payload MUST be rejected (HTTP 400).
+        $this->app->detectEnvironment(fn () => 'staging');
+
+        $payload = [
+            'type' => 'SUBSCRIPTION_PAYMENT_FAILED',
+            'data' => [
+                'subscription_details' => ['subscription_id' => 'CF_STG_1'],
+                'payment' => [
+                    'cf_payment_id' => 'CF_FAIL_1',
+                    'failure_reason' => 'Insufficient balance',
+                ],
+            ],
+        ];
+        $raw = json_encode($payload);
+
+        $this->postJson(route('webhooks.cashfree.product-subscription'), $payload)->assertStatus(400);
+
+        // Stale timestamp (> 300s) with valid signature MUST also be rejected.
+        $staleTs = (string) (time() - 600);
+        $staleSig = base64_encode(hash_hmac('sha256', $staleTs . $raw, 'test-webhook-secret', true));
+        $this->call(
+            'POST',
+            route('webhooks.cashfree.product-subscription'),
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_WEBHOOK_SIGNATURE' => $staleSig,
+                'HTTP_X_WEBHOOK_TIMESTAMP' => $staleTs,
+            ],
+            $raw
+        )->assertStatus(400);
+
+        // Valid signature + fresh timestamp records payment failure cleanly.
+        $ts = (string) time();
+        $sig = base64_encode(hash_hmac('sha256', $ts . $raw, 'test-webhook-secret', true));
+        $this->call(
+            'POST',
+            route('webhooks.cashfree.product-subscription'),
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_WEBHOOK_SIGNATURE' => $sig,
+                'HTTP_X_WEBHOOK_TIMESTAMP' => $ts,
+            ],
+            $raw
+        )->assertOk()->assertJson(['status' => 'payment_failed_recorded']);
+
+        $this->assertSame('FAILED', $sub->fresh()->last_payment_status);
+        $this->assertSame('Insufficient balance', $sub->fresh()->last_payment_failure_reason);
+
+        // Pause, Resume, Cancel & Renew transitions via ProductSubscriptionService + ownership check.
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/subscriptions/CF_STG_1/manage' => Http::response([
+                'subscription_id' => 'CF_STG_1',
+                'subscription_status' => 'OK',
+            ], 200),
+        ]);
+
+        $service = app(ProductSubscriptionService::class);
+        $otherUser = User::factory()->create();
+
+        try {
+            $service->pause($otherUser, $sub->fresh());
+            $this->fail('Other user must receive 403.');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+
+        $service->pause($user, $sub->fresh(), 'Travelling this month');
+        $this->assertSame('PAUSED', $sub->fresh()->status);
+        $this->assertSame('Travelling this month', $sub->fresh()->pause_reason);
+
+        $service->resume($user, $sub->fresh());
+        $this->assertSame('ACTIVE', $sub->fresh()->status);
+        $this->assertNotNull($sub->fresh()->resumed_at);
+
+        $service->cancel($user, $sub->fresh(), 'Switched pack');
+        $this->assertSame('CANCELLED', $sub->fresh()->status);
+        $this->assertNull($sub->fresh()->next_billing_at);
+
+        Http::assertSent(fn ($req) => $req['action'] === 'PAUSE');
+        Http::assertSent(fn ($req) => $req['action'] === 'ACTIVATE');
+        Http::assertSent(fn ($req) => $req['action'] === 'CANCEL');
+
+        $renewParams = $service->prepareRenewParams($user, $sub->fresh());
+        $this->assertSame($plan->id, $renewParams['plan_id']);
+        $this->assertSame($variant->id, $renewParams['variant_id']);
     }
 }
