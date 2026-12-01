@@ -2,6 +2,8 @@
 
 namespace App\Services\Payments;
 
+use App\Models\Product;
+use App\Models\ProductSubscriptionPlan;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -22,6 +24,16 @@ class CashfreeSubscriptionService
         $this->env = (string) config('services.cashfree.env', 'sandbox');
     }
 
+    public function hasCredentials(): bool
+    {
+        return $this->appId !== '' && $this->secretKey !== '';
+    }
+
+    public function environment(): string
+    {
+        return $this->env === 'production' ? 'production' : 'sandbox';
+    }
+
     public function baseUrl(): string
     {
         return $this->env === 'production'
@@ -32,13 +44,76 @@ class CashfreeSubscriptionService
     public function client(): PendingRequest
     {
         return Http::acceptJson()
-            ->withOptions(['verify' => config('app.env') === 'production'])
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->withOptions(['verify' => ! app()->environment(['local', 'testing'])])
             ->withHeaders([
                 'x-client-id' => $this->appId,
                 'x-client-secret' => $this->secretKey,
                 'x-api-version' => $this->apiVersion,
                 'Content-Type' => 'application/json',
             ]);
+    }
+
+    /**
+     * Ensures a plan exists on Cashfree (fetch first or create), handling race conflicts idempotently.
+     */
+    public function ensurePlan(array $planPayload): array
+    {
+        $planId = (string) ($planPayload['plan_id'] ?? '');
+        if ($planId === '') {
+            throw new RuntimeException('Cashfree plan_id is required.');
+        }
+
+        try {
+            return $this->getPlan($planId);
+        } catch (\Throwable) {
+            try {
+                return $this->createPlan($planPayload);
+            } catch (\Throwable $createException) {
+                // Retry GET once in case concurrent save registered the same plan_id first.
+                try {
+                    return $this->getPlan($planId);
+                } catch (\Throwable) {
+                    throw $createException;
+                }
+            }
+        }
+    }
+
+    /**
+     * Pre-registers a ProductSubscriptionPlan on Cashfree and stores its cashfree_plan_id.
+     */
+    public function syncProductPlan(ProductSubscriptionPlan $plan, ?Product $product = null): ProductSubscriptionPlan
+    {
+        $product = $product ?: $plan->product()->with('taxRate')->first();
+        if (! $product) {
+            return $plan;
+        }
+
+        $product->loadMissing('taxRate');
+        $planId = $plan->cashfree_plan_id ?: $plan->expectedCashfreePlanId();
+
+        if ($plan->cashfree_plan_id !== $planId) {
+            $plan->forceFill(['cashfree_plan_id' => $planId])->save();
+        }
+
+        if (! $this->hasCredentials() || config('services.cashfree.env') === 'testing') {
+            return $plan;
+        }
+
+        try {
+            $this->ensurePlan($plan->buildCashfreePlanPayload($product));
+            $plan->forceFill(['cashfree_plan_synced_at' => now()])->save();
+        } catch (\Throwable $e) {
+            Log::warning('Cashfree product plan pre-sync deferred.', [
+                'product_subscription_plan_id' => $plan->id,
+                'cashfree_plan_id' => $planId,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        return $plan->refresh();
     }
 
     /**
@@ -51,9 +126,9 @@ class CashfreeSubscriptionService
 
         if (! $response->successful()) {
             Log::error('Cashfree createPlan failed', [
+                'plan_id' => $data['plan_id'] ?? null,
                 'status' => $response->status(),
-                'response' => $response->json() ?: $response->body(),
-                'payload' => $data,
+                'message' => $response->json('message') ?? 'Gateway error',
             ]);
             throw new RuntimeException($response->json('message') ?? 'Failed to create plan on Cashfree.');
         }
@@ -91,9 +166,10 @@ class CashfreeSubscriptionService
 
         if (! $response->successful()) {
             Log::error('Cashfree createSubscription failed', [
+                'subscription_id' => $data['subscription_id'] ?? null,
+                'plan_id' => $data['plan_details']['plan_id'] ?? null,
                 'status' => $response->status(),
-                'response' => $response->json() ?: $response->body(),
-                'payload' => $data,
+                'message' => $response->json('message') ?? 'Gateway error',
             ]);
             throw new RuntimeException($response->json('message') ?? 'Failed to create subscription on Cashfree.');
         }
@@ -194,6 +270,18 @@ class CashfreeSubscriptionService
         }
 
         return $response->json();
+    }
+
+    public function webhookTimestampIsValid(?string $timestamp, int $toleranceSeconds = 300): bool
+    {
+        if (! $timestamp || ! is_numeric($timestamp)) {
+            return false;
+        }
+
+        $numeric = (float) $timestamp;
+        $epochSeconds = $numeric > 9999999999 ? (int) floor($numeric / 1000) : (int) $numeric;
+
+        return abs(time() - $epochSeconds) <= $toleranceSeconds;
     }
 
     /**

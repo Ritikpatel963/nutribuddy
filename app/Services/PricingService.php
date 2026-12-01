@@ -318,4 +318,73 @@ class PricingService
 
         return is_numeric($raw) ? max(0.0, (float) $raw) : 0.0;
     }
+
+    /**
+     * Computes Indian GST breakdown (CGST+SGST intra-state or IGST inter-state) for a product subscription cycle.
+     * When no TaxRate is configured on the product, the listed amount is treated as all-inclusive (0 extra GST).
+     *
+     * @return array{
+     *   subtotal: float,
+     *   tax_percent: float,
+     *   tax_code: ?string,
+     *   tax_amount: float,
+     *   cgst_total: float,
+     *   sgst_total: float,
+     *   igst_total: float,
+     *   grand_total: float,
+     *   is_interstate: bool,
+     *   hsn_code: string
+     * }
+     */
+    public function calculateSubscriptionCharge(
+        Product $product,
+        float $amount,
+        ?string $shippingState = null,
+        bool $amountIncludesTax = false
+    ): array {
+        $product->loadMissing('taxRate');
+        $taxRate = $product->taxRate;
+        $taxPercent = ($taxRate && ($taxRate->is_active ?? true)) ? max(0.0, (float) $taxRate->rate) : 0.0;
+        $isInterstate = ! self::isSameState($shippingState);
+
+        $gross = max(0.0, round($amount, 2));
+        if ($taxPercent > 0) {
+            if ($amountIncludesTax) {
+                $subtotal = round($gross / (1 + ($taxPercent / 100)), 2);
+                $taxAmount = round($gross - $subtotal, 2);
+                $grandTotal = $gross;
+            } else {
+                $subtotal = $gross;
+                $taxAmount = round(($subtotal * $taxPercent) / 100, 2);
+                $grandTotal = round($subtotal + $taxAmount, 2);
+            }
+        } else {
+            $subtotal = $gross;
+            $taxAmount = 0.0;
+            $grandTotal = $gross;
+        }
+
+        if ($isInterstate) {
+            $cgst = 0.0;
+            $sgst = 0.0;
+            $igst = $taxAmount;
+        } else {
+            $cgst = round($taxAmount / 2, 2);
+            $sgst = round($taxAmount - $cgst, 2);
+            $igst = 0.0;
+        }
+
+        return [
+            'subtotal' => $subtotal,
+            'tax_percent' => $taxPercent,
+            'tax_code' => $taxRate?->code,
+            'tax_amount' => $taxAmount,
+            'cgst_total' => $cgst,
+            'sgst_total' => $sgst,
+            'igst_total' => $igst,
+            'grand_total' => $grandTotal,
+            'is_interstate' => $isInterstate,
+            'hsn_code' => (string) ($product->hsn_code ?: '210690'),
+        ];
+    }
 }

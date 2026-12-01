@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\ProductComboItem;
 use App\Models\ProductImage;
 use App\Models\ProductSubscriptionPlan;
+use App\Services\Payments\CashfreeSubscriptionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -464,11 +465,28 @@ class ProductManagementService
             if (! empty($planData['id']) && in_array((int) $planData['id'], $existingPlanIds)) {
                 $plan = ProductSubscriptionPlan::find($planData['id']);
                 if ($plan) {
+                    $pricingOrDurationChanged = (int) $plan->duration_months !== $planAttributes['duration_months']
+                        || round((float) $plan->month_1_price, 2) !== round($planAttributes['month_1_price'], 2)
+                        || round((float) $plan->recurring_price, 2) !== round($planAttributes['recurring_price'], 2);
+
+                    if ($pricingOrDurationChanged) {
+                        $planAttributes['cashfree_plan_version'] = max(1, (int) ($plan->cashfree_plan_version ?: 1)) + 1;
+                        $planAttributes['cashfree_plan_id'] = null;
+                        $planAttributes['cashfree_plan_synced_at'] = null;
+                    }
+
                     $plan->update($planAttributes);
+                    if ($plan->is_active && (empty($plan->cashfree_plan_id) || empty($plan->cashfree_plan_synced_at))) {
+                        app(CashfreeSubscriptionService::class)->syncProductPlan($plan->fresh(), $product);
+                    }
                     $keptPlanIds[] = $plan->id;
                 }
             } else {
+                $planAttributes['cashfree_plan_version'] = 1;
                 $created = ProductSubscriptionPlan::create($planAttributes);
+                if ($created->is_active) {
+                    app(CashfreeSubscriptionService::class)->syncProductPlan($created, $product);
+                }
                 $keptPlanIds[] = $created->id;
             }
         }

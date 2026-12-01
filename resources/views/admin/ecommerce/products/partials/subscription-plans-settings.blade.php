@@ -14,6 +14,8 @@
                 'free_gift_label' => $plan->free_gift_label,
                 'is_active' => $plan->is_active,
                 'sort_order' => $plan->sort_order,
+                'cashfree_plan_id' => $plan->cashfree_plan_id,
+                'cashfree_plan_synced' => $plan->cashfree_plan_synced_at !== null,
             ];
         })->toArray();
     }
@@ -99,6 +101,7 @@
                             <th style="width: 140px;">Recurring (₹/Mo)</th>
                             <th style="width: 150px;">Badge Tag</th>
                             <th style="min-width: 280px;">Free Gift Perk (Cycle 1)</th>
+                            <th style="min-width: 190px;">Cashfree Plan ID</th>
                             <th style="width: 90px;" class="text-center">Active</th>
                             <th style="width: 70px;" class="text-center">Action</th>
                         </tr>
@@ -164,6 +167,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const giftVariantId = plan.free_gift_variant_id || '';
         const giftLabel = plan.free_gift_label || '';
         const isActive = plan.is_active !== undefined ? Boolean(plan.is_active) : true;
+        const cfPlanId = plan.cashfree_plan_id || '';
+        const cfSynced = Boolean(plan.cashfree_plan_synced);
 
         let giftOptionsHtml = '<option value="">-- No Free Gift --</option>';
         giftVariants.forEach(function (v) {
@@ -201,6 +206,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     </select>
                     <input type="text" name="subscription_plans[${index}][free_gift_label]" value="${giftLabel}" placeholder="Gift Label (e.g. Free Kadha)" class="form-control form-control-sm">
                 </div>
+            </td>
+            <td>
+                ${cfPlanId
+                    ? `<code class="d-block small text-primary">${cfPlanId}</code><span class="badge ${cfSynced ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'} mt-1">${cfSynced ? 'Cashfree Synced' : 'Pending Gateway Sync'}</span>`
+                    : `<span class="text-muted small">Auto-generated on save</span>`}
             </td>
             <td class="text-center">
                 <input type="hidden" name="subscription_plans[${index}][is_active]" value="0">
