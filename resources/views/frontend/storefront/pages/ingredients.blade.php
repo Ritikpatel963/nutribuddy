@@ -35,17 +35,17 @@
             </svg>
         </button>
         <div class="ing-tabs" style="margin: 0; flex: 1; width: calc(100% - 104px); display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch;">
-            <button class="itab active" data-ing="0"> <img src="img/gradient1.webp" alt="" width="16" height="16">
-                Ashwagandha</button>
+            <button class="itab active" data-ing="0"> <img src="img/Algal.png" alt="" width="16" height="16">
+                Algal DHA</button>
             <button class="itab" data-ing="1"> <img src="img/bb.png" alt="" width="16" height="16">Brahmi</button>
             <button class="itab" data-ing="2"> <img src="img/haldi.webp" alt="" width="16" height="16">
                 Turmeric</button>
             <button class="itab" data-ing="3"> <img src="img/Amla.webp" alt="" width="16" height="16"> Amla</button>
-            <button class="itab" data-ing="4"> <img src="img/flex.png" alt="" width="16" height="16"> Flaxseed
-                Oil</button>
+            <button class="itab" data-ing="4"> <img src="img/Shankhapushpi.png" alt="" width="16" height="16">
+                Shankhapushpi</button>
             <button class="itab" data-ing="5"> <img src="img/vitamins.jpg" alt="" width="16" height="16">
                 Vitamins</button>
-            <button class="itab" data-ing="6"> <img src="img/min.png" alt="" width="16" height="16"> Minerals</button>
+            <button class="itab" data-ing="6"> <img src="img/minerals.webp"" alt="" width="16" height="16"> Minerals</button>
             <button class="itab" data-ing="7"> <img src="img/gradient1.webp" alt="" width="16" height="16"> Tulsi
                 Extract</button>
             <button class="itab" data-ing="8"> <img src="img/haldi.webp" alt="" width="16" height="16"> Mulethi
@@ -82,12 +82,12 @@
     </div>
 
     <div class="ing-panels" style="position:relative;z-index:5;margin:0 auto;padding:0 5% 60px;">
-        <!-- Ashwagandha -->
+        <!-- Algal DHA -->
         <div class="ing-panel active" id="ing-panel-0" style="display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center;">
             <div class="for-large-img" style="display:flex;justify-content:center ">
                 <div class="ing-planet"
-                    style="background:radial-gradient(circle at 35% 35%,#2A4A2A,#0D2A0D);--pglow:rgba(0,214,143,.35)">
-                    <img class="image-big" src="img/gradient1.webp" alt="Ashwagandha" width="300" height="300"
+                    style="background:radial-gradient(circle at 35% 35%,#3A3108,#241B06);--pglow:rgba(255,214,0,.35)">
+                    <img class="image-big" src="img/Algal.png" alt="Algal DHA" width="300" height="300"
                         loading="lazy">
                     <div class="orbit-i" style="--orr:8s">⭐</div>
                     <div class="orbit-i" style="--orr:8s">⭐</div>
@@ -98,22 +98,19 @@
             <div class="ing-text">
                 <div class="ing-num">01</div>
                 <div class="ing-pill"
-                    style="background:rgba(0,214,143,.12);color:var(--mn);border:1px solid rgba(0,214,143,.2)">
-                    Ayurvedic
-                    Powerhouse</div>
-                <h3 class="ing-name">Ashwagandha</h3>
-                <p class="ing-sci">Withania somnifera · KSM-66® Premium Grade</p>
-                <p class="ing-story">Deep in the Rajasthan desert, the "strength of a horse" has been growing for
-                    3,000+
-                    years. Ancient Ayurvedic healers called it <em>Balya</em> — giver of strength. Today, it's your
-                    child's
-                    secret superpower for resilience, calm, and growth.</p>
+                    style="background:rgba(255,214,0,.12);color:var(--ye);border:1px solid rgba(255,214,0,.2)">
+                    Omega-3 Nutrient</div>
+                <h3 class="ing-name">Algal DHA</h3>
+                <p class="ing-sci">Docosahexaenoic acid (DHA) · algae-derived omega-3</p>
+                <p class="ing-story">Algal DHA is an omega-3 fatty acid sourced from microalgae. DHA is a
+                    structural component of the brain and retina, making it an important nutrient in a balanced
+                    diet. We include algae-derived DHA alongside the other nutrients in our formula.</p>
                 <div class="ing-powers">
-                    <div class="ptag">Builds Immunity</div>
-                    <div class="ptag">Reduces Stress</div>
-                    <div class="ptag">Muscle Growth</div>
-                    <div class="ptag">Better Sleep</div>
-                    <div class="ptag">More Energy</div>
+                    <div class="ptag">Algae-Sourced</div>
+                    <div class="ptag">Omega-3 DHA</div>
+                    <div class="ptag">Brain &amp; Eye Nutrient</div>
+                    <div class="ptag">Plant-Based Source</div>
+                    <div class="ptag">Balanced Nutrition</div>
                 </div>
             </div>
         </div>
@@ -216,12 +213,13 @@
             </div>
         </div>
 
-        <!-- algal dha -->
+        <!-- Shankhapushpi -->
         <div class="ing-panel" id="ing-panel-4">
             <div class="for-large-img" style="display:flex;justify-content:center">
                 <div class="ing-planet"
-                    style="background:radial-gradient(circle at 35% 35%,#0A1A2A,#051020);--pglow:rgba(0,191,255,.25)">
-                    <img class="image-big" src="img/flex.png" alt="Omega-3 DHA" width="300" height="300" loading="lazy">
+                    style="background:radial-gradient(circle at 35% 35%,#18331A,#071A0D);--pglow:rgba(0,214,143,.3)">
+                    <img class="image-big" src="img/Shankhapushpi.png" alt="Shankhapushpi" width="300" height="300"
+                        loading="lazy">
                     <div class="orbit-i" style="--orr:7.5s">⭐</div>
                     <div class="orbit-i" style="--orr:10s;font-size:.9rem">⭐</div>
                     <div class="orbit-i" style="--orr:18s">⭐</div>
@@ -230,19 +228,19 @@
             <div class="ing-text">
                 <div class="ing-num">05</div>
                 <div class="ing-pill"
-                    style="background:rgba(0,191,255,.1);color:var(--sk);border:1px solid rgba(0,191,255,.2)">
-                    PLANT-BASED POWER
-                </div>
-                <h3 class="ing-name">Flaxseed Oil</h3>
-                <p class="ing-sci">Alpha-Linolenic Acid (ALA) · Cold-Pressed, 100% Plant-Sourced</p>
-                <p class="ing-story">A natural plant-based source of Omega-3 (ALA) that provides essential nutritional
-                    support for healthy brain development, cognitive function, and growing minds.
+                    style="background:rgba(0,214,143,.12);color:var(--mn);border:1px solid rgba(0,214,143,.2)">
+                    Ayurvedic Botanical</div>
+                <h3 class="ing-name">Shankhapushpi</h3>
+                <p class="ing-sci">Traditional Ayurvedic herb · botanical ingredient</p>
+                <p class="ing-story">Shankhapushpi is a traditional Ayurvedic herb with a long history of use in
+                    herbal wellness preparations. It is often paired with botanicals such as Brahmi, and is included
+                    in our formula as one of its selected plant ingredients.
                 </p>
                 <div class="ing-powers">
-                    <div class="ptag">BENEFIT TAGS- Brain Development</div>
-                    <div class="ptag"> Heart Health</div>
-                    <div class="ptag">Immunity Boost</div>
-                    <div class="ptag">100% Vegetarian</div>
+                    <div class="ptag">Traditional Ayurvedic Herb</div>
+                    <div class="ptag">Herbal Preparation</div>
+                    <div class="ptag">Paired with Brahmi</div>
+                    <div class="ptag">Plant-Based Botanical</div>
 
                 </div>
             </div>
@@ -289,7 +287,7 @@
             <div class="for-large-img" style="display:flex;justify-content:center">
                 <div class="ing-planet"
                     style="background:radial-gradient(circle at 35% 35%,#0A1A3A,#0A0A2A);--pglow:rgba(0,191,255,.35)">
-                    <img class="image-big" src="img/min.png" alt="Minerals" width="300" height="300" loading="lazy">
+                    <img class="image-big" src="img/minerals.webp"" alt="Minerals" width="300" height="300" loading="lazy">
                     <div class="orbit-i" style="--orr:6s">⭐</div>
                     <div class="orbit-i" style="--orr:7s">⭐</div>
                     <div class="orbit-i" style="--orr:11s;font-size:1rem">⭐</div>
