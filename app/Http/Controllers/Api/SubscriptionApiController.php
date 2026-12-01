@@ -222,6 +222,15 @@ class SubscriptionApiController extends Controller
      */
     public function verify(Request $request)
     {
+        $user = $request->user();
+        if (! $user) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+            }
+
+            return redirect()->guest(route('frontend.login'));
+        }
+
         $cashfreeSubId = $request->input('subscription_id') ?: $request->query('subscription_id');
 
         if (! $cashfreeSubId) {
@@ -231,14 +240,31 @@ class SubscriptionApiController extends Controller
             return redirect()->route('diet_chart')->with('error', 'Missing subscription identifier.');
         }
 
+        $subscription = Subscription::where('cashfree_subscription_id', $cashfreeSubId)->first();
+        $dietSub = DietSubscription::where('razorpay_order_id', $cashfreeSubId)->latest()->first();
+        $ownerId = $subscription?->user_id ?? $dietSub?->user_id;
+
+        if (! $subscription && ! $dietSub) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Subscription not found.'], 404);
+            }
+
+            return redirect()->route('diet_chart')->with('error', 'Subscription not found.');
+        }
+
+        if ((int) $ownerId !== (int) $user->id) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'Forbidden.'], 403);
+            }
+
+            abort(403, 'Unauthorized access to subscription.');
+        }
+
         try {
             $cfData = $this->cashfree->getSubscription($cashfreeSubId);
             $cfStatus = strtoupper($cfData['subscription_status'] ?? '');
 
             $isSuccessful = in_array($cfStatus, ['ACTIVE', 'BANK_APPROVAL_PENDING'], true);
-
-            $subscription = Subscription::where('cashfree_subscription_id', $cashfreeSubId)->first();
-            $dietSub = DietSubscription::where('razorpay_order_id', $cashfreeSubId)->latest()->first();
 
             if ($subscription) {
                 $subscription->update([

@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ProductSubscription;
 use App\Models\ProductVariant;
+use App\Services\Ecommerce\InvoiceNumberService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -15,7 +16,8 @@ use Illuminate\Support\Str;
 class ProductSubscriptionFulfillmentService
 {
     public function __construct(
-        protected StockService $stockService
+        protected StockService $stockService,
+        protected InvoiceNumberService $invoiceNumberService,
     ) {}
 
     /**
@@ -27,32 +29,38 @@ class ProductSubscriptionFulfillmentService
         float $chargedAmount,
         ?string $transactionId = null
     ): ?Order {
-        // Idempotency: Check if an order already exists for this subscription and cycle
-        $existingOrder = Order::where('product_subscription_id', $subscription->id)
-            ->where('admin_note', 'like', "%Cycle #{$cycleNumber}%")
-            ->first();
-
-        if ($existingOrder) {
-            Log::info("Subscription #{$subscription->id} Cycle #{$cycleNumber} already fulfilled as Order #{$existingOrder->id}");
-            return $existingOrder;
-        }
-
         return DB::transaction(function () use ($subscription, $cycleNumber, $chargedAmount, $transactionId) {
-            $user = $subscription->user;
-            $variant = $subscription->variant ?: ProductVariant::with('product')->find($subscription->variant_id);
-            $product = $subscription->product ?: $variant->product;
-            $plan = $subscription->plan;
-            $address = $subscription->shipping_address ?: [];
+            $lockedSubscription = ProductSubscription::query()
+                ->whereKey($subscription->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Idempotency: check inside the transaction lock if an order already exists for this subscription and cycle.
+            $existingOrder = Order::where('product_subscription_id', $lockedSubscription->id)
+                ->where('admin_note', 'like', "%Cycle #{$cycleNumber} %")
+                ->first();
+
+            if ($existingOrder) {
+                Log::info("Subscription #{$lockedSubscription->id} Cycle #{$cycleNumber} already fulfilled as Order #{$existingOrder->id}");
+
+                return $existingOrder;
+            }
+
+            $user = $lockedSubscription->user;
+            $variant = $lockedSubscription->variant ?: ProductVariant::with('product')->find($lockedSubscription->variant_id);
+            $product = $lockedSubscription->product ?: $variant->product;
+            $plan = $lockedSubscription->plan;
+            $address = $lockedSubscription->shipping_address ?: [];
 
             $orderNumber = 'ORD-SUB-' . strtoupper(Str::random(8));
-            $invoiceNumber = 'NB/' . date('Y-y') . '/' . str_pad((string) (Order::max('id') + 1), 4, '0', STR_PAD_LEFT);
+            $invoiceNumber = $this->invoiceNumberService->generateNextInvoiceNumber();
 
             $order = Order::create([
                 'order_number' => $orderNumber,
                 'invoice_number' => $invoiceNumber,
                 'checkout_token' => 'SUB_' . Str::random(24),
                 'user_id' => $user->id,
-                'product_subscription_id' => $subscription->id,
+                'product_subscription_id' => $lockedSubscription->id,
                 'status' => 'processing',
                 'fulfillment_status' => 'unfulfilled',
                 'payment_status' => 'paid',
@@ -79,54 +87,62 @@ class ProductSubscriptionFulfillmentService
                 'shipping_total' => 0.00,
                 'grand_total' => $chargedAmount,
                 'placed_at' => now(),
-                'admin_note' => "Auto-generated from Subscription #{$subscription->id} (Cycle #{$cycleNumber} of {$subscription->max_cycles}). Transaction: " . ($transactionId ?: 'N/A'),
+                'admin_note' => "Auto-generated from Subscription #{$lockedSubscription->id} (Cycle #{$cycleNumber} of {$lockedSubscription->max_cycles}). Transaction: " . ($transactionId ?: 'N/A'),
             ]);
 
-            // 1. Primary Line Item
-            $item = OrderItem::create([
+            // 1. Primary Line Item (OrderItemObserver::created deducts stock once automatically)
+            OrderItem::create([
                 'order_id' => $order->id,
                 'product_id' => $product->id,
                 'product_variant_id' => $variant->id,
-                'product_name' => $product->name,
-                'variant_name' => $variant->name,
+                'product_name' => $variant ? "{$product->name} - {$variant->name}" : $product->name,
                 'sku' => $variant->sku ?: ($product->sku ?: 'SKU-' . $variant->id),
-                'unit_price' => $chargedAmount,
                 'quantity' => 1,
-                'subtotal' => $chargedAmount,
-                'tax_total' => 0.00,
-                'total' => $chargedAmount,
+                'unit_price' => $chargedAmount,
+                'tax_percent' => 0.00,
+                'tax_amount' => 0.00,
+                'gst_amount' => 0.00,
+                'discount_amount' => 0.00,
+                'line_total' => $chargedAmount,
+                'item_snapshot' => [
+                    'product_slug' => $product->slug,
+                    'variant_name' => $variant->name,
+                    'subscription_cycle' => $cycleNumber,
+                ],
             ]);
 
-            // Deduct stock (respects virtual bundle if combo)
-            $this->stockService->deductStock($item);
-
-            // 2. Free Gift Line Item (Cycle 1 perk if configured)
+            // 2. Free Gift Line Item (Cycle 1 perk if configured; OrderItemObserver::created deducts stock)
             if ($cycleNumber === 1 && $plan && $plan->free_gift_variant_id) {
                 $giftVariant = ProductVariant::with('product')->find($plan->free_gift_variant_id);
                 if ($giftVariant) {
-                    $giftItem = OrderItem::create([
+                    OrderItem::create([
                         'order_id' => $order->id,
                         'product_id' => $giftVariant->product_id,
                         'product_variant_id' => $giftVariant->id,
-                        'product_name' => $giftVariant->product->name . ' (Free Subscription Gift)',
-                        'variant_name' => $giftVariant->name,
+                        'product_name' => $giftVariant->product->name . ' (Free Subscription Gift) - ' . $giftVariant->name,
                         'sku' => $giftVariant->sku ?: 'GIFT-' . $giftVariant->id,
-                        'unit_price' => 0.00,
                         'quantity' => 1,
-                        'subtotal' => 0.00,
-                        'tax_total' => 0.00,
-                        'total' => 0.00,
+                        'unit_price' => 0.00,
+                        'tax_percent' => 0.00,
+                        'tax_amount' => 0.00,
+                        'gst_amount' => 0.00,
+                        'discount_amount' => 0.00,
+                        'line_total' => 0.00,
+                        'item_snapshot' => [
+                            'product_slug' => $giftVariant->product?->slug,
+                            'variant_name' => $giftVariant->name,
+                            'is_free_gift' => true,
+                            'subscription_cycle' => $cycleNumber,
+                        ],
                     ]);
-
-                    $this->stockService->deductStock($giftItem);
                 }
             }
 
             // Update Subscription Cycle Status
-            $newCycleCount = max($subscription->cycles_completed, $cycleNumber);
-            $isComplete = $newCycleCount >= $subscription->max_cycles;
+            $newCycleCount = max($lockedSubscription->cycles_completed, $cycleNumber);
+            $isComplete = $newCycleCount >= $lockedSubscription->max_cycles;
 
-            $subscription->update([
+            $lockedSubscription->update([
                 'status' => $isComplete ? 'COMPLETED' : 'ACTIVE',
                 'cycles_completed' => $newCycleCount,
                 'last_billed_at' => now(),
@@ -142,7 +158,7 @@ class ProductSubscriptionFulfillmentService
                 Log::warning("Subscription Order #{$order->id} email dispatch warning: " . $mailErr->getMessage());
             }
 
-            Log::info("Subscription #{$subscription->id} successfully fulfilled Cycle #{$cycleNumber} as Order #{$order->id}");
+            Log::info("Subscription #{$lockedSubscription->id} successfully fulfilled Cycle #{$cycleNumber} as Order #{$order->id}");
 
             return $order;
         });

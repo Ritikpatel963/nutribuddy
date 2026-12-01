@@ -38,7 +38,7 @@ class AppServiceProvider extends ServiceProvider
         Paginator::useBootstrapFive();
 
         Gate::before(function ($user, $ability) {
-            if ($user instanceof User && ($user->hasRole('Super Admin', 'admin') || $user->email === 'admin@nutribuddy.com')) {
+            if ($user instanceof User && $user->hasRole('Super Admin', 'admin')) {
                 return true;
             }
 
