@@ -471,4 +471,179 @@ class ProductSubscriptionLifecycleTest extends TestCase
         $this->assertSame($plan->id, $renewParams['plan_id']);
         $this->assertSame($variant->id, $renewParams['variant_id']);
     }
+
+    public function test_customer_portal_pause_resume_cancel_renew_invoices_statement_and_admin_views(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        Setting::set('store_state', 'Gujarat');
+
+        $category = Category::factory()->create();
+        $gst18 = TaxRate::factory()->create(['rate' => 18, 'code' => 'GST18']);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'tax_rate_id' => $gst18->id,
+            'name' => 'Smart Kids Gummies',
+            'hsn_code' => '21069099',
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => '30 Gummies',
+            'sku' => 'SUB-PORTAL-30',
+            'price' => 500.00,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+        Inventory::create([
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'stock_qty' => 20,
+            'track_stock' => true,
+            'is_in_stock' => true,
+        ]);
+        $plan = ProductSubscriptionPlan::create([
+            'product_id' => $product->id,
+            'duration_months' => 3,
+            'month_1_price' => 500.00,
+            'recurring_price' => 450.00,
+            'cashfree_plan_id' => 'NB_PORTAL_PLAN_V1',
+            'cashfree_plan_synced_at' => now(),
+            'is_active' => true,
+        ]);
+
+        $owner = User::factory()->create();
+        $stranger = User::factory()->create();
+        $address = CustomerAddress::create([
+            'user_id' => $owner->id,
+            'full_name' => 'Riya Verma',
+            'phone' => '9876543210',
+            'address_line_1' => '22 Hill View',
+            'city' => 'Surat',
+            'state' => 'Gujarat',
+            'postal_code' => '395001',
+            'country' => 'India',
+        ]);
+
+        $sub = ProductSubscription::create([
+            'user_id' => $owner->id,
+            'plan_id' => $plan->id,
+            'product_id' => $product->id,
+            'variant_id' => $variant->id,
+            'address_id' => $address->id,
+            'shipping_address' => [
+                'name' => $address->full_name,
+                'phone' => $address->phone,
+                'address_line_1' => $address->address_line_1,
+                'city' => $address->city,
+                'state' => $address->state,
+                'postal_code' => $address->postal_code,
+                'country' => 'India',
+            ],
+            'cf_sub_reference' => 'PSUB_PORTAL_1',
+            'cashfree_subscription_id' => 'CF_PORTAL_1',
+            'cashfree_plan_id' => 'NB_PORTAL_PLAN_V1',
+            'status' => 'PENDING',
+            'cycles_completed' => 0,
+            'max_cycles' => 3,
+            'month_1_price' => 500.00,
+            'recurring_price' => 450.00,
+        ]);
+
+        $order = app(ProductSubscriptionFulfillmentService::class)
+            ->fulfillCycle($sub, 1, 590.00, 'CF_PAY_PORTAL_1');
+        $sub->refresh();
+
+        // Owner views Product Subscriptions list, details, invoices filter, cycle invoice, and statement PDF.
+        $this->actingAs($owner)
+            ->get(route('user.product-subscriptions.index'))
+            ->assertOk()
+            ->assertSee('PSUB_PORTAL_1')
+            ->assertSee('Smart Kids Gummies');
+
+        $this->actingAs($owner)
+            ->get(route('user.product-subscriptions.show', $sub))
+            ->assertOk()
+            ->assertSee('NB_PORTAL_PLAN_V1')
+            ->assertSee($order->invoice_number);
+
+        $this->actingAs($owner)
+            ->get(route('user.invoices.index', ['type' => 'subscription']))
+            ->assertOk()
+            ->assertSee($order->invoice_number)
+            ->assertSee('AutoPay Cycle #1/3');
+
+        $this->actingAs($owner)
+            ->get(route('user.orders.invoice-page', $order))
+            ->assertOk()
+            ->assertSee('Cycle #1 of 3')
+            ->assertSee('CGST + SGST');
+
+        $this->actingAs($owner)
+            ->get(route('user.product-subscriptions.statement', $sub))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        // Ownership guard (OWASP A01): stranger receives 403 across all endpoints.
+        $this->actingAs($stranger)->get(route('user.product-subscriptions.show', $sub))->assertForbidden();
+        $this->actingAs($stranger)->post(route('user.product-subscriptions.pause', $sub))->assertForbidden();
+        $this->actingAs($stranger)->post(route('user.product-subscriptions.cancel', $sub))->assertForbidden();
+        $this->actingAs($stranger)->get(route('user.product-subscriptions.renew', $sub))->assertForbidden();
+        $this->actingAs($stranger)->get(route('user.product-subscriptions.statement', $sub))->assertForbidden();
+
+        // Owner Pause -> Resume -> Cancel -> Renew HTTP flow (with Cashfree AutoPay manage endpoint mocked).
+        config([
+            'services.cashfree.subscription_app_id' => 'cf-sub-app',
+            'services.cashfree.subscription_secret_key' => 'cf-sub-secret',
+            'services.cashfree.env' => 'sandbox',
+        ]);
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/subscriptions/CF_PORTAL_1/manage' => Http::response([
+                'subscription_id' => 'CF_PORTAL_1',
+                'subscription_status' => 'OK',
+            ], 200),
+        ]);
+
+        $this->actingAs($owner)
+            ->post(route('user.product-subscriptions.pause', $sub), ['reason' => 'Vacation'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame('PAUSED', $sub->fresh()->status);
+
+        $this->actingAs($owner)
+            ->post(route('user.product-subscriptions.resume', $sub))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame('ACTIVE', $sub->fresh()->status);
+
+        $this->actingAs($owner)
+            ->post(route('user.product-subscriptions.cancel', $sub), ['reason' => 'Done'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame('CANCELLED', $sub->fresh()->status);
+
+        $this->actingAs($owner)
+            ->get(route('user.product-subscriptions.renew', $sub))
+            ->assertRedirect(route('subscribe.checkout', [
+                'plan_id' => $plan->id,
+                'variant_id' => $variant->id,
+                'address_id' => $address->id,
+            ]));
+
+        // Admin monitoring views obey view orders permission.
+        $this->app[PermissionRegistrar::class]->forgetCachedPermissions();
+        Permission::findOrCreate('view orders', 'admin');
+        $role = Role::findOrCreate('Order Viewer Sub', 'admin');
+        $role->givePermissionTo('view orders');
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin->assignRole($role);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.product-subscriptions.index'))
+            ->assertOk()
+            ->assertSee('PSUB_PORTAL_1');
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.product-subscriptions.show', $sub))
+            ->assertOk()
+            ->assertSee($order->invoice_number);
+    }
 }

@@ -512,6 +512,9 @@
                 <td>
                     <span class="col-label">Order Details</span>
                     Order #: <strong>{{ $order->order_number }}</strong><br>
+                    @if($order->product_subscription_id)
+                        AutoPay: <strong>Cycle #{{ $order->subscription_cycle ?: '?' }}{{ $order->productSubscription?->max_cycles ? ' of '.$order->productSubscription->max_cycles : '' }}</strong> ({{ $order->productSubscription?->cf_sub_reference }})<br>
+                    @endif
                     Order Date: {{ optional($order->placed_at)->format('d M Y, h:i A') ?? $order->created_at->format('d M Y') }}<br>
                     Fulfillment: <strong>{{ ucfirst($order->fulfillment_status ?? 'unfulfilled') }}</strong><br>
                     Supply Type: <strong>{{ $isIntraState ? 'CGST + SGST (Intra-State)' : 'IGST (Inter-State)' }}</strong>
