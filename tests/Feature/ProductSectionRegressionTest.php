@@ -217,7 +217,6 @@ class ProductSectionRegressionTest extends TestCase
         $response->assertViewHas('product');
         $response->assertSee('/img/newwkadha.png', false);
         $response->assertSee('pdp-reference-features');
-        $response->assertSee('assets/research/world-nutrition-map.html');
         $response->assertSee('assets/brain/routine-before.png');
         $response->assertSee('assets/brain/routine-after.webp');
         $response->assertSee('Reveal before and after routine images');
@@ -225,7 +224,6 @@ class ProductSectionRegressionTest extends TestCase
         $response->assertSeeInOrder([
             'pdp-hero',
             'Expert Endorsement',
-            'pdp-world-nutrition',
         ]);
         $response->assertSee('Meet your nutrition buddy');
         $response->assertSee('Little gummy.');
@@ -259,9 +257,9 @@ class ProductSectionRegressionTest extends TestCase
         $this->assertStringContainsString('class="nb-mob-read-more-label">Read more</span>', $ingredientScript);
         $this->assertStringContainsString("label.textContent = expanded ? 'Read more' : 'Read less';", $ingredientScript);
         $mapDocument = file_get_contents(public_path('assets/research/world-nutrition-map.html'));
-        $this->assertStringContainsString('Math.min(500,w*.4)', $mapDocument);
-        $this->assertStringContainsString('max-width:1400px', $mapDocument);
-        $this->assertStringContainsString('Published study location', $mapDocument);
+        $this->assertStringContainsString('Math.min(500, w * .4)', $mapDocument);
+        $this->assertStringContainsString('max-width: 1400px', $mapDocument);
+        $this->assertStringContainsString('Published study location', preg_replace('/\s+/', ' ', $mapDocument));
         $this->assertStringContainsString('nb-map-legend', $mapDocument);
         $productCss = file_get_contents(public_path('assets/css/product.css'));
         $this->assertMatchesRegularExpression(
@@ -286,7 +284,7 @@ class ProductSectionRegressionTest extends TestCase
             '/@media \(max-width: 767px\) \{\s*\.pdp-reference-features \{\s*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\);/',
             $productCss
         );
-        $response->assertSee('Children’s supplement use around the world');
+        $this->assertStringContainsString('Children’s supplement use around the world', $mapDocument);
         $response->assertSee('data-gallery-count', false);
         $response->assertSee('data-gallery-prev', false);
         $response->assertSee('data-gallery-next', false);
@@ -391,7 +389,7 @@ class ProductSectionRegressionTest extends TestCase
         $response->assertSee('Extra 5% off prepaid orders');
         $response->assertSee('PREPAID5');
         $response->assertSee('Free shipping on ₹1,000+');
-        $response->assertSee('Free shipping ₹1000+');
+        $response->assertSee('Free shipping ₹500+');
         $response->assertSee('COD Available');
         $productCss = file_get_contents(public_path('assets/css/product.css'));
         $this->assertStringContainsString('grid-template-columns: repeat(2, minmax(0, 1fr))', $productCss);

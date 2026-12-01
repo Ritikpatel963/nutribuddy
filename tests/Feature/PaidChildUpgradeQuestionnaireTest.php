@@ -350,7 +350,7 @@ class PaidChildUpgradeQuestionnaireTest extends TestCase
         ]);
 
         Http::fake([
-            'https://sandbox.cashfree.com/pg/orders' => Http::response(
+            'https://sandbox.cashfree.com/pg/*' => Http::response(
                 ['message' => 'Invalid merchant credentials', 'code' => 'authentication_error'],
                 401
             ),
@@ -361,9 +361,11 @@ class PaidChildUpgradeQuestionnaireTest extends TestCase
         $child = Child::create(['user_id' => $user->id, 'name' => 'Aarav', 'sex' => 'boy']);
 
         $logContext = null;
+        Log::shouldReceive('warning')->zeroOrMoreTimes();
+        Log::shouldReceive('info')->zeroOrMoreTimes();
         Log::shouldReceive('error')
             ->withArgs(function (string $message, array $context) use (&$logContext) {
-                if ($message === 'Cashfree order creation failed.') {
+                if ($message === 'Cashfree fallback order creation also failed.') {
                     $logContext = $context;
 
                     return true;
@@ -373,7 +375,7 @@ class PaidChildUpgradeQuestionnaireTest extends TestCase
             })
             ->atLeast()->once();
 
-        // Also allow the outer "Diet plan payment order failed." log call.
+        // Also allow the outer and fallback-trigger log calls.
         Log::shouldReceive('error')->withAnyArgs()->zeroOrMoreTimes();
 
         $this->actingAs($user)
@@ -385,13 +387,13 @@ class PaidChildUpgradeQuestionnaireTest extends TestCase
             ]);
 
         // Verify the specific log call was made.
-        $this->assertNotNull($logContext, 'Log::error("Cashfree order creation failed.") must have been called.');
+        $this->assertNotNull($logContext, 'Log::error("Cashfree fallback order creation also failed.") must have been called.');
 
-        // Must include http_status and response_body.
-        $this->assertArrayHasKey('http_status', $logContext, 'Log context must include http_status.');
-        $this->assertArrayHasKey('response_body', $logContext, 'Log context must include response_body.');
-        $this->assertSame(401, $logContext['http_status']);
-        $this->assertStringContainsString('authentication_error', (string) $logContext['response_body']);
+        // Must include status and body.
+        $this->assertArrayHasKey('status', $logContext, 'Log context must include status.');
+        $this->assertArrayHasKey('body', $logContext, 'Log context must include body.');
+        $this->assertSame(401, $logContext['status']);
+        $this->assertStringContainsString('authentication_error', (string) $logContext['body']);
 
         // Must NOT contain any secret value in the logged context.
         $contextJson = json_encode($logContext) ?: '';

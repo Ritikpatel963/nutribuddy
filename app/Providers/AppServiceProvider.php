@@ -2,13 +2,19 @@
 
 namespace App\Providers;
 
+use App\Models\Category;
+use App\Models\Ingredient;
+use App\Models\Nutrition\QuestionnaireQuestion;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
 use App\Models\Setting;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Observers\OrderItemObserver;
 use App\Observers\OrderObserver;
 use App\Services\Payments\CashfreePaymentService;
+use App\Support\StorefrontCache;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -153,5 +159,15 @@ class AppServiceProvider extends ServiceProvider
                 'unreadNotificationsCount' => $unreadCount,
             ]);
         });
+
+        foreach ([Product::class, Category::class] as $catalogModel) {
+            $catalogModel::saved(fn () => StorefrontCache::forgetCatalogAndHome());
+            $catalogModel::deleted(fn () => StorefrontCache::forgetCatalogAndHome());
+        }
+
+        foreach ([Ingredient::class, SubscriptionPlan::class, QuestionnaireQuestion::class] as $homeModel) {
+            $homeModel::saved(fn () => StorefrontCache::forgetHomePageData());
+            $homeModel::deleted(fn () => StorefrontCache::forgetHomePageData());
+        }
     }
 }

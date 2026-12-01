@@ -397,8 +397,7 @@ class ProductManagementService
 
     private function forgetStorefrontCatalogCache(): void
     {
-        Cache::forget('storefront.product_catalog_meta.v1');
-        Cache::forget('storefront.product_catalog_meta.v2');
+        \App\Support\StorefrontCache::forgetCatalogAndHome();
     }
 
     protected function syncComboItems(Product $product, Request $request): void

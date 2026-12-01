@@ -2,6 +2,7 @@
 
 namespace App\Exports\Orders;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -12,30 +13,16 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class OrdersSummarySheet implements FromArray, ShouldAutoSize, WithStyles, WithTitle
 {
     public function __construct(
-        private readonly Collection $orders,
+        private readonly Builder|Collection $orders,
         private readonly array $filters = []
     ) {}
 
     public function array(): array
     {
-        $totalOrders = $this->orders->count();
-        $totalGross = (float) $this->orders->sum('grand_total');
-        $totalSubtotal = (float) $this->orders->sum('subtotal');
-        $totalTax = (float) $this->orders->sum('tax_total');
-        $totalShipping = (float) $this->orders->sum('shipping_total');
-        $totalDiscount = (float) $this->orders->sum('discount_total');
-        $totalCoinsRedeemed = (int) $this->orders->sum('coins_redeemed');
-        $totalCoinDiscount = (float) $this->orders->sum('coin_discount');
-
-        $statusCounts = $this->orders->groupBy('status')->map(fn ($group) => [
-            'count' => $group->count(),
-            'total' => (float) $group->sum('grand_total'),
-        ]);
-
-        $paymentCounts = $this->orders->groupBy(fn ($o) => strtolower((string) ($o->payment_method ?: 'other')))->map(fn ($group) => [
-            'count' => $group->count(),
-            'total' => (float) $group->sum('grand_total'),
-        ]);
+        [$totalOrders, $totalGross, $totalSubtotal, $totalTax, $totalShipping, $totalDiscount, $totalCoinsRedeemed, $totalCoinDiscount, $statusCounts, $paymentCounts]
+            = $this->orders instanceof Builder
+                ? $this->aggregateFromQuery($this->orders)
+                : $this->aggregateFromCollection($this->orders);
 
         $rows = [
             ['NutriBuddy Orders Summary Report'],
@@ -75,6 +62,71 @@ class OrdersSummarySheet implements FromArray, ShouldAutoSize, WithStyles, WithT
         }
 
         return $rows;
+    }
+
+    /** @return array<int, mixed> */
+    private function aggregateFromQuery(Builder $query): array
+    {
+        $totals = (clone $query)->toBase()->cloneWithout(['orders', 'columns', 'limit', 'offset'])
+            ->selectRaw('
+                COUNT(*) as total_orders,
+                COALESCE(SUM(grand_total), 0) as total_gross,
+                COALESCE(SUM(subtotal), 0) as total_subtotal,
+                COALESCE(SUM(tax_total), 0) as total_tax,
+                COALESCE(SUM(shipping_total), 0) as total_shipping,
+                COALESCE(SUM(discount_total), 0) as total_discount,
+                COALESCE(SUM(coins_redeemed), 0) as total_coins_redeemed,
+                COALESCE(SUM(coin_discount), 0) as total_coin_discount
+            ')
+            ->first();
+
+        $statusCounts = (clone $query)->toBase()->cloneWithout(['orders', 'columns', 'limit', 'offset'])
+            ->selectRaw("COALESCE(NULLIF(status, ''), 'unknown') as label, COUNT(*) as count, COALESCE(SUM(grand_total), 0) as total")
+            ->groupBy('label')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->label => ['count' => (int) $row->count, 'total' => (float) $row->total]]);
+
+        $paymentCounts = (clone $query)->toBase()->cloneWithout(['orders', 'columns', 'limit', 'offset'])
+            ->selectRaw("LOWER(COALESCE(NULLIF(payment_method, ''), 'other')) as label, COUNT(*) as count, COALESCE(SUM(grand_total), 0) as total")
+            ->groupBy('label')
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->label => ['count' => (int) $row->count, 'total' => (float) $row->total]]);
+
+        return [
+            (int) ($totals->total_orders ?? 0),
+            (float) ($totals->total_gross ?? 0),
+            (float) ($totals->total_subtotal ?? 0),
+            (float) ($totals->total_tax ?? 0),
+            (float) ($totals->total_shipping ?? 0),
+            (float) ($totals->total_discount ?? 0),
+            (int) ($totals->total_coins_redeemed ?? 0),
+            (float) ($totals->total_coin_discount ?? 0),
+            $statusCounts,
+            $paymentCounts,
+        ];
+    }
+
+    /** @return array<int, mixed> */
+    private function aggregateFromCollection(Collection $orders): array
+    {
+        return [
+            $orders->count(),
+            (float) $orders->sum('grand_total'),
+            (float) $orders->sum('subtotal'),
+            (float) $orders->sum('tax_total'),
+            (float) $orders->sum('shipping_total'),
+            (float) $orders->sum('discount_total'),
+            (int) $orders->sum('coins_redeemed'),
+            (float) $orders->sum('coin_discount'),
+            $orders->groupBy('status')->map(fn ($group) => [
+                'count' => $group->count(),
+                'total' => (float) $group->sum('grand_total'),
+            ]),
+            $orders->groupBy(fn ($o) => strtolower((string) ($o->payment_method ?: 'other')))->map(fn ($group) => [
+                'count' => $group->count(),
+                'total' => (float) $group->sum('grand_total'),
+            ]),
+        ];
     }
 
     public function styles(Worksheet $sheet): array

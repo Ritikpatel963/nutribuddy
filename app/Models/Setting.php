@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\StorefrontCache;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class Setting extends Model
@@ -13,45 +15,24 @@ class Setting extends Model
 
     protected static array $cachedValues = [];
 
+    protected static function booted(): void
+    {
+        static::saved(fn () => StorefrontCache::forgetSettings());
+        static::deleted(fn () => StorefrontCache::forgetSettings());
+    }
+
     public static function get(string $key, $default = null)
     {
-        if (! static::settingsTableExists()) {
-            return $default;
-        }
-
         if (array_key_exists($key, static::$cachedValues)) {
-            $cachedValue = static::$cachedValues[$key];
-            // If cached value is an array, return default
-            if (is_array($cachedValue)) {
-                return $default;
-            }
-            return $cachedValue ?? $default;
+            return static::normalizeScalarValue(static::$cachedValues[$key], $default);
         }
 
-        try {
-            $value = static::query()->where('key', $key)->value('value');
-        } catch (\Throwable) {
+        $all = static::allSettings();
+        if (! array_key_exists($key, $all)) {
             return $default;
         }
 
-        // If the value from DB is somehow an array, use default
-        if (is_array($value)) {
-            static::$cachedValues[$key] = $default;
-            return $default;
-        }
-
-        // Handle JSON/serialized strings that decode to arrays
-        if (is_string($value) && !empty($value)) {
-            $decoded = json_decode($value, true);
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                static::$cachedValues[$key] = $default;
-                return $default;
-            }
-        }
-
-        static::$cachedValues[$key] = $value;
-
-        return $value ?? $default;
+        return static::normalizeScalarValue($all[$key], $default);
     }
 
     public static function set(string $key, $value, string $group = 'general')
@@ -60,9 +41,54 @@ class Setting extends Model
             return null;
         }
 
-        static::$cachedValues[$key] = $value;
+        $setting = static::updateOrCreate(['key' => $key], ['value' => $value, 'group' => $group]);
+        StorefrontCache::forgetSettings();
 
-        return static::updateOrCreate(['key' => $key], ['value' => $value, 'group' => $group]);
+        return $setting;
+    }
+
+    /**
+     * Loads all settings once per request/cache TTL instead of querying each key individually.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function allSettings(): array
+    {
+        $container = app();
+        if ($container->bound(StorefrontCache::SETTING_INSTANCE)) {
+            $bound = $container->make(StorefrontCache::SETTING_INSTANCE);
+            if (is_array($bound)) {
+                return $bound;
+            }
+        }
+
+        try {
+            $map = Cache::remember(StorefrontCache::SETTING_ALL, now()->addMinutes(15), function (): array {
+                return static::query()->pluck('value', 'key')->all();
+            });
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $container->instance(StorefrontCache::SETTING_INSTANCE, $map);
+
+        return $map;
+    }
+
+    private static function normalizeScalarValue(mixed $value, mixed $default): mixed
+    {
+        if ($value === null || is_array($value)) {
+            return $default;
+        }
+
+        if (is_string($value) && $value !== '') {
+            $decoded = json_decode($value, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                return $default;
+            }
+        }
+
+        return $value;
     }
 
     protected static function settingsTableExists(): bool

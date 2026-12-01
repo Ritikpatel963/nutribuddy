@@ -298,7 +298,11 @@ class DietChartPipelineRegressionTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertViewIs('admin.nutrition.leads.index');
-        $response->assertViewHas('leads');
+
+        $this->actingAs($admin, 'admin')
+            ->getJson(route('admin.nutrition.leads.data'))
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1);
     }
 
     public function test_admin_can_assign_lead_to_nutritionist(): void
@@ -377,8 +381,12 @@ class DietChartPipelineRegressionTest extends TestCase
         $this->actingAs($nutritionist, 'admin')
             ->get(route('admin.nutrition.lead-queue.index'))
             ->assertStatus(200)
-            ->assertViewIs('admin.nutrition.leads.queue')
-            ->assertViewHas('leads');
+            ->assertViewIs('admin.nutrition.leads.queue');
+
+        $this->actingAs($nutritionist, 'admin')
+            ->getJson(route('admin.nutrition.lead-queue.data'))
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1);
 
         $this->actingAs($nutritionist, 'admin')
             ->get(route('admin.nutrition.lead-queue.show', $lead))

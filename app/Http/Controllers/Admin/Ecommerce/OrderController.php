@@ -51,17 +51,17 @@ class OrderController extends Controller
         $fromDate = $request->input('from_date');
         $toDate = $request->input('to_date');
 
-        $orders = Order::with(['user', 'coupon', 'items.product', 'items.productVariant', 'payments'])
+        $ordersQuery = Order::query()
+            ->with(['items.product:id,name', 'items.productVariant:id,name'])
             ->withCount('items')
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when($fromDate, fn ($query) => $query->whereDate('created_at', '>=', $fromDate))
             ->when($toDate, fn ($query) => $query->whereDate('created_at', '<=', $toDate))
-            ->latest()
-            ->get();
+            ->latest();
 
         $filename = 'orders-export-'.now()->format('Y-m-d-His').'.xlsx';
 
-        return Excel::download(new OrdersExport($orders, [
+        return Excel::download(new OrdersExport($ordersQuery, [
             'status' => $status,
             'from_date' => $fromDate,
             'to_date' => $toDate,

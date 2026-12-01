@@ -149,18 +149,14 @@ class ProductController extends Controller
             ->where('is_active', true)
             ->firstOrFail();
 
-        $relatedProducts = Product::where('category_id', $product->category_id)
-            ->where('id', '!=', $product->id)
-            ->where('is_active', true)
-            ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
+        $relatedProducts = $this->relatedProductsQuery($product->id)
+            ->where('category_id', $product->category_id)
             ->limit(8)
             ->get();
 
         if ($relatedProducts->count() < 8) {
-            $fallbackProducts = Product::where('id', '!=', $product->id)
-                ->where('is_active', true)
+            $fallbackProducts = $this->relatedProductsQuery($product->id)
                 ->whereNotIn('id', $relatedProducts->pluck('id'))
-                ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
                 ->limit(8 - $relatedProducts->count())
                 ->get();
 
@@ -183,5 +179,15 @@ class ProductController extends Controller
 
         return response()
             ->view('pages.product', compact('product', 'relatedProducts', 'reviewState', 'userReview'));
+    }
+
+    private function relatedProductsQuery(int $excludeProductId)
+    {
+        return Product::query()
+            ->where('id', '!=', $excludeProductId)
+            ->where('is_active', true)
+            ->with(['primaryImage', 'category', 'images', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
+            ->withCount(['reviews' => fn ($query) => $query->where('is_active', true)])
+            ->withAvg(['reviews' => fn ($query) => $query->where('is_active', true)], 'rating');
     }
 }

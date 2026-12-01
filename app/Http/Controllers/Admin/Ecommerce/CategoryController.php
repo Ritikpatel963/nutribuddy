@@ -30,8 +30,7 @@ class CategoryController extends Controller
         $validated['sort_order'] = (int) ($validated['sort_order'] ?? 0);
 
         Category::create($validated);
-        Cache::forget('storefront.product_catalog_meta.v1');
-        Cache::forget('storefront.product_catalog_meta.v2');
+        \App\Support\StorefrontCache::forgetCatalogAndHome();
 
         return back()->with('success', 'Category created successfully.');
     }
@@ -45,8 +44,7 @@ class CategoryController extends Controller
         $validated['sort_order'] = (int) ($validated['sort_order'] ?? 0);
 
         $category->update($validated);
-        Cache::forget('storefront.product_catalog_meta.v1');
-        Cache::forget('storefront.product_catalog_meta.v2');
+        \App\Support\StorefrontCache::forgetCatalogAndHome();
 
         return back()->with('success', 'Category updated successfully.');
     }
@@ -58,8 +56,7 @@ class CategoryController extends Controller
         }
 
         $category->delete();
-        Cache::forget('storefront.product_catalog_meta.v1');
-        Cache::forget('storefront.product_catalog_meta.v2');
+        \App\Support\StorefrontCache::forgetCatalogAndHome();
 
         return back()->with('success', 'Category deleted successfully.');
     }
