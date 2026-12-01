@@ -59,10 +59,7 @@ class QuestionnaireController extends Controller
                     ARRAY_FILTER_USE_KEY
                 ));
 
-                $higherQuestions = QuestionnaireQuestion::whereIn('model', $higherModels)
-                    ->orderBy('sort_order')
-                    ->get()
-                    ->groupBy('section');
+                $higherQuestions = $this->questionsForModels($higherModels);
 
                 // Only use the narrower set when there are actually higher-level questions.
                 if ($higherQuestions->isNotEmpty()) {
@@ -86,14 +83,26 @@ class QuestionnaireController extends Controller
 
         // Default: show all questions for the chosen plan (new child, same plan, or
         // downgrade path – the last case is not expected in normal flow).
-        $questions = QuestionnaireQuestion::whereIn('model', $modelsToFetch)
-            ->orderBy('sort_order')
-            ->get()
-            ->groupBy('section');
+        $questions = $this->questionsForModels($modelsToFetch);
 
         $skipPayment = false;
 
         return view('frontend.nutrition.questionnaire', compact('plan', 'cycle', 'questions', 'child', 'skipPayment'));
+    }
+
+    /**
+     * Fetch questionnaire sections for the given models, excluding retired questions.
+     *
+     * @param  array<int, string>  $models
+     * @return \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, QuestionnaireQuestion>>
+     */
+    private function questionsForModels(array $models)
+    {
+        return QuestionnaireQuestion::whereIn('model', $models)
+            ->whereRaw('LOWER(question) NOT IN (?, ?)', ['birth history', 'monthly growth update'])
+            ->orderBy('sort_order')
+            ->get()
+            ->groupBy('section');
     }
 
     public function showForChild(Request $request, Child $child)

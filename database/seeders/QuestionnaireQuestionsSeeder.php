@@ -329,15 +329,6 @@ class QuestionnaireQuestionsSeeder extends Seeder
           "section": "G · History & Labs",
           "questions": [
             {
-              "id": 30,
-              "question": "Birth history",
-              "answer_type": "Short form",
-              "options_scale": "Birth weight · Term/Preterm · Breastfed (mo)",
-              "clinical_reason": "Early history shapes the growth curve",
-              "shapes_chart": "Growth-curve context (esp. <5 yrs)",
-              "only_ask_if": "child age < 6 yrs"
-            },
-            {
               "id": 31,
               "question": "Latest blood report",
               "answer_type": "File",
@@ -386,15 +377,6 @@ class QuestionnaireQuestionsSeeder extends Seeder
               "clinical_reason": "A plan must be affordable to be followed",
               "shapes_chart": "Food choices within budget",
               "only_ask_if": "always"
-            },
-            {
-              "id": 36,
-              "question": "Monthly growth update",
-              "answer_type": "Numbers",
-              "options_scale": "New weight & height",
-              "clinical_reason": "Tracks velocity; is the plan working?",
-              "shapes_chart": "Re-run targets + trend chart",
-              "only_ask_if": "monthly reminder"
             },
             {
               "id": 37,

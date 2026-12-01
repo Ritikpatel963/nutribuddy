@@ -10,6 +10,7 @@ use App\Models\Nutrition\QuestionnaireQuestion;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Services\Nutrition\ComboEngine;
+use Database\Seeders\QuestionnaireQuestionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -313,5 +314,92 @@ class QuestionnaireDefaultPlanTest extends TestCase
             ['Strength & Muscle', 'Immunity'],
             $tips->pluck('benefit')->all()
         );
+    }
+
+    public function test_birth_history_and_monthly_growth_update_are_removed_from_questionnaire(): void
+    {
+        $this->seed(QuestionnaireQuestionsSeeder::class);
+
+        $this->assertDatabaseMissing('questionnaire_questions', ['question' => 'Birth history']);
+        $this->assertDatabaseMissing('questionnaire_questions', ['question' => 'Monthly growth update']);
+        $this->assertDatabaseHas('questionnaire_questions', ['question' => 'Main goal', 'answer_type' => 'Multi']);
+
+        // Even if legacy DB rows exist prior to re-seeding, the questionnaire hides them.
+        QuestionnaireQuestion::create([
+            'model' => '4 Premium',
+            'section' => 'G · History & Labs',
+            'question' => 'Birth history',
+            'answer_type' => 'Short form',
+            'sort_order' => 30,
+            'is_optional' => false,
+        ]);
+        QuestionnaireQuestion::create([
+            'model' => '4 Premium',
+            'section' => 'H · Monitoring & Context',
+            'question' => 'Monthly growth update',
+            'answer_type' => 'Numbers',
+            'sort_order' => 36,
+            'is_optional' => false,
+        ]);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'premium']))
+            ->assertOk();
+
+        $response->assertDontSee('Birth history', false)
+            ->assertDontSee('Monthly growth update', false)
+            ->assertSee('Your biggest worry (free text)', false);
+    }
+
+    public function test_age_group_cards_hide_subtext_and_use_updated_icons(): void
+    {
+        QuestionnaireQuestion::create([
+            'model' => '4 Premium',
+            'section' => 'G · History & Labs',
+            'question' => 'Growth-spurt / puberty stage (teens)',
+            'answer_type' => 'Choice',
+            'options_scale' => 'Pre / Early / Mid / Late',
+            'sort_order' => 33,
+            'is_optional' => false,
+        ]);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'premium']))
+            ->assertOk();
+
+        $response->assertSee('<div class="qz-sub-heading">Age Group</div>', false)
+            ->assertSee('<span class="qz-age-emoji">🧒</span>', false)
+            ->assertSee('<span class="qz-age-emoji">🧑</span>', false)
+            ->assertSee('<span class="qz-age-emoji">🧑‍🎓</span>', false)
+            ->assertSee('<span class="qz-age-emoji">🌟</span>', false)
+            ->assertDontSee('class="qz-age-label"', false)
+            ->assertDontSee('Toddler', false)
+            ->assertDontSee('Pre-School', false);
+    }
+
+    public function test_family_history_none_option_is_exclusive(): void
+    {
+        $familyQ = QuestionnaireQuestion::create([
+            'model' => '4 Premium',
+            'section' => 'H · Monitoring & Context',
+            'question' => 'Family history',
+            'answer_type' => 'Multi',
+            'options_scale' => 'Diabetes / Obesity / Thyroid / Deficiency / None',
+            'sort_order' => 34,
+            'is_optional' => false,
+        ]);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'premium']))
+            ->assertOk();
+
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/id="choiceRow_'.$familyQ->id.'"\s+data-qz-exclusive="None"/', $html);
+        $this->assertMatchesRegularExpression('/data-val="None"\s+data-qz-exclusive-chip="true"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-val="Diabetes"\s+data-qz-exclusive-chip="true"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-val="Obesity"\s+data-qz-exclusive-chip="true"/', $html);
     }
 }

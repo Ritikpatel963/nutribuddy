@@ -548,8 +548,7 @@
             @php
                 $step = 1;
                 $stepEmojis = ['👶','🎯','🥗','💡','📊','🌟','🧩','📋'];
-                $ageEmojis  = ['👶','🧒','🧑','🧑','🧑'];
-                $ageLabels  = ['Toddler','Pre-School','Primary','Middle','Teen'];
+                $ageEmojis  = ['🧒','🧑','🧑‍🎓','🌟','🌟'];
                 $genderEmojis = ['👦','👧','🧒'];
             @endphp
 
@@ -700,7 +699,6 @@
                                      onclick="qzSelectCard(this,'ageGrid_{{ $q->id }}','{{ $q->id }}',false)">
                                     <span class="qz-age-emoji">{{ $ageEmojis[$idx] ?? '🧒' }}</span>
                                     <span class="qz-age-range">{{ $opt }}</span>
-                                    <span class="qz-age-label">{{ $ageLabels[$idx] ?? '' }}</span>
                                 </div>
                                 @endforeach
                             </div>
