@@ -20,6 +20,9 @@ class ProductSubscription extends Model
         'shipping_address',
         'cashfree_subscription_id',
         'cf_sub_reference',
+        'cashfree_plan_id',
+        'subscription_session_id',
+        'auth_url',
         'status',
         'cycles_completed',
         'max_cycles',
@@ -27,7 +30,14 @@ class ProductSubscription extends Model
         'recurring_price',
         'next_billing_at',
         'last_billed_at',
+        'paused_at',
+        'resumed_at',
+        'pause_reason',
         'cancelled_at',
+        'cancellation_reason',
+        'last_payment_status',
+        'last_payment_id',
+        'last_payment_failure_reason',
     ];
 
     protected $casts = [
@@ -38,6 +48,8 @@ class ProductSubscription extends Model
         'recurring_price' => 'decimal:2',
         'next_billing_at' => 'datetime',
         'last_billed_at' => 'datetime',
+        'paused_at' => 'datetime',
+        'resumed_at' => 'datetime',
         'cancelled_at' => 'datetime',
     ];
 
@@ -75,5 +87,42 @@ class ProductSubscription extends Model
     {
         return in_array(strtoupper($this->status), ['ACTIVE', 'INITIALIZED'], true)
             && $this->cycles_completed < $this->max_cycles;
+    }
+
+    public function canPause(): bool
+    {
+        return strtoupper((string) $this->status) === 'ACTIVE'
+            && $this->cycles_completed < $this->max_cycles;
+    }
+
+    public function canResume(): bool
+    {
+        return in_array(strtoupper((string) $this->status), ['PAUSED', 'CUSTOMER_PAUSED'], true)
+            && $this->cycles_completed < $this->max_cycles;
+    }
+
+    public function canCancel(): bool
+    {
+        return in_array(
+            strtoupper((string) $this->status),
+            ['PENDING', 'INITIALIZED', 'BANK_APPROVAL_PENDING', 'ACTIVE', 'PAUSED', 'CUSTOMER_PAUSED', 'ON_HOLD'],
+            true
+        );
+    }
+
+    public function canRenew(): bool
+    {
+        return in_array(
+            strtoupper((string) $this->status),
+            ['COMPLETED', 'CANCELLED', 'CUSTOMER_CANCELLED', 'EXPIRED', 'FAILED'],
+            true
+        );
+    }
+
+    public function nextCycleAmount(): float
+    {
+        return $this->cycles_completed === 0
+            ? (float) $this->month_1_price
+            : (float) $this->recurring_price;
     }
 }

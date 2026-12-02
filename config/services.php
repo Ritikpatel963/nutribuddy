@@ -34,6 +34,8 @@ return [
     'cashfree' => [
         'app_id' => env('CASHFREE_APP_ID'),
         'secret_key' => env('CASHFREE_SECRET_KEY'),
+        'subscription_app_id' => env('CASHFREE_SUBSCRIPTION_APP_ID'),
+        'subscription_secret_key' => env('CASHFREE_SUBSCRIPTION_SECRET_KEY'),
         'env' => env('CASHFREE_ENV', 'sandbox'),
         'api_version' => env('CASHFREE_API_VERSION', '2026-01-01'),
     ],

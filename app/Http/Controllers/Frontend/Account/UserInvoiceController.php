@@ -14,12 +14,18 @@ class UserInvoiceController extends Controller
 {
     public function index(Request $request): View
     {
+        $type = $request->string('type')->toString();
+
         $orders = Order::where('user_id', $request->user()->id)
             ->where('status', '!=', 'cancelled')
+            ->with('productSubscription:id,cf_sub_reference,max_cycles')
+            ->when($type === 'subscription', fn ($q) => $q->whereNotNull('product_subscription_id'))
+            ->when($type === 'one_time', fn ($q) => $q->whereNull('product_subscription_id'))
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('frontend.account.invoices', compact('orders'));
+        return view('frontend.account.invoices', compact('orders', 'type'));
     }
 
     public function page(Request $request, Order $order): View

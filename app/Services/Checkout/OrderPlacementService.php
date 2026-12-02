@@ -19,6 +19,7 @@ use App\Services\Ecommerce\InvoiceNumberService;
 use App\Services\PricingService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 class OrderPlacementService
@@ -317,8 +318,8 @@ class OrderPlacementService
     private function notifyAdmins(Order $order): void
     {
         $admins = User::where('role', 'admin')->get();
-        foreach ($admins as $admin) {
-            $admin->notify(new NewOrderNotification($order));
+        if ($admins->isNotEmpty()) {
+            Notification::send($admins, new NewOrderNotification($order));
         }
     }
 }

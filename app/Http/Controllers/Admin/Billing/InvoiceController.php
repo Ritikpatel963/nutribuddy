@@ -74,7 +74,7 @@ class InvoiceController extends Controller
         $toDate = $request->input('to_date');
 
         $orders = Order::where('status', '!=', 'cancelled')
-            ->with(['user', 'items.product', 'items.productVariant', 'payments'])
+            ->with(['items.product:id,name,sku,hsn_code', 'items.productVariant:id,name'])
             ->when($request->search, function ($q, $search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('order_number', 'like', "%{$search}%")

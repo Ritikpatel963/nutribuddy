@@ -34,8 +34,13 @@
         <!-- PAGE HEADER -->
         <div class="page-header fade-in d1">
             <div class="page-header-left">
-                <h1>Billing & Invoices 📑</h1>
-                <p>Download and review invoices for your paid orders</p>
+                <h1>Billing &amp; Invoices 📑</h1>
+                <p>Download and review GST tax invoices for your orders and AutoPay subscription cycles</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <a href="{{ route('user.invoices.index') }}" class="act-btn" style="text-decoration:none;padding:7px 14px;{{ empty($type) ? 'background:var(--pk);color:#fff;' : 'background:#f1f5f9;color:#334155;' }}">All</a>
+                <a href="{{ route('user.invoices.index', ['type' => 'subscription']) }}" class="act-btn" style="text-decoration:none;padding:7px 14px;{{ ($type ?? '') === 'subscription' ? 'background:var(--pu);color:#fff;' : 'background:#f1f5f9;color:#334155;' }}">AutoPay Subscriptions</a>
+                <a href="{{ route('user.invoices.index', ['type' => 'one_time']) }}" class="act-btn" style="text-decoration:none;padding:7px 14px;{{ ($type ?? '') === 'one_time' ? 'background:var(--pk);color:#fff;' : 'background:#f1f5f9;color:#334155;' }}">One-Time Orders</a>
             </div>
         </div>
 
@@ -61,7 +66,16 @@
                                     </a>
                                 </td>
                                 <td>{{ optional($order->placed_at)->format('d/m/Y') ?? $order->created_at->format('d/m/Y') }}</td>
-                                <td>#{{ $order->order_number }}</td>
+                                <td>
+                                    #{{ $order->order_number }}
+                                    @if ($order->product_subscription_id)
+                                        <div>
+                                            <a href="{{ route('user.product-subscriptions.show', $order->product_subscription_id) }}" style="display:inline-block;margin-top:3px;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:#ede9fe;color:#6b21a8;text-decoration:none;">
+                                                AutoPay Cycle #{{ $order->subscription_cycle ?: '?' }}{{ $order->productSubscription?->max_cycles ? '/' . $order->productSubscription->max_cycles : '' }}
+                                            </a>
+                                        </div>
+                                    @endif
+                                </td>
                                 <td><strong>₹{{ number_format($order->grand_total, 2) }}</strong></td>
                                 <td>
                                     <span class="status-badge {{ $order->payment_status === 'paid' ? 's-delivered' : 's-pending' }}">

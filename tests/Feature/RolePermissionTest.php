@@ -42,18 +42,18 @@ class RolePermissionTest extends TestCase
         ];
 
         foreach ($permissions as $perm) {
-            Permission::create(['name' => $perm, 'guard_name' => 'admin']);
+            Permission::findOrCreate($perm, 'admin');
         }
 
         // Create Roles
-        $this->adminRole = Role::create(['name' => 'Admin Test', 'guard_name' => 'admin']);
-        $this->adminRole->givePermissionTo($permissions); // All permissions
+        $this->adminRole = Role::findOrCreate('Admin Test', 'admin');
+        $this->adminRole->syncPermissions($permissions); // All permissions
 
-        $this->staffRole = Role::create(['name' => 'Staff Test', 'guard_name' => 'admin']);
-        $this->staffRole->givePermissionTo(['view dashboard', 'view diet chart']); // Read Only on 2 modules
+        $this->staffRole = Role::findOrCreate('Staff Test', 'admin');
+        $this->staffRole->syncPermissions(['view dashboard', 'view diet chart']); // Read Only on 2 modules
 
-        $this->unauthorizedRole = Role::create(['name' => 'Unauthorized Test', 'guard_name' => 'admin']);
-        // No permissions
+        $this->unauthorizedRole = Role::findOrCreate('Unauthorized Test', 'admin');
+        $this->unauthorizedRole->syncPermissions([]); // No permissions
 
         // Create Users
         $this->adminUser = User::factory()->create(['role' => 'admin', 'is_active' => 1]);

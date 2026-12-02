@@ -19,6 +19,7 @@ class Order extends Model
         'checkout_token',
         'user_id',
         'product_subscription_id',
+        'subscription_cycle',
         'coupon_id',
         'status',
         'fulfillment_status',
@@ -74,6 +75,7 @@ class Order extends Model
             'cod_verified_at' => 'datetime',
             'coins_redeemed' => 'integer',
             'coin_discount' => 'decimal:2',
+            'subscription_cycle' => 'integer',
         ];
     }
 

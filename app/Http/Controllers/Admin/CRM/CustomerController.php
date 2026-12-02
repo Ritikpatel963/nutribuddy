@@ -9,6 +9,7 @@ use App\Models\OrderReturn;
 use App\Models\ProductReview;
 use App\Models\User;
 use App\Services\Checkout\StateCityService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -44,23 +45,26 @@ class CustomerController extends Controller
 
         $customer->load('customerAddresses');
 
-        $allOrders = $customer->orders()
-            ->get(['id', 'status', 'payment_status', 'grand_total', 'placed_at', 'created_at']);
-        $liveOrders = $allOrders->where('status', '!=', 'cancelled');
-        $paidOrders = $liveOrders->where('payment_status', 'paid');
-
-        $firstOrderAt = $liveOrders->map(fn ($o) => $o->placed_at ?? $o->created_at)->filter()->min();
-        $lastOrderAt = $liveOrders->map(fn ($o) => $o->placed_at ?? $o->created_at)->filter()->max();
+        $orderAggregate = $customer->orders()
+            ->selectRaw("
+                COUNT(*) as orders_placed,
+                SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as orders_cancelled,
+                COALESCE(SUM(CASE WHEN status != 'cancelled' AND payment_status = 'paid' THEN grand_total ELSE 0 END), 0) as lifetime_spend,
+                COALESCE(AVG(CASE WHEN status != 'cancelled' AND payment_status = 'paid' THEN grand_total ELSE NULL END), 0) as average_order,
+                MIN(CASE WHEN status != 'cancelled' THEN COALESCE(placed_at, created_at) ELSE NULL END) as first_order_at,
+                MAX(CASE WHEN status != 'cancelled' THEN COALESCE(placed_at, created_at) ELSE NULL END) as last_order_at
+            ")
+            ->first();
 
         $stats = [
-            'orders_placed' => $allOrders->count(),
-            'orders_cancelled' => $allOrders->where('status', 'cancelled')->count(),
+            'orders_placed' => (int) ($orderAggregate->orders_placed ?? 0),
+            'orders_cancelled' => (int) ($orderAggregate->orders_cancelled ?? 0),
             // Lifetime spend = paid orders that are not cancelled. Refunds are not subtracted.
-            'lifetime_spend' => (float) $paidOrders->sum('grand_total'),
-            'average_order' => $paidOrders->count() > 0 ? (float) $paidOrders->avg('grand_total') : 0.0,
-            'first_order_at' => $firstOrderAt,
-            'last_order_at' => $lastOrderAt,
-            'returns' => OrderReturn::whereIn('order_id', $allOrders->pluck('id'))->count(),
+            'lifetime_spend' => (float) ($orderAggregate->lifetime_spend ?? 0),
+            'average_order' => (float) ($orderAggregate->average_order ?? 0),
+            'first_order_at' => $orderAggregate?->first_order_at ? Carbon::parse($orderAggregate->first_order_at) : null,
+            'last_order_at' => $orderAggregate?->last_order_at ? Carbon::parse($orderAggregate->last_order_at) : null,
+            'returns' => OrderReturn::whereHas('order', fn ($q) => $q->where('user_id', $customer->id))->count(),
             'support_tickets' => $customer->supportTickets()->count(),
             'reviews' => ProductReview::where('user_id', $customer->id)->count(),
             'coins_earned' => (int) $customer->coinTransactions()->where('type', 'earned')->sum('amount'),
@@ -102,6 +106,7 @@ class CustomerController extends Controller
         $orderAddresses = $customer->orders()
             ->whereNotNull('shipping_address_line_1')
             ->orderByDesc('id')
+            ->limit(25)
             ->get(['shipping_name', 'shipping_phone', 'shipping_address_line_1', 'shipping_address_line_2', 'shipping_city', 'shipping_state', 'shipping_postal_code'])
             ->unique(fn ($o) => strtolower(trim($o->shipping_address_line_1.'|'.$o->shipping_postal_code)))
             ->take(5);

@@ -140,6 +140,10 @@
                                 class="ri-circle-fill circle-icon text-info-main w-auto"></i> Invoices</a>
                     </li>
                     <li>
+                        <a href="{{ route('admin.ecommerce.product-subscriptions.index') }}"><i
+                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Product Subscriptions</a>
+                    </li>
+                    <li>
                         <a href="{{ route('admin.ecommerce.order-returns.index') }}"><i
                                 class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Order Returns</a>
                     </li>

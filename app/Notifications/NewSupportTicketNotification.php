@@ -3,11 +3,14 @@
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
+use Illuminate\Queue\SerializesModels;
 
-class NewSupportTicketNotification extends Notification
+class NewSupportTicketNotification extends Notification implements ShouldQueue
 {
     use Queueable;
+    use SerializesModels;
 
     private $ticket;
 

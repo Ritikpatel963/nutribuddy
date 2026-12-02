@@ -1,8 +1,32 @@
 @php
     $currentProduct = $product ?? null;
-    $hasCustomSubscriptions = old('has_custom_subscriptions', $currentProduct && $currentProduct->subscriptionPlans->isNotEmpty());
+    $isCreatePage = ! ($currentProduct && $currentProduct->id);
+    $storewideDefaultPlans = \App\Models\ProductSubscriptionPlan::whereNull('product_id')
+        ->where('is_active', true)
+        ->orderBy('sort_order')
+        ->orderBy('duration_months')
+        ->get();
+    $starterTiers = $storewideDefaultPlans->isNotEmpty()
+        ? $storewideDefaultPlans->map(fn ($plan) => [
+            'duration_months' => (int) $plan->duration_months,
+            'month_1_price' => (float) $plan->month_1_price,
+            'recurring_price' => (float) $plan->recurring_price,
+            'badge_text' => $plan->badge_text,
+            'free_gift_variant_id' => $plan->free_gift_variant_id,
+            'free_gift_label' => $plan->free_gift_label,
+            'is_active' => true,
+        ])->values()->toArray()
+        : [
+            ['duration_months' => 2, 'month_1_price' => 699, 'recurring_price' => 749, 'badge_text' => '42% OFF', 'is_active' => true],
+            ['duration_months' => 3, 'month_1_price' => 649, 'recurring_price' => 699, 'badge_text' => '46% OFF', 'is_active' => true],
+            ['duration_months' => 4, 'month_1_price' => 599, 'recurring_price' => 649, 'badge_text' => '50% OFF', 'is_active' => true],
+        ];
+    $hasCustomSubscriptions = (bool) old(
+        'has_custom_subscriptions',
+        $isCreatePage ? true : $currentProduct->subscriptionPlans->isNotEmpty()
+    );
     $submittedPlans = old('subscription_plans');
-    if ($submittedPlans === null && $currentProduct && $currentProduct->subscriptionPlans->isNotEmpty()) {
+    if ($submittedPlans === null && ! $isCreatePage && $currentProduct->subscriptionPlans->isNotEmpty()) {
         $submittedPlans = $currentProduct->subscriptionPlans->map(function ($plan) {
             return [
                 'id' => $plan->id,
@@ -14,11 +38,18 @@
                 'free_gift_label' => $plan->free_gift_label,
                 'is_active' => $plan->is_active,
                 'sort_order' => $plan->sort_order,
+                'cashfree_plan_id' => $plan->cashfree_plan_id,
+                'cashfree_plan_synced' => $plan->cashfree_plan_synced_at !== null,
             ];
         })->toArray();
+    } elseif ($submittedPlans === null && $isCreatePage && $hasCustomSubscriptions) {
+        $submittedPlans = $starterTiers;
     }
     $submittedPlans = $submittedPlans ?: [];
     $giftVariants = $availableVariants ?? collect();
+    $syncedDefaultMappings = ! $isCreatePage
+        ? \App\Models\ProductCashfreeSubscriptionPlan::where('product_id', $currentProduct->id)->get()->keyBy('plan_id')
+        : collect();
 @endphp
 
 <!-- SUBSCRIBE & SAVE PLANS CONFIGURATION -->
@@ -51,27 +82,42 @@
                     <h6 class="fw-bold mb-1 text-dark">Storewide Default Plans Active for this Product</h6>
                     <p class="text-secondary small mb-3">Customers can subscribe on the storefront PDP using standard storewide tiers:</p>
                     <div class="row g-2">
-                        <div class="col-md-4">
-                            <div class="p-12 rounded bg-white border">
-                                <span class="badge bg-light text-dark mb-1">2 Months Tier</span>
-                                <div class="fw-bold fs-6">₹699 <small class="text-muted fw-normal">Month 1</small> / ₹749 <small class="text-muted fw-normal">Mo</small></div>
-                                <small class="text-success fw-semibold">Save 42%</small>
+                        @if ($storewideDefaultPlans->isNotEmpty())
+                            @foreach ($storewideDefaultPlans as $defaultPlan)
+                                @php
+                                    $mapped = $syncedDefaultMappings->get($defaultPlan->id);
+                                @endphp
+                                <div class="col-md-4">
+                                    <div class="p-12 rounded bg-white border h-100">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="badge bg-light text-dark">{{ $defaultPlan->duration_months }} Months Tier</span>
+                                            @if ($mapped)
+                                                <span class="badge bg-{{ $mapped->cashfree_plan_synced_at ? 'success-focus text-success-main' : 'warning-focus text-warning-main' }} text-xs">
+                                                    {{ $mapped->cashfree_plan_synced_at ? 'Synced' : 'Pending' }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <div class="fw-bold fs-6">₹{{ number_format($defaultPlan->month_1_price, 0) }} <small class="text-muted fw-normal">Month 1</small> / ₹{{ number_format($defaultPlan->recurring_price, 0) }} <small class="text-muted fw-normal">Mo</small></div>
+                                        @if ($defaultPlan->free_gift_label)
+                                            <small class="text-success fw-semibold d-block">{{ $defaultPlan->free_gift_label }}</small>
+                                        @endif
+                                        @if ($mapped && $mapped->cashfree_plan_id)
+                                            <code class="d-block mt-1 text-xs text-break">{{ $mapped->cashfree_plan_id }}</code>
+                                        @elseif ($currentProduct && $currentProduct->id)
+                                            <small class="text-muted d-block mt-1">Cashfree ID will be generated on save</small>
+                                        @else
+                                            <small class="text-muted d-block mt-1">Auto-created on product save</small>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        @else
+                            <div class="col-12">
+                                <div class="p-12 rounded bg-white border text-muted small">
+                                    No storewide default plans found in the database yet. Seed default plans (`ProductSubscriptionPlanSeeder`) or enable <strong>Custom Product Plans</strong> below.
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="p-12 rounded bg-white border">
-                                <span class="badge bg-light text-dark mb-1">3 Months Tier</span>
-                                <div class="fw-bold fs-6">₹649 <small class="text-muted fw-normal">Month 1</small> / ₹699 <small class="text-muted fw-normal">Mo</small></div>
-                                <small class="text-success fw-semibold">Save 46% + Free Perk</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="p-12 rounded bg-white border">
-                                <span class="badge bg-light text-dark mb-1">4 Months Tier</span>
-                                <div class="fw-bold fs-6">₹599 <small class="text-muted fw-normal">Month 1</small> / ₹649 <small class="text-muted fw-normal">Mo</small></div>
-                                <small class="text-success fw-semibold">Save 50% + Free Perk</small>
-                            </div>
-                        </div>
+                        @endif
                     </div>
                     <small class="text-muted d-block mt-3">To override these and set product-specific pricing, discounts, or bonus gifts, toggle <strong>"Custom Product Plans"</strong> above.</small>
                 </div>
@@ -99,6 +145,7 @@
                             <th style="width: 140px;">Recurring (₹/Mo)</th>
                             <th style="width: 150px;">Badge Tag</th>
                             <th style="min-width: 280px;">Free Gift Perk (Cycle 1)</th>
+                            <th style="min-width: 190px;">Cashfree Plan ID</th>
                             <th style="width: 90px;" class="text-center">Active</th>
                             <th style="width: 70px;" class="text-center">Action</th>
                         </tr>
@@ -164,6 +211,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const giftVariantId = plan.free_gift_variant_id || '';
         const giftLabel = plan.free_gift_label || '';
         const isActive = plan.is_active !== undefined ? Boolean(plan.is_active) : true;
+        const cfPlanId = plan.cashfree_plan_id || '';
+        const cfSynced = Boolean(plan.cashfree_plan_synced);
 
         let giftOptionsHtml = '<option value="">-- No Free Gift --</option>';
         giftVariants.forEach(function (v) {
@@ -202,6 +251,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     <input type="text" name="subscription_plans[${index}][free_gift_label]" value="${giftLabel}" placeholder="Gift Label (e.g. Free Kadha)" class="form-control form-control-sm">
                 </div>
             </td>
+            <td>
+                ${cfPlanId
+                    ? `<code class="d-block small text-primary">${cfPlanId}</code><span class="badge ${cfSynced ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'} mt-1">${cfSynced ? 'Cashfree Synced' : 'Pending Gateway Sync'}</span>`
+                    : `<span class="text-muted small">Auto-generated on save</span>`}
+            </td>
             <td class="text-center">
                 <input type="hidden" name="subscription_plans[${index}][is_active]" value="0">
                 <input type="checkbox" name="subscription_plans[${index}][is_active]" value="1" class="form-check-input" ${isActive ? 'checked' : ''}>
@@ -222,15 +276,17 @@ document.addEventListener('DOMContentLoaded', function () {
         syncNoPlansMsg();
     }
 
+    const defaultStarterTiers = @json($starterTiers);
+
     if (hasCustomSubToggle) {
         hasCustomSubToggle.addEventListener('change', function () {
             if (this.checked) {
                 storewideNotice.style.display = 'none';
                 customContainer.style.display = 'block';
                 if (plansWrapper.children.length === 0) {
-                    addSubscriptionPlanRow({ duration_months: 2, month_1_price: 699, recurring_price: 749, badge_text: '42% OFF' });
-                    addSubscriptionPlanRow({ duration_months: 3, month_1_price: 649, recurring_price: 699, badge_text: '46% OFF' });
-                    addSubscriptionPlanRow({ duration_months: 4, month_1_price: 599, recurring_price: 649, badge_text: '50% OFF' });
+                    defaultStarterTiers.forEach(function (tier) {
+                        addSubscriptionPlanRow(tier);
+                    });
                 }
             } else {
                 storewideNotice.style.display = 'block';

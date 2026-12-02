@@ -3,20 +3,38 @@
 namespace App\Exports\Orders;
 
 use App\Models\Order;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class OrdersDataSheet implements FromArray, ShouldAutoSize, WithStyles, WithTitle
+class OrdersDataSheet implements FromQuery, WithHeadings, WithMapping, WithChunkReading, ShouldAutoSize, WithStyles, WithTitle
 {
-    public function __construct(private readonly Collection $orders) {}
+    public function __construct(private readonly Builder|Collection $orders) {}
 
-    public function array(): array
+    public function query(): Builder
     {
-        $headers = [
+        if ($this->orders instanceof Builder) {
+            return $this->orders;
+        }
+
+        $ids = $this->orders->pluck('id')->all();
+
+        return Order::query()
+            ->with(['items.product:id,name', 'items.productVariant:id,name'])
+            ->withCount('items')
+            ->whereIn('id', empty($ids) ? [-1] : $ids);
+    }
+
+    public function headings(): array
+    {
+        return [
             'Order #',
             'Invoice #',
             'Date & Time',
@@ -43,55 +61,57 @@ class OrdersDataSheet implements FromArray, ShouldAutoSize, WithStyles, WithTitl
             'Country',
             'Customer Note',
         ];
+    }
 
-        $rows = [$headers];
+    /** @param Order $order */
+    public function map($order): array
+    {
+        $itemsSummary = $order->items->map(function ($item) {
+            $name = $item->product?->name ?: ($item->item_snapshot['name'] ?? 'Product');
+            $variant = $item->productVariant?->name ?: ($item->item_snapshot['variant_name'] ?? '');
+            $title = $variant && $variant !== 'Default' ? "{$name} ({$variant})" : $name;
 
-        foreach ($this->orders as $order) {
-            /** @var Order $order */
-            $itemsSummary = $order->items->map(function ($item) {
-                $name = $item->product?->name ?: ($item->item_snapshot['name'] ?? 'Product');
-                $variant = $item->productVariant?->name ?: ($item->item_snapshot['variant_name'] ?? '');
-                $title = $variant && $variant !== 'Default' ? "{$name} ({$variant})" : $name;
+            return "{$title} x {$item->quantity}";
+        })->implode('; ');
 
-                return "{$title} x {$item->quantity}";
-            })->implode('; ');
+        $addressParts = array_filter([
+            $order->shipping_address_line_1,
+            $order->shipping_address_line_2,
+            $order->shipping_landmark,
+        ]);
 
-            $addressParts = array_filter([
-                $order->shipping_address_line_1,
-                $order->shipping_address_line_2,
-                $order->shipping_landmark,
-            ]);
+        return [
+            $order->order_number,
+            $order->display_invoice_number,
+            optional($order->placed_at ?? $order->created_at)->format('Y-m-d H:i:s'),
+            $order->customer_name ?: ($order->shipping_name ?: 'N/A'),
+            $order->customer_phone ?: ($order->shipping_phone ?: 'N/A'),
+            $order->customer_email ?: 'N/A',
+            ucfirst($order->status),
+            ucfirst($order->payment_status),
+            strtoupper($order->payment_method),
+            $order->transaction_id ?: 'N/A',
+            $order->items_count ?? $order->items->count(),
+            $itemsSummary ?: 'N/A',
+            number_format((float) $order->subtotal, 2, '.', ''),
+            number_format((float) $order->tax_total, 2, '.', ''),
+            number_format((float) $order->discount_total, 2, '.', ''),
+            (int) $order->coins_redeemed,
+            number_format((float) $order->coin_discount, 2, '.', ''),
+            number_format((float) $order->shipping_total, 2, '.', ''),
+            number_format((float) $order->grand_total, 2, '.', ''),
+            implode(', ', $addressParts),
+            $order->shipping_city ?: 'N/A',
+            $order->shipping_state ?: 'N/A',
+            $order->shipping_postal_code ?: 'N/A',
+            $order->shipping_country ?: 'India',
+            $order->customer_note ?: '',
+        ];
+    }
 
-            $rows[] = [
-                $order->order_number,
-                $order->display_invoice_number,
-                optional($order->placed_at ?? $order->created_at)->format('Y-m-d H:i:s'),
-                $order->customer_name ?: ($order->shipping_name ?: 'N/A'),
-                $order->customer_phone ?: ($order->shipping_phone ?: 'N/A'),
-                $order->customer_email ?: 'N/A',
-                ucfirst($order->status),
-                ucfirst($order->payment_status),
-                strtoupper($order->payment_method),
-                $order->transaction_id ?: 'N/A',
-                $order->items_count ?? $order->items->count(),
-                $itemsSummary ?: 'N/A',
-                number_format((float) $order->subtotal, 2, '.', ''),
-                number_format((float) $order->tax_total, 2, '.', ''),
-                number_format((float) $order->discount_total, 2, '.', ''),
-                (int) $order->coins_redeemed,
-                number_format((float) $order->coin_discount, 2, '.', ''),
-                number_format((float) $order->shipping_total, 2, '.', ''),
-                number_format((float) $order->grand_total, 2, '.', ''),
-                implode(', ', $addressParts),
-                $order->shipping_city ?: 'N/A',
-                $order->shipping_state ?: 'N/A',
-                $order->shipping_postal_code ?: 'N/A',
-                $order->shipping_country ?: 'India',
-                $order->customer_note ?: '',
-            ];
-        }
-
-        return $rows;
+    public function chunkSize(): int
+    {
+        return 500;
     }
 
     public function styles(Worksheet $sheet): array

@@ -17,6 +17,8 @@
             <button class="itab" data-ing="4"> <img src="img/Shankhapushpi.png" alt=""> Shankhapushpi</button>
             <button class="itab" data-ing="5"> <img src="img/vitamin.webp" alt=""> Vitamins</button>
             <button class="itab" data-ing="6"> <img src="img/minerals.webp" alt=""> Minerals</button>
+            <button class="itab" data-ing="7"> <img src="img/mulethi.webp" alt="" style="height:16px;border-radius:50%;object-fit:cover"> Mulethi</button>
+            <button class="itab" data-ing="8"> <img src="img/veggi.jpeg" alt="" style="height:16px;border-radius:50%;object-fit:cover"> Vegetable Extract</button>
         </div>
 
         <div class="ing-panels">
@@ -249,6 +251,68 @@
                         <div class="ptag">Stronger Growth
                         </div>
 
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mulethi -->
+            <div class="ing-panel" id="ing-panel-7">
+                <div class="for-large-img" style="display:flex;justify-content:center">
+                    <div class="ing-planet"
+                        style="background:radial-gradient(circle at 35% 35%,#3A2A00,#2A1800);--pglow:rgba(255,214,0,.4)">
+                        <img class="image-big" src="img/mulethi.webp" alt="Mulethi"
+                            style="width:100%;height:100%;border-radius:50%;object-fit:cover">
+                        <div class="orbit-i" style="--orr:7s">⭐</div>
+                        <div class="orbit-i" style="--orr:9s">⭐</div>
+                        <div class="orbit-i" style="--orr:14s;font-size:.9rem">⭐</div>
+                    </div>
+                </div>
+                <div class="ing-text">
+                    <div class="ing-num">08</div>
+                    <div class="ing-pill"
+                        style="background:rgba(255,214,0,.1);color:var(--ye);border:1px solid rgba(255,214,0,.2)">
+                        Throat Soother</div>
+                    <h3 class="ing-name">Mulethi</h3>
+                    <p class="ing-sci">Glycyrrhiza glabra · Licorice Root</p>
+                    <p class="ing-story">Mulethi has been used for generations to soothe sore throats, calm digestion,
+                        and support seasonal respiratory wellness. Its gentle, naturally sweet botanical profile makes it
+                        easy for kids to enjoy while helping protect growing bodies.</p>
+                    <div class="ing-powers">
+                        <div class="ptag">Soothes Throat</div>
+                        <div class="ptag">Respiratory Care</div>
+                        <div class="ptag">Digestive Comfort</div>
+                        <div class="ptag">Antioxidant Support</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vegetable Extract -->
+            <div class="ing-panel" id="ing-panel-8">
+                <div class="for-large-img" style="display:flex;justify-content:center">
+                    <div class="ing-planet"
+                        style="background:radial-gradient(circle at 35% 35%,#1A3A1A,#0A2A0A);--pglow:rgba(0,214,143,.35)">
+                        <img class="image-big" src="img/veggi.jpeg" alt="Vegetable Extract"
+                            style="width:100%;height:100%;border-radius:50%;object-fit:cover">
+                        <div class="orbit-i" style="--orr:8s">⭐</div>
+                        <div class="orbit-i" style="--orr:11s;font-size:1rem">⭐</div>
+                        <div class="orbit-i" style="--orr:16s;font-size:.9rem">⭐</div>
+                    </div>
+                </div>
+                <div class="ing-text">
+                    <div class="ing-num">09</div>
+                    <div class="ing-pill"
+                        style="background:rgba(0,214,143,.12);color:var(--mn);border:1px solid rgba(0,214,143,.2)">
+                        Plant Phytonutrients</div>
+                    <h3 class="ing-name">Vegetable Extract</h3>
+                    <p class="ing-sci">Carrot · Spinach · Beetroot — Real Vegetable Blend</p>
+                    <p class="ing-story">Carefully extracted from nutrient-dense vegetables like carrot, spinach, and
+                        beetroot, our vegetable extract brings natural phytonutrients, antioxidants, and everyday plant
+                        goodness to support growing children without any artificial colours.</p>
+                    <div class="ing-powers">
+                        <div class="ptag">Real Veggie Goodness</div>
+                        <div class="ptag">Natural Phytonutrients</div>
+                        <div class="ptag">Daily Immunity</div>
+                        <div class="ptag">No Artificial Colours</div>
                     </div>
                 </div>
             </div>

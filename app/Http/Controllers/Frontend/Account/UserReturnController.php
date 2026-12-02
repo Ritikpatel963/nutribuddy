@@ -12,6 +12,7 @@ use App\Notifications\NewReturnNotification;
 use App\Services\Ecommerce\OrderReturnService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 
 class UserReturnController extends Controller
 {
@@ -71,8 +72,8 @@ class UserReturnController extends Controller
         // Notify admins
         try {
             $admins = User::where('role', 'admin')->get();
-            foreach ($admins as $admin) {
-                $admin->notify(new NewReturnNotification($orderReturn->load('order')));
+            if ($admins->isNotEmpty()) {
+                Notification::send($admins, new NewReturnNotification($orderReturn->load('order')));
             }
         } catch (\Exception $e) {}
 

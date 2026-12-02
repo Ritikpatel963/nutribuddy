@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Frontend\Storefront;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Frontend\StoreContactLeadRequest;
 use App\Models\ContactLead;
+use App\Models\User;
+use App\Notifications\NewContactLeadNotification;
+use Illuminate\Support\Facades\Notification;
 
 class ContactController extends Controller
 {
@@ -26,9 +29,9 @@ class ContactController extends Controller
             'status'  => 'new',
         ]);
 
-        $admins = \App\Models\User::where('role', 'admin')->get();
-        foreach ($admins as $admin) {
-            $admin->notify(new \App\Notifications\NewContactLeadNotification($lead));
+        $admins = User::where('role', 'admin')->get();
+        if ($admins->isNotEmpty()) {
+            Notification::send($admins, new NewContactLeadNotification($lead));
         }
 
         return back()->with('contact_success', 'Your message has been sent! We\'ll get back to you within 24 hours. 🎉');

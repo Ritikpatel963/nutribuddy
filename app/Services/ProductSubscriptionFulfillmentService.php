@@ -5,12 +5,16 @@ namespace App\Services;
 use App\Mail\OrderPlacedCustomerMail;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\ProductSubscription;
 use App\Models\ProductVariant;
+use App\Models\User;
+use App\Notifications\NewOrderNotification;
 use App\Services\Ecommerce\InvoiceNumberService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 class ProductSubscriptionFulfillmentService
@@ -18,6 +22,7 @@ class ProductSubscriptionFulfillmentService
     public function __construct(
         protected StockService $stockService,
         protected InvoiceNumberService $invoiceNumberService,
+        protected ?PricingService $pricingService = null,
     ) {}
 
     /**
@@ -37,7 +42,10 @@ class ProductSubscriptionFulfillmentService
 
             // Idempotency: check inside the transaction lock if an order already exists for this subscription and cycle.
             $existingOrder = Order::where('product_subscription_id', $lockedSubscription->id)
-                ->where('admin_note', 'like', "%Cycle #{$cycleNumber} %")
+                ->where(function ($query) use ($cycleNumber) {
+                    $query->where('subscription_cycle', $cycleNumber)
+                        ->orWhere('admin_note', 'like', "%Cycle #{$cycleNumber} %");
+                })
                 ->first();
 
             if ($existingOrder) {
@@ -47,10 +55,12 @@ class ProductSubscriptionFulfillmentService
             }
 
             $user = $lockedSubscription->user;
-            $variant = $lockedSubscription->variant ?: ProductVariant::with('product')->find($lockedSubscription->variant_id);
+            $variant = $lockedSubscription->variant ?: ProductVariant::with('product.taxRate')->find($lockedSubscription->variant_id);
             $product = $lockedSubscription->product ?: $variant->product;
             $plan = $lockedSubscription->plan;
             $address = $lockedSubscription->shipping_address ?: [];
+            $pricing = ($this->pricingService ?? app(PricingService::class))
+                ->calculateSubscriptionCharge($product, $chargedAmount, $address['state'] ?? null, true);
 
             $orderNumber = 'ORD-SUB-' . strtoupper(Str::random(8));
             $invoiceNumber = $this->invoiceNumberService->generateNextInvoiceNumber();
@@ -61,6 +71,7 @@ class ProductSubscriptionFulfillmentService
                 'checkout_token' => 'SUB_' . Str::random(24),
                 'user_id' => $user->id,
                 'product_subscription_id' => $lockedSubscription->id,
+                'subscription_cycle' => $cycleNumber,
                 'status' => 'processing',
                 'fulfillment_status' => 'unfulfilled',
                 'payment_status' => 'paid',
@@ -77,15 +88,15 @@ class ProductSubscriptionFulfillmentService
                 'shipping_state' => $address['state'] ?? 'State',
                 'shipping_postal_code' => $address['postal_code'] ?? '000000',
                 'shipping_country' => $address['country'] ?? 'India',
-                'subtotal' => $chargedAmount,
-                'tax_total' => 0.00,
-                'gst_total' => 0.00,
-                'cgst_total' => 0.00,
-                'sgst_total' => 0.00,
-                'igst_total' => 0.00,
+                'subtotal' => $pricing['subtotal'],
+                'tax_total' => $pricing['tax_amount'],
+                'gst_total' => $pricing['tax_amount'],
+                'cgst_total' => $pricing['cgst_total'],
+                'sgst_total' => $pricing['sgst_total'],
+                'igst_total' => $pricing['igst_total'],
                 'discount_total' => 0.00,
                 'shipping_total' => 0.00,
-                'grand_total' => $chargedAmount,
+                'grand_total' => $pricing['grand_total'],
                 'placed_at' => now(),
                 'admin_note' => "Auto-generated from Subscription #{$lockedSubscription->id} (Cycle #{$cycleNumber} of {$lockedSubscription->max_cycles}). Transaction: " . ($transactionId ?: 'N/A'),
             ]);
@@ -98,16 +109,19 @@ class ProductSubscriptionFulfillmentService
                 'product_name' => $variant ? "{$product->name} - {$variant->name}" : $product->name,
                 'sku' => $variant->sku ?: ($product->sku ?: 'SKU-' . $variant->id),
                 'quantity' => 1,
-                'unit_price' => $chargedAmount,
-                'tax_percent' => 0.00,
-                'tax_amount' => 0.00,
-                'gst_amount' => 0.00,
+                'unit_price' => $pricing['subtotal'],
+                'tax_percent' => $pricing['tax_percent'],
+                'tax_code' => $pricing['tax_code'],
+                'tax_amount' => $pricing['tax_amount'],
+                'gst_amount' => $pricing['tax_amount'],
                 'discount_amount' => 0.00,
-                'line_total' => $chargedAmount,
+                'line_total' => $pricing['subtotal'],
                 'item_snapshot' => [
                     'product_slug' => $product->slug,
                     'variant_name' => $variant->name,
+                    'hsn_code' => $pricing['hsn_code'],
                     'subscription_cycle' => $cycleNumber,
+                    'max_cycles' => $lockedSubscription->max_cycles,
                 ],
             ]);
 
@@ -132,11 +146,25 @@ class ProductSubscriptionFulfillmentService
                             'product_slug' => $giftVariant->product?->slug,
                             'variant_name' => $giftVariant->name,
                             'is_free_gift' => true,
+                            'hsn_code' => $giftVariant->product?->hsn_code ?: '210690',
                             'subscription_cycle' => $cycleNumber,
                         ],
                     ]);
                 }
             }
+
+            Payment::create([
+                'order_id' => $order->id,
+                'provider' => 'cashfree_subscription',
+                'transaction_type' => 'capture',
+                'status' => 'success',
+                'currency' => 'INR',
+                'amount' => $pricing['grand_total'],
+                'gateway_order_id' => $lockedSubscription->cashfree_subscription_id ?: $lockedSubscription->cf_sub_reference,
+                'gateway_payment_id' => $transactionId ?: ('CF_SUB_CYCLE_' . $cycleNumber),
+                'paid_at' => now(),
+                'notes' => "Cashfree AutoPay Cycle #{$cycleNumber} of {$lockedSubscription->max_cycles}",
+            ]);
 
             // Update Subscription Cycle Status
             $newCycleCount = max($lockedSubscription->cycles_completed, $cycleNumber);
@@ -147,15 +175,22 @@ class ProductSubscriptionFulfillmentService
                 'cycles_completed' => $newCycleCount,
                 'last_billed_at' => now(),
                 'next_billing_at' => $isComplete ? null : now()->addMonth(),
+                'last_payment_status' => 'SUCCESS',
+                'last_payment_id' => $transactionId,
+                'last_payment_failure_reason' => null,
             ]);
 
-            // Send Confirmation Email
+            // Send Confirmation Email & Admin Notification
             try {
                 if ($user->email) {
                     Mail::to($user->email)->queue(new OrderPlacedCustomerMail($order));
                 }
+                $admins = User::where('role', 'admin')->get();
+                if ($admins->isNotEmpty()) {
+                    Notification::send($admins, new NewOrderNotification($order));
+                }
             } catch (\Throwable $mailErr) {
-                Log::warning("Subscription Order #{$order->id} email dispatch warning: " . $mailErr->getMessage());
+                Log::warning("Subscription Order #{$order->id} notification warning: " . $mailErr->getMessage());
             }
 
             Log::info("Subscription #{$lockedSubscription->id} successfully fulfilled Cycle #{$cycleNumber} as Order #{$order->id}");

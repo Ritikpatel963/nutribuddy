@@ -542,6 +542,26 @@
             box-shadow: 0 4px 20px rgba(13, 0, 32, .06);
         }
 
+        .plp-grid .pc-cat {
+            font-family: 'Nunito', sans-serif;
+            font-weight: 900;
+        }
+
+        .plp-grid .pc-name {
+            color: var(--dk, #0D0020);
+            font-family: 'Fredoka', 'Fredoka One', sans-serif;
+            font-size: 1.42rem;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+            line-height: 1.24;
+            margin-bottom: 8px;
+        }
+
+        .plp-grid .pc-name a {
+            font-family: inherit;
+            font-weight: inherit;
+        }
+
         .plp-empty {
             margin-top: 24px;
             padding: 36px 24px;
@@ -602,6 +622,10 @@
 
             .plp-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .plp-grid .pc-name {
+                font-size: 1.18rem;
             }
 
             .plp-grid .pc-head {
