@@ -1,25 +1,49 @@
-<section class="hero">
+@php
+    $isBroadcastHero = (bool) ($onlyFirstBanner ?? false);
+@endphp
+<section class="hero {{ $isBroadcastHero ? 'broadcast-hero' : '' }}">
         <!-- Slide 1 -->
         <div class="slide slide-1 active" data-slide="0">
             <!-- <img src="{{ asset('img/img1.jpeg') }}" alt=""> -->
             <div class="blob b1"></div>
             <div class="blob b2"></div>
             <div class="slide-text">
-                <div class="slide-badge badge-pk">AYURVEDA MEETS MODERN BRAIN NUTRITION
+                @if ($isBroadcastHero)
+                    <div class="slide-badge badge-pk broadcast-hero-badge">
+                        <span class="broadcast-hero-badge-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+                                stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                                <line x1="12" y1="19" x2="12" y2="22" />
+                            </svg>
+                        </span>
+                        <span>THE NUTRI BUDDY PODCAST</span>
+                    </div>
+                    <h1 class="htitle">Expert Conversations <br>for Happier, <span class="pops">Healthier Kids</span></h1>
+                    <p class="slide-desc">Real, practical and science-backed discussions on child nutrition, immunity,
+                        growth, brain development and everyday parenting.</p>
+                    <div class="hero-btns">
+                        <a href="#nbEpisodeHeading" class="hbtn hbtn-main">Watch Latest Episode →</a>
+                        <a href="#nbLibraryHeading" class="hbtn hbtn-ghost">Explore All Episodes →</a>
+                    </div>
+                @else
+                    <div class="slide-badge badge-pk">AYURVEDA MEETS MODERN BRAIN NUTRITION
 </div>
-                <h1 class="htitle">Big Dreams Begin <br>With <span class="pop">Healthy Mind</span></h1>
-                <p class="slide-desc">With Brahmi, Ashwagandha, Flaxseed oil, Vitamin D3 and essential nutrients, these
-                    delicious gummies help support focus, memory and healthy brain development.</p>
-                <div class="hero-btns">
-                    <a href="#products" class="hbtn hbtn-main">Shop Brain Gummies →</a>
-                    <a href="#quiz" class="hbtn hbtn-ghost">Explore Benefits →</a>
-                </div>
-                <div class="hero-trust">
-                    <div class="htrust"><img src="{{ asset('img/act1.png') }}" alt=""> Supports Focus</div>
-                    <div class="htrust"><img src="{{ asset('img/act2.png') }}" alt="">No Refined Sugar</div>
-                    <div class="htrust"> <img src="{{ asset('img/act3.png') }}" alt="">Brain Development</div>
-                    <div class="htrust"><img src="{{ asset('img/act4.png') }}" alt="">Fruits and Vegetable Extract</div>
-                </div>
+                    <h1 class="htitle">Big Dreams Begin <br>With <span class="pop">Healthy Mind</span></h1>
+                    <p class="slide-desc">With Brahmi, Ashwagandha, Flaxseed oil, Vitamin D3 and essential nutrients, these
+                        delicious gummies help support focus, memory and healthy brain development.</p>
+                    <div class="hero-btns">
+                        <a href="#products" class="hbtn hbtn-main">Shop Brain Gummies →</a>
+                        <a href="#quiz" class="hbtn hbtn-ghost">Explore Benefits →</a>
+                    </div>
+                    <div class="hero-trust">
+                        <div class="htrust"><img src="{{ asset('img/act1.png') }}" alt=""> Supports Focus</div>
+                        <div class="htrust"><img src="{{ asset('img/act2.png') }}" alt="">No Refined Sugar</div>
+                        <div class="htrust"> <img src="{{ asset('img/act3.png') }}" alt="">Brain Development</div>
+                        <div class="htrust"><img src="{{ asset('img/act4.png') }}" alt="">Fruits and Vegetable Extract</div>
+                    </div>
+                @endif
             </div>
             <div class="slide-visual">
                 <div class="gummy-showcase">
@@ -94,16 +118,24 @@
 
                     <!-- <span class="fg fg1"></span><span class="fg fg2">🧠</span><span class="fg fg3">⭐</span><span
                                                                                                                                                                         class="fg fg4">🍊</span><span class="fg fg5">✨</span><span class="fg fg6">💊</span> -->
-                    <div class="jar-wrap">
-
-                        <div class="jar-body1 for-sat">
-                            <img src="{{ asset('img/02.png') }}" alt="">
+                    @if ($isBroadcastHero)
+                        <div class="broadcast-hero-visual">
+                            <img src="{{ asset('img/podcast.png') }}"
+                                alt="The Nutri Buddy Podcast — Expert Conversations">
                         </div>
-                    </div>
+                    @else
+                        <div class="jar-wrap">
+
+                            <div class="jar-body1 for-sat">
+                                <img src="{{ asset('img/02.png') }}" alt="">
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
 
+        @unless($onlyFirstBanner ?? false)
         <!-- Slide 2 -->
         <div class="slide slide-2" data-slide="1">
             <div class="blob b1" style="background:rgb(82, 162, 82)"></div>
@@ -378,6 +410,9 @@
                 </div>
             </div>
         </div>
+        @endunless
+
+        @unless($onlyFirstBanner ?? false)
         <button class="sarrow sp" id="prevBtn">‹</button>
         <button class="sarrow sn" id="nextBtn">›</button>
         <div class="slide-dots">
@@ -387,44 +422,120 @@
             <button class="dot" data-dot="3"></button>
         </div>
         <div class="slide-counter"><span id="curSlide">1</span>/4</div>
+        @endunless
 
         <!-- Trust Features Bar -->
-        <div class="hero-trust-bar">
-            <div class="trust-feature">
-                <div class="trust-icon">
-                    <img src="{{ asset('img/act2.png') }}" alt="">
+        @if ($isBroadcastHero)
+            <div class="hero-trust-bar broadcast-hero-trust-bar">
+                <div class="trust-feature">
+                    <div class="trust-icon broadcast-trust-icon--pink" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            <path d="M12 8v6M9 11h6" />
+                        </svg>
+                    </div>
+                    <div class="trust-content">
+                        <h4>Immunity</h4>
+                    </div>
                 </div>
-                <div class="trust-content">
-                    <h4>Ayurveda + Science</h4>
-                    <p>Ancient wisdom meets modern nutrition</p>
+                <div class="trust-feature">
+                    <div class="trust-icon broadcast-trust-icon--purple" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04Z" />
+                            <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04Z" />
+                        </svg>
+                    </div>
+                    <div class="trust-content">
+                        <h4>Brain &amp; Learning</h4>
+                    </div>
+                </div>
+                <div class="trust-feature">
+                    <div class="trust-icon broadcast-trust-icon--green" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 12h16a8 8 0 0 1-16 0z" />
+                            <path d="M8 12 6.5 7.5M12 12V6M16 12l1.5-4.5" />
+                        </svg>
+                    </div>
+                    <div class="trust-content">
+                        <h4>Nutrition &amp; Food Habits</h4>
+                    </div>
+                </div>
+                <div class="trust-feature">
+                    <div class="trust-icon broadcast-trust-icon--gold" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20v-4M10 20v-8M16 20v-12M20 4l-6 6-4-2-6 5" />
+                        </svg>
+                    </div>
+                    <div class="trust-content">
+                        <h4>Growth &amp; Development</h4>
+                    </div>
+                </div>
+                <div class="trust-feature">
+                    <div class="trust-icon broadcast-trust-icon--pink" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                        </svg>
+                    </div>
+                    <div class="trust-content">
+                        <h4>Parenting &amp; Behaviour</h4>
+                    </div>
+                </div>
+                <div class="trust-feature">
+                    <div class="trust-icon broadcast-trust-icon--purple" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2 17h20v2H2zM4 17v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5" />
+                            <path d="M15 5h3l-3 3h3" />
+                        </svg>
+                    </div>
+                    <div class="trust-content">
+                        <h4>Sleep &amp; Daily Routine</h4>
+                    </div>
                 </div>
             </div>
-            <div class="trust-feature">
-                <div class="trust-icon">
-                    <img src="{{ asset('img/bread1.png') }}" alt="">
+        @else
+            <div class="hero-trust-bar">
+                <div class="trust-feature">
+                    <div class="trust-icon">
+                        <img src="{{ asset('img/act2.png') }}" alt="">
+                    </div>
+                    <div class="trust-content">
+                        <h4>Ayurveda + Science</h4>
+                        <p>Ancient wisdom meets modern nutrition</p>
+                    </div>
                 </div>
-                <div class="trust-content">
-                    <h4>Safe & Clean</h4>
-                    <p>No added sugar, no artificial colours or flavours</p>
+                <div class="trust-feature">
+                    <div class="trust-icon">
+                        <img src="{{ asset('img/bread1.png') }}" alt="">
+                    </div>
+                    <div class="trust-content">
+                        <h4>Safe & Clean</h4>
+                        <p>No added sugar, no artificial colours or flavours</p>
+                    </div>
+                </div>
+                <div class="trust-feature">
+                    <div class="trust-icon">
+                        <img src="{{ asset('img/bread2.png') }}" alt="">
+                    </div>
+                    <div class="trust-content">
+                        <h4>Loved by Kids</h4>
+                        <p>Yummy taste kids love, parents trust</p>
+                    </div>
+                </div>
+                <div class="trust-feature">
+                    <div class="trust-icon">
+                        <img src="{{ asset('img/bread3.png') }}" alt="">
+                    </div>
+                    <div class="trust-content">
+                        <h4>Made with Care</h4>
+                        <p>Trusted ingredients for your little ones</p>
+                    </div>
                 </div>
             </div>
-            <div class="trust-feature">
-                <div class="trust-icon">
-                    <img src="{{ asset('img/bread2.png') }}" alt="">
-                </div>
-                <div class="trust-content">
-                    <h4>Loved by Kids</h4>
-                    <p>Yummy taste kids love, parents trust</p>
-                </div>
-            </div>
-            <div class="trust-feature">
-                <div class="trust-icon">
-                    <img src="{{ asset('img/bread3.png') }}" alt="">
-                </div>
-                <div class="trust-content">
-                    <h4>Made with Care</h4>
-                    <p>Trusted ingredients for your little ones</p>
-                </div>
-            </div>
-        </div>
+        @endif
     </section>
