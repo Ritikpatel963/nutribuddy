@@ -1775,13 +1775,14 @@ window.addEventListener("DOMContentLoaded", () => {
         const state = document.getElementById('stateField')?.value?.trim() || '';
         const activeTypeBtn = document.querySelector('.addr-type-btn.active');
         const label = activeTypeBtn ? activeTypeBtn.getAttribute('data-type') : 'Home';
-        const phone = phoneRaw.replace(/\D/g, '').slice(-10);
+        const phone = phoneRaw.replace(/\D/g, '').slice(0, 12);
+        const email = document.getElementById('customerEmailInput')?.value?.trim() || config.email || '';
 
         return {
             label: label || 'Home',
             full_name: `${firstName} ${lastName}`.trim(),
             phone,
-            email: config.email || '',
+            email,
             address_line_1: line1,
             address_line_2: line2,
             city,
@@ -1975,7 +1976,19 @@ window.addEventListener("DOMContentLoaded", () => {
         if (homeBtn) homeBtn.classList.add('active');
     }
 
+    function isValidOptionalEmail(email = '') {
+        const trimmed = String(email || '').trim();
+        return !trimmed || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+    }
+
     async function saveAndGoToPayment() {
+        const checkoutEmail = document.getElementById('customerEmailInput')?.value?.trim() || '';
+        if (!isValidOptionalEmail(checkoutEmail)) {
+            nbToast('Please enter a valid email address.', 'warning');
+            document.getElementById('customerEmailInput')?.focus();
+            return;
+        }
+
         // If user selected a saved address, go straight to payment
         if (window.__selectedAddressId) {
             goToPayment();
@@ -1986,6 +1999,11 @@ window.addEventListener("DOMContentLoaded", () => {
         const payload = getNewAddressPayload();
         if (!hasRequiredNewAddressFields(payload)) {
             nbToast('Please fill all required address fields.', 'warning');
+            return;
+        }
+        if (!isValidCheckoutPhone(payload.phone)) {
+            nbToast('Please enter a valid 12-digit mobile number (numbers only, e.g. 91XXXXXXXXXX).', 'warning');
+            document.getElementById('addressPhone')?.focus();
             return;
         }
         if (!findStateOption(payload.state)) {
@@ -2023,6 +2041,10 @@ window.addEventListener("DOMContentLoaded", () => {
         goToPayment();
     }
 
+    function isValidCheckoutPhone(phone = '') {
+        return /^[0-9]{12}$/.test(String(phone || '').trim());
+    }
+
     function hasRequiredNewAddressFields(payload = {}) {
         return !!(payload.full_name && payload.phone && payload.address_line_1 && payload.postal_code && payload.city &&
             payload.state);
@@ -2038,7 +2060,10 @@ window.addEventListener("DOMContentLoaded", () => {
                     'X-CSRF-TOKEN': api.csrf
                 } : {})
             },
-            body: JSON.stringify(payload)
+            body: JSON.stringify({
+                ...payload,
+                checkout_phone: true
+            })
         });
 
         const responsePayload = await res.json().catch(() => ({}));
@@ -2060,7 +2085,7 @@ window.addEventListener("DOMContentLoaded", () => {
         }
 
         const pendingAddress = getNewAddressPayload();
-        if (hasRequiredNewAddressFields(pendingAddress)) {
+        if (hasRequiredNewAddressFields(pendingAddress) && isValidCheckoutPhone(pendingAddress.phone)) {
             const createdAddress = await persistNewAddress(pendingAddress, {
                 silent: true
             });
@@ -2965,8 +2990,39 @@ window.addEventListener("DOMContentLoaded", () => {
        COD OTP MODAL & VERIFICATION LOGIC
     ════════════════════════════════════════ */
     let codResendInterval = null;
+    let codWebOtpAbortController = null;
+
+    function stopCodWebOtp() {
+        if (codWebOtpAbortController) {
+            codWebOtpAbortController.abort();
+            codWebOtpAbortController = null;
+        }
+    }
+
+    function startCodWebOtp() {
+        stopCodWebOtp();
+        if (!('OTPCredential' in window) || !navigator.credentials || typeof navigator.credentials.get !== 'function') {
+            return;
+        }
+
+        codWebOtpAbortController = new AbortController();
+        navigator.credentials.get({
+            otp: { transport: ['sms'] },
+            signal: codWebOtpAbortController.signal
+        }).then(otp => {
+            const code = String(otp?.code || '').replace(/\D/g, '').slice(0, 6);
+            const input = document.getElementById('codOtpInput');
+            if (input && code) {
+                input.value = code;
+                if (code.length === 6) {
+                    submitCodOtp();
+                }
+            }
+        }).catch(() => {});
+    }
 
     function closeCodOtpModal() {
+        stopCodWebOtp();
         const overlay = document.getElementById('codOtpOverlay');
         if (overlay) overlay.style.display = 'none';
         if (codResendInterval) {
@@ -3032,6 +3088,7 @@ window.addEventListener("DOMContentLoaded", () => {
             }
 
             startCodResendTimer(data.resend_after || 30);
+            startCodWebOtp();
             if (typeof nbToast === 'function') nbToast(data.message || 'Verification code sent!', 'success');
             return true;
         } catch (e) {
@@ -3189,11 +3246,24 @@ window.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
+        const customerGstin = document.getElementById('customerGstinInput')?.value?.trim().toUpperCase() || '';
+        const customerEmail = document.getElementById('customerEmailInput')?.value?.trim() || '';
+        if (!isValidOptionalEmail(customerEmail)) {
+            if (typeof nbToast === 'function') {
+                nbToast('Please enter a valid email address.', 'warning');
+            }
+            document.getElementById('customerEmailInput')?.focus();
+            resetBtn();
+            return;
+        }
+
         const requestBody = {
             address_id: Number(addressId),
             coupon_code: window.__couponCode || null,
             // Always send full balance; server caps to allowed % automatically
             coins_to_redeem: window.NB_CHECKOUT_CONFIG?.userCoinsBalance || 0,
+            customer_email: customerEmail || null,
+            customer_gstin: customerGstin || null,
             payment_method: paymentMethod,
             checkout_token: window.__checkoutToken || ''
         };
@@ -3339,6 +3409,7 @@ window.addEventListener("DOMContentLoaded", () => {
                 },
                 prefill: {
                     name: (document.getElementById('firstName')?.value || '') + ' ' + (document.getElementById('lastName')?.value || ''),
+                    email: document.getElementById('customerEmailInput')?.value?.trim() || config.email || '',
                     contact: document.getElementById('addressPhone')?.value || ''
                 },
                 theme: {
@@ -3429,7 +3500,9 @@ window.addEventListener("DOMContentLoaded", () => {
         const names = a.full_name.split(' ');
         if (document.getElementById('firstName')) document.getElementById('firstName').value = names[0] || '';
         if (document.getElementById('lastName')) document.getElementById('lastName').value = names.slice(1).join(' ') || '';
-        if (document.getElementById('addressPhone')) document.getElementById('addressPhone').value = a.phone || '';
+        if (document.getElementById('addressPhone')) document.getElementById('addressPhone').value = String(a.phone || '').replace(/\D/g, '').slice(0, 12);
+        const emailEl = document.getElementById('customerEmailInput');
+        if (emailEl && !emailEl.value && a.email) emailEl.value = a.email;
         if (document.getElementById('addressLine1')) document.getElementById('addressLine1').value = a.address_line_1 || '';
         if (document.getElementById('addressLine2')) document.getElementById('addressLine2').value = a.address_line_2 || '';
         if (document.getElementById('newPincode')) document.getElementById('newPincode').value = a.postal_code || '';
@@ -3551,11 +3624,25 @@ window.addEventListener("DOMContentLoaded", () => {
     document.addEventListener('DOMContentLoaded', function () {
         const codOtpInputEl = document.getElementById('codOtpInput');
         if (codOtpInputEl) {
+            codOtpInputEl.addEventListener('input', function () {
+                this.value = this.value.replace(/\D/g, '').slice(0, 6);
+            });
             codOtpInputEl.addEventListener('keydown', function (e) {
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     submitCodOtp();
                 }
+            });
+        }
+        const addressPhoneEl = document.getElementById('addressPhone');
+        if (addressPhoneEl) {
+            addressPhoneEl.addEventListener('input', function () {
+                this.value = this.value.replace(/\D/g, '').slice(0, 12);
+                this.setCustomValidity(
+                    this.value.length > 0 && !isValidCheckoutPhone(this.value)
+                        ? 'Please enter a valid 12-digit mobile number (numbers only).'
+                        : ''
+                );
             });
         }
         const stateEl = document.getElementById('stateField');
@@ -3603,7 +3690,9 @@ window.addEventListener("DOMContentLoaded", () => {
                 const names = (a.full_name || '').split(' ');
                 if (document.getElementById('firstName')) document.getElementById('firstName').value = names[0] || '';
                 if (document.getElementById('lastName')) document.getElementById('lastName').value = names.slice(1).join(' ') || '';
-                if (document.getElementById('addressPhone')) document.getElementById('addressPhone').value = a.phone || '';
+                if (document.getElementById('addressPhone')) document.getElementById('addressPhone').value = String(a.phone || '').replace(/\D/g, '').slice(0, 12);
+        const emailEl = document.getElementById('customerEmailInput');
+        if (emailEl && !emailEl.value && a.email) emailEl.value = a.email;
                 if (document.getElementById('addressLine1')) document.getElementById('addressLine1').value = a.address_line_1 || '';
                 if (document.getElementById('addressLine2')) document.getElementById('addressLine2').value = a.address_line_2 || '';
                 if (document.getElementById('newPincode')) document.getElementById('newPincode').value = a.postal_code || '';

@@ -189,8 +189,8 @@ class QuestionnaireQuestionsSeeder extends Seeder
             {
               "id": 17,
               "question": "Favourite / must-have foods",
-              "answer_type": "Text (optional)",
-              "options_scale": "e.g. paneer, idli, banana",
+              "answer_type": "Multi",
+              "options_scale": "Fruits / Vegetables / Milk & dairy products / Dal, pulses & sprouts / Roti, rice & cereals / Nuts & seeds / Eggs / Non-vegetarian foods / Fast food & sweets / Other (Please specify) / No specific favourite food",
               "clinical_reason": "Anchor the plan on foods they\'ll eat",
               "shapes_chart": "Food Name prefer",
               "only_ask_if": "optional"
@@ -198,8 +198,8 @@ class QuestionnaireQuestionsSeeder extends Seeder
             {
               "id": 18,
               "question": "Disliked / refused foods",
-              "answer_type": "Text (optional)",
-              "options_scale": "e.g. lauki, karela",
+              "answer_type": "Multi",
+              "options_scale": "Fruits / Vegetables / Milk & dairy products / Dal, pulses & sprouts / Roti, rice & cereals / Nuts & seeds / Eggs / Non-vegetarian foods / Fast food & sweets / Other (Please specify) / No specific food dislikes",
               "clinical_reason": "Never plan refusals",
               "shapes_chart": "Food Name exclude",
               "only_ask_if": "optional"
@@ -311,9 +311,9 @@ class QuestionnaireQuestionsSeeder extends Seeder
             },
             {
               "id": 29,
-              "question": "Currently on any supplement?",
+              "question": "Is your child currently taking any nutritional supplements?",
               "answer_type": "Yes/No → which",
-              "options_scale": "e.g. iron syrup, multivitamin, none",
+              "options_scale": "Yes / No → Multivitamins, Vitamin D, Vitamin B12, Vitamin C, Calcium, Iron, Omega-3 / DHA, Protein powder, Probiotics, Immunity, Brain & memory, Ayurvedic, Other",
               "clinical_reason": "Avoids double-dosing; shows what\'s already covered",
               "shapes_chart": "Adjusts gap-fill & supplement flag",
               "only_ask_if": "always"

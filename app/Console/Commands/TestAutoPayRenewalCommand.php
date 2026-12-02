@@ -103,7 +103,7 @@ class TestAutoPayRenewalCommand extends Command
             'currency'         => 'INR',
             'amount'           => $dietSub?->amount_paid ?? 999.00,
             'gateway_order_id' => $subId,
-            'invoice_number'   => 'INV-AUTOPAY-' . strtoupper(uniqid()),
+            'invoice_number'   => 'INVAP-' . strtoupper(substr(uniqid(), -9)),
             'paid_at'          => now(),
             'notes'            => 'Automated test recurring charge for AutoPay verification',
         ]);

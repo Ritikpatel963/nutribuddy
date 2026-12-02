@@ -249,6 +249,10 @@
                                 class="ri-circle-fill circle-icon text-info-600 w-auto"></i> Header & Footer</a>
                     </li>
                     <li>
+                        <a href="{{ route('admin.ecommerce.settings.invoice') }}"><i
+                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Invoice & Company</a>
+                    </li>
+                    <li>
                         <a href="{{ route('admin.ecommerce.settings.general') }}"><i
                                 class="ri-circle-fill circle-icon text-success w-auto"></i> SEO Settings</a>
                     </li>

@@ -9,6 +9,7 @@ use App\Models\Nutrition\NutritionTip;
 use App\Models\Nutrition\QuestionnaireQuestion;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Services\Nutrition\ChildProfileService;
 use App\Services\Nutrition\ComboEngine;
 use Database\Seeders\QuestionnaireQuestionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -446,6 +447,165 @@ class QuestionnaireDefaultPlanTest extends TestCase
         $this->assertSame(
             ['Gets sick too often', 'Height / weight concerns'],
             $assessment->answers()->where('question_id', $worryQ->id)->first()?->answer_value
+        );
+    }
+
+    public function test_favourite_foods_renders_all_options_other_input_and_exclusive_no_specific(): void
+    {
+        $this->seed(QuestionnaireQuestionsSeeder::class);
+
+        $favQ = QuestionnaireQuestion::where('sort_order', 17)->firstOrFail();
+        $this->assertSame('Multi', $favQ->answer_type);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'plus']))
+            ->assertOk();
+
+        $expectedOptions = [
+            'Fruits',
+            'Vegetables',
+            'Milk &amp; dairy products',
+            'Dal, pulses &amp; sprouts',
+            'Roti, rice &amp; cereals',
+            'Nuts &amp; seeds',
+            'Eggs',
+            'Non-vegetarian foods',
+            'Fast food &amp; sweets',
+            'Other (Please specify)',
+            'No specific favourite food',
+        ];
+
+        foreach ($expectedOptions as $optHtml) {
+            $response->assertSee($optHtml, false);
+        }
+
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/data-val="No specific favourite food"\s+data-qz-exclusive-chip="true"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-val="Fruits"\s+data-qz-exclusive-chip="true"/', $html);
+        $response->assertSee('id="favOtherWrap_'.$favQ->id.'"', false)
+            ->assertSee('id="favOtherInput_'.$favQ->id.'"', false)
+            ->assertSee('id="hidFav_'.$favQ->id.'"', false)
+            ->assertSee('data-qz-json="true"', false);
+
+        $submitResponse = $this->actingAs($newUser)
+            ->postJson(route('api.nutrition.questionnaire.submit'), [
+                'plan_slug' => 'plus',
+                'q_'.$favQ->id => ['Dal, pulses & sprouts', 'Roti, rice & cereals', 'paneer'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $assessment = ChildAssessment::findOrFail($submitResponse->json('assessment_id'));
+        $this->assertSame(
+            ['Dal, pulses & sprouts', 'Roti, rice & cereals', 'paneer'],
+            $assessment->answers()->where('question_id', $favQ->id)->first()?->answer_value
+        );
+
+        $this->assertSame([], app(ChildProfileService::class)->foodList(['No specific favourite food']));
+    }
+
+    public function test_disliked_foods_renders_all_options_other_input_and_exclusive_no_specific(): void
+    {
+        $this->seed(QuestionnaireQuestionsSeeder::class);
+
+        $dislikeQ = QuestionnaireQuestion::where('sort_order', 18)->firstOrFail();
+        $this->assertSame('Multi', $dislikeQ->answer_type);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'plus']))
+            ->assertOk();
+
+        $expectedOptions = [
+            'Fruits',
+            'Vegetables',
+            'Milk &amp; dairy products',
+            'Dal, pulses &amp; sprouts',
+            'Roti, rice &amp; cereals',
+            'Nuts &amp; seeds',
+            'Eggs',
+            'Non-vegetarian foods',
+            'Fast food &amp; sweets',
+            'Other (Please specify)',
+            'No specific food dislikes',
+        ];
+
+        foreach ($expectedOptions as $optHtml) {
+            $response->assertSee($optHtml, false);
+        }
+
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/id="favRow_'.$dislikeQ->id.'"\s+data-qz-exclusive="No specific food dislikes"/', $html);
+        $this->assertMatchesRegularExpression('/data-val="No specific food dislikes"\s+data-qz-exclusive-chip="true"/', $html);
+        $response->assertSee('id="favOtherWrap_'.$dislikeQ->id.'"', false)
+            ->assertSee('id="favOtherInput_'.$dislikeQ->id.'"', false)
+            ->assertSee('Please specify disliked foods (e.g. lauki, karela)', false)
+            ->assertSee('id="hidFav_'.$dislikeQ->id.'"', false);
+
+        $submitResponse = $this->actingAs($newUser)
+            ->postJson(route('api.nutrition.questionnaire.submit'), [
+                'plan_slug' => 'plus',
+                'q_'.$dislikeQ->id => ['Vegetables', 'Dal, pulses & sprouts', 'karela'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $assessment = ChildAssessment::findOrFail($submitResponse->json('assessment_id'));
+        $this->assertSame(
+            ['Vegetables', 'Dal, pulses & sprouts', 'karela'],
+            $assessment->answers()->where('question_id', $dislikeQ->id)->first()?->answer_value
+        );
+
+        $this->assertSame([], app(ChildProfileService::class)->foodList(['No specific food dislikes']));
+    }
+
+    public function test_supplements_question_renders_yes_no_multi_options_other_and_optional_details(): void
+    {
+        $this->seed(QuestionnaireQuestionsSeeder::class);
+
+        $suppQ = QuestionnaireQuestion::where('sort_order', 29)->firstOrFail();
+        $this->assertSame('Is your child currently taking any nutritional supplements?', $suppQ->question);
+
+        $newUser = User::factory()->create();
+        $response = $this->actingAs($newUser)
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'pro']))
+            ->assertOk();
+
+        $response->assertSee('Is your child currently taking any nutritional supplements?', false)
+            ->assertSee('id="suppYesNoRow_'.$suppQ->id.'"', false)
+            ->assertSee('id="suppFollowup_'.$suppQ->id.'"', false)
+            ->assertSee('If yes, which supplements is your child taking?', false)
+            ->assertSee('Multivitamins', false)
+            ->assertSee('Vitamin D', false)
+            ->assertSee('Vitamin B12', false)
+            ->assertSee('Vitamin C', false)
+            ->assertSee('Calcium', false)
+            ->assertSee('Iron', false)
+            ->assertSee('Omega-3 / DHA', false)
+            ->assertSee('Protein powder / Health drinks', false)
+            ->assertSee('Probiotics / Prebiotics', false)
+            ->assertSee('Immunity supplements', false)
+            ->assertSee('Brain &amp; memory supplements', false)
+            ->assertSee('Ayurvedic / Herbal supplements', false)
+            ->assertSee('id="suppOtherWrap_'.$suppQ->id.'"', false)
+            ->assertSee('id="suppOtherInput_'.$suppQ->id.'"', false)
+            ->assertSee('id="suppDetailsInput_'.$suppQ->id.'"', false)
+            ->assertSee('Supplement name, brand and daily dosage', false)
+            ->assertSee('id="hidSupp_'.$suppQ->id.'"', false);
+
+        $submitYes = $this->actingAs($newUser)
+            ->postJson(route('api.nutrition.questionnaire.submit'), [
+                'plan_slug' => 'pro',
+                'q_'.$suppQ->id => 'Yes: Vitamin D, Iron, Other: Calcium drops | Details: D3 drops 400 IU daily',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $assessment = ChildAssessment::findOrFail($submitYes->json('assessment_id'));
+        $this->assertSame(
+            'Yes: Vitamin D, Iron, Other: Calcium drops | Details: D3 drops 400 IU daily',
+            $assessment->answers()->where('question_id', $suppQ->id)->first()?->answer_value
         );
     }
 }

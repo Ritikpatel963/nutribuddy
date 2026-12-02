@@ -270,7 +270,7 @@ class ChildProfileService
 
         $raw = is_array($value) ? implode(',', $value) : (string) $value;
 
-        $ignored = ['none', 'no', 'nil', 'nothing', 'n/a', 'na'];
+        $ignored = ['none', 'no', 'nil', 'nothing', 'n/a', 'na', 'other', 'other (please specify)', 'no specific favourite food', 'no specific food dislikes'];
 
         return collect(preg_split('/[,\/|]+/', $raw))
             ->map(fn ($item) => strtolower(trim($item)))

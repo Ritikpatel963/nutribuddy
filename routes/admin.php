@@ -277,11 +277,13 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
     Route::prefix('settings')->name('settings.')->group(function () {
         Route::middleware('permission:view administration|manage administration,admin')->group(function () {
             Route::get('/general', [GeneralSettingController::class, 'index'])->name('general');
+            Route::get('/invoice', [GeneralSettingController::class, 'invoiceSettings'])->name('invoice');
             Route::get('/payment-gateways', [GeneralSettingController::class, 'paymentGateways'])->name('payment-gateways');
             Route::get('/auth', [GeneralSettingController::class, 'authSettings'])->name('auth');
         });
         Route::middleware('permission:manage administration,admin')->group(function () {
             Route::post('/general', [GeneralSettingController::class, 'update'])->name('general.update');
+            Route::post('/invoice', [GeneralSettingController::class, 'updateInvoiceSettings'])->name('invoice.update');
             Route::post('/payment-gateways', [GeneralSettingController::class, 'updatePaymentGateways'])->name('payment-gateways.update');
             Route::post('/auth', [GeneralSettingController::class, 'updateAuthSettings'])->name('auth.update');
         });

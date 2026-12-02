@@ -195,6 +195,175 @@ function qzDiagRemoveItem(qid, food) {
     qzDiagSync(qid);
 }
 
+// ---------------------------------------------------------------------------
+// Q17 Favourite / must-have foods multi-select + Other input + exclusive chip
+// ---------------------------------------------------------------------------
+function qzFavSync(qid) {
+    const row = document.getElementById('favRow_' + qid);
+    const otherWrap = document.getElementById('favOtherWrap_' + qid);
+    const otherInput = document.getElementById('favOtherInput_' + qid);
+    const hid = document.getElementById('hidFav_' + qid);
+    if (!row || !hid) return;
+
+    const selectedChips = [...row.querySelectorAll('.qz-choice-chip.selected')];
+    const hasOther = selectedChips.some(c => c.dataset.val === 'Other (Please specify)');
+
+    if (otherWrap) {
+        otherWrap.classList.toggle('show', hasOther);
+    }
+    if (!hasOther && otherInput) {
+        otherInput.value = '';
+    }
+
+    const values = [];
+    selectedChips.forEach(c => {
+        const val = c.dataset.val || '';
+        if (val === 'Other (Please specify)') {
+            const custom = otherInput ? otherInput.value.trim() : '';
+            if (custom !== '') {
+                values.push(custom);
+            } else if (selectedChips.length > 1) {
+                values.push('Other');
+            }
+        } else if (val !== '') {
+            values.push(val);
+        }
+    });
+
+    hid.value = values.length ? JSON.stringify(values) : '';
+    if (hid.value !== '') hideErr(qid);
+}
+
+function qzFavSelectChip(el, qid) {
+    const row = document.getElementById('favRow_' + qid);
+    if (!row) return;
+    const wasSelected = el.classList.contains('selected');
+    const isExclusive = el.dataset.qzExclusiveChip === 'true';
+
+    if (isExclusive) {
+        row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+        if (!wasSelected) el.classList.add('selected');
+    } else {
+        row.querySelectorAll('.qz-choice-chip').forEach(c => {
+            if (c.dataset.qzExclusiveChip === 'true') c.classList.remove('selected');
+        });
+        el.classList.toggle('selected');
+    }
+
+    qzFavSync(qid);
+
+    if (!isExclusive && el.dataset.val === 'Other (Please specify)' && el.classList.contains('selected')) {
+        const otherInput = document.getElementById('favOtherInput_' + qid);
+        if (otherInput) otherInput.focus();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Q29 Nutritional supplements Yes/No -> multi-select + Other + optional dosage
+// ---------------------------------------------------------------------------
+function qzSuppSync(qid) {
+    const yesNoRow = document.getElementById('suppYesNoRow_' + qid);
+    const suppRow = document.getElementById('suppRow_' + qid);
+    const otherWrap = document.getElementById('suppOtherWrap_' + qid);
+    const otherInput = document.getElementById('suppOtherInput_' + qid);
+    const detailsInput = document.getElementById('suppDetailsInput_' + qid);
+    const hid = document.getElementById('hidSupp_' + qid);
+    if (!yesNoRow || !hid) return;
+
+    const selectedYesNo = yesNoRow.querySelector('.qz-choice-chip.selected');
+    const choice = selectedYesNo ? selectedYesNo.dataset.val : '';
+
+    if (choice === 'No') {
+        hid.value = 'No';
+        hideErr(qid);
+        return;
+    }
+
+    if (choice !== 'Yes') {
+        hid.value = '';
+        return;
+    }
+
+    const selectedChips = suppRow ? [...suppRow.querySelectorAll('.qz-choice-chip.selected')] : [];
+    const hasOther = selectedChips.some(c => c.dataset.val === 'Other (Please specify)');
+
+    if (otherWrap) {
+        otherWrap.style.display = hasOther ? 'block' : 'none';
+    }
+    if (!hasOther && otherInput) {
+        otherInput.value = '';
+    }
+
+    const items = [];
+    selectedChips.forEach(c => {
+        const val = c.dataset.val || '';
+        if (val === 'Other (Please specify)') {
+            const custom = otherInput ? otherInput.value.trim() : '';
+            if (custom !== '') {
+                items.push('Other: ' + custom);
+            } else if (selectedChips.length > 1) {
+                items.push('Other');
+            }
+        } else if (val !== '') {
+            items.push(val);
+        }
+    });
+
+    if (!items.length) {
+        hid.value = '';
+        return;
+    }
+
+    let summary = 'Yes: ' + items.join(', ');
+    const details = detailsInput ? detailsInput.value.trim() : '';
+    if (details !== '') {
+        summary += ' | Details: ' + details;
+    }
+
+    hid.value = summary;
+    hideErr(qid);
+}
+
+function qzSuppSelectYesNo(qid, choice, chipEl) {
+    const yesNoRow = document.getElementById('suppYesNoRow_' + qid);
+    const followup = document.getElementById('suppFollowup_' + qid);
+    const suppRow = document.getElementById('suppRow_' + qid);
+    const otherWrap = document.getElementById('suppOtherWrap_' + qid);
+    const otherInput = document.getElementById('suppOtherInput_' + qid);
+    const detailsInput = document.getElementById('suppDetailsInput_' + qid);
+
+    if (yesNoRow) {
+        yesNoRow.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+    }
+    if (chipEl) {
+        chipEl.classList.add('selected');
+    }
+
+    if (choice === 'Yes') {
+        if (followup) followup.classList.add('show');
+    } else {
+        if (followup) followup.classList.remove('show');
+        if (suppRow) {
+            suppRow.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+        }
+        if (otherWrap) otherWrap.style.display = 'none';
+        if (otherInput) otherInput.value = '';
+        if (detailsInput) detailsInput.value = '';
+    }
+
+    qzSuppSync(qid);
+}
+
+function qzSuppToggleChip(el, qid) {
+    el.classList.toggle('selected');
+    qzSuppSync(qid);
+
+    if (el.dataset.val === 'Other (Please specify)' && el.classList.contains('selected')) {
+        const otherInput = document.getElementById('suppOtherInput_' + qid);
+        if (otherInput) otherInput.focus();
+    }
+}
+
 function qzUpdateStepper(to) {
     const QZ_STEPS = getQZSteps();
     for (let i = 1; i <= QZ_STEPS; i++) {
@@ -347,7 +516,13 @@ function qzCollect() {
         // C7-FIX-B: skip the __file_pending__ placeholder value; files handled separately
         if (f.id && f.id.startsWith('hidFile_') && f.dataset.pendingFile) return;
         const key = 'q_' + f.dataset.qid;
-        if (!f.dataset.qzScalar && f.type === 'hidden' && f.value.includes(',')) {
+        if (f.dataset.qzJson && f.value) {
+            try {
+                data[key] = JSON.parse(f.value);
+            } catch (err) {
+                data[key] = f.value;
+            }
+        } else if (!f.dataset.qzScalar && f.type === 'hidden' && f.value.includes(',')) {
             data[key] = f.value.split(',').map(value => value.trim()).filter(Boolean);
         } else {
             data[key] = f.value;

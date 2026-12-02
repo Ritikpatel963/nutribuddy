@@ -57,7 +57,7 @@
                             <tr>
                                 <td>
                                     <a href="{{ route('user.orders.invoice-page', $order) }}" class="fw-bold" style="color: var(--pk); text-decoration: none;">
-                                        {{ $order->invoice_number ?: ('INV-' . $order->order_number) }}
+                                        {{ $order->display_invoice_number }}
                                     </a>
                                 </td>
                                 <td>{{ optional($order->placed_at)->format('d/m/Y') ?? $order->created_at->format('d/m/Y') }}</td>
@@ -70,10 +70,12 @@
                                 </td>
                                 <td>
                                     <div style="display: flex; gap: 8px;">
-                                        <a href="{{ route('user.orders.invoice-page', $order) }}" class="act-btn act-view" style="padding: 6px 12px; font-size: 0.75rem;">
+                                        <a href="{{ route('user.orders.invoice-page', $order) }}" class="act-btn act-view" style="padding: 6px 12px; font-size: 0.75rem; display:inline-flex; align-items:center; gap:5px;">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                             View
                                         </a>
-                                        <a href="{{ route('user.orders.invoice-download', $order) }}" class="act-btn act-review" style="padding: 6px 12px; font-size: 0.75rem; background: var(--pul); color: var(--pu);">
+                                        <a href="{{ route('user.orders.invoice-download', $order) }}" class="act-btn act-review" style="padding: 6px 12px; font-size: 0.75rem; background: var(--pul); color: var(--pu); display:inline-flex; align-items:center; gap:5px;">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                                             PDF
                                         </a>
                                     </div>
@@ -100,7 +102,7 @@
                             <div>
                                 <div class="m-id">
                                     <a href="{{ route('user.orders.invoice-page', $order) }}" style="color: var(--pk); text-decoration: none;">
-                                        {{ $order->invoice_number ?: ('INV-' . $order->order_number) }}
+                                        {{ $order->display_invoice_number }}
                                     </a>
                                 </div>
                                 <div class="m-date">
@@ -116,10 +118,12 @@
                             <small style="color:var(--muted);font-size:.73rem">{{ strtoupper($order->payment_method ?? 'COD') }}</small>
                         </div>
                         <div class="m-card-actions">
-                            <a href="{{ route('user.orders.invoice-page', $order) }}" class="act-btn act-view" style="flex:1; justify-content:center; text-decoration:none;">
+                            <a href="{{ route('user.orders.invoice-page', $order) }}" class="act-btn act-view" style="flex:1; justify-content:center; text-decoration:none; display:inline-flex; align-items:center; gap:5px;">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                 View
                             </a>
-                            <a href="{{ route('user.orders.invoice-download', $order) }}" class="act-btn act-review" style="flex:1; justify-content:center; background: var(--pul); color: var(--pu); text-decoration:none;">
+                            <a href="{{ route('user.orders.invoice-download', $order) }}" class="act-btn act-review" style="flex:1; justify-content:center; background: var(--pul); color: var(--pu); text-decoration:none; display:inline-flex; align-items:center; gap:5px;">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                                 PDF
                             </a>
                         </div>

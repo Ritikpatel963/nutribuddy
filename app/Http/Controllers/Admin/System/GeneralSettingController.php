@@ -5,14 +5,17 @@ namespace App\Http\Controllers\Admin\System;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\System\UpdateAuthSettingsRequest;
 use App\Http\Requests\Admin\System\UpdateGeneralSettingsRequest;
+use App\Http\Requests\Admin\System\UpdateInvoiceSettingsRequest;
 use App\Http\Requests\Admin\System\UpdatePaymentGatewaySettingsRequest;
 use App\Models\Setting;
+use App\Services\Ecommerce\InvoiceCompanyProfile;
+use App\Services\Ecommerce\InvoiceNumberService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class GeneralSettingController extends Controller
 {
-    public function index(): View
+    public function index(InvoiceNumberService $invoiceNumberService): View
     {
         $settings = [
             'site_name' => (string) Setting::get('site_name', 'NutriBuddy'),
@@ -27,6 +30,9 @@ class GeneralSettingController extends Controller
             'pan_number' => (string) Setting::get('pan_number', ''),
             'cin_number' => (string) Setting::get('cin_number', ''),
             'store_state' => (string) Setting::get('store_state', 'Gujarat'),
+            'invoice_prefix' => (string) Setting::get('invoice_prefix', ''),
+            'invoice_next_number' => (string) Setting::get('invoice_next_number', ''),
+            'invoice_preview' => $invoiceNumberService->previewNextInvoiceNumber(),
         ];
 
         $states = app(\App\Services\Checkout\StateCityService::class)->checkoutStates();
@@ -43,6 +49,41 @@ class GeneralSettingController extends Controller
         }
 
         return back()->with('success', 'Settings updated successfully.');
+    }
+
+    public function invoiceSettings(InvoiceNumberService $invoiceNumberService): View
+    {
+        $resolved = InvoiceCompanyProfile::resolve();
+
+        $settings = [
+            'company_name' => $resolved['companyName'] ?? '',
+            'company_phone' => $resolved['companyPhone'] ?? '',
+            'company_email' => $resolved['companyEmail'] ?? '',
+            'company_address' => $resolved['companyAddress'] ?? '',
+            'website_url' => (string) Setting::get('website_url', config('app.url', 'https://nutribuddy.in')),
+            'store_state' => $resolved['sellerState'] ?: 'Gujarat',
+            'gst_number' => (string) Setting::get('gst_number', ''),
+            'pan_number' => (string) Setting::get('pan_number', ''),
+            'cin_number' => (string) Setting::get('cin_number', ''),
+            'invoice_prefix' => (string) Setting::get('invoice_prefix', ''),
+            'invoice_next_number' => (string) Setting::get('invoice_next_number', ''),
+            'invoice_preview' => $invoiceNumberService->previewNextInvoiceNumber(),
+        ];
+
+        $states = app(\App\Services\Checkout\StateCityService::class)->checkoutStates();
+
+        return view('admin.system.settings.invoice', compact('settings', 'states'));
+    }
+
+    public function updateInvoiceSettings(UpdateInvoiceSettingsRequest $request): RedirectResponse
+    {
+        $validated = $request->validated();
+
+        foreach ($validated as $key => $value) {
+            Setting::set($key, $value, 'general');
+        }
+
+        return back()->with('success', 'Company & Invoice settings updated successfully.');
     }
 
     public function paymentGateways(): View

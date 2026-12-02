@@ -234,18 +234,28 @@
                                 {{ $order->shipping_postal_code }}, {{ $order->shipping_country }}
                             </div>
                         </div>
+                        @if ($order->customer_gstin)
+                            <div class="col-12"><strong>Customer GSTIN:</strong> {{ $order->customer_gstin }}</div>
+                        @endif
                         @if ($order->customer_note)
                             <div class="col-12"><strong>Customer Note:</strong> {{ $order->customer_note }}</div>
                         @endif
                         <div class="col-12 mt-3 pt-3 border-top d-flex gap-2">
                             <a href="{{ route('admin.ecommerce.invoices.show', $order) }}"
                                 class="btn btn-sm btn-info text-white d-inline-flex align-items-center gap-1">
-                                <iconify-icon icon="lucide:file-text"></iconify-icon> View Official Invoice
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                View Official Invoice
+                            </a>
+                            <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}"
+                                class="btn btn-sm btn-success text-white d-inline-flex align-items-center gap-1">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                Download PDF
                             </a>
                             <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}?print=1"
                                 target="_blank"
                                 class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
-                                <iconify-icon icon="lucide:printer"></iconify-icon> Print for Packaging
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                                Print for Packaging
                             </a>
                         </div>
                     </div>

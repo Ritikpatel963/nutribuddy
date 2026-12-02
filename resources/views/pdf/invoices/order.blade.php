@@ -3,8 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tax Invoice #{{ $order->order_number }}</title>
-    <title>Tax Invoice {{ $invoiceNumber ?? ($order->invoice_number ?: ('#' . $order->order_number)) }}</title>
+    @php
+        $resolvedInvoiceNo = \App\Services\Ecommerce\InvoiceNumberService::formatForDisplay($invoiceNumber ?? $order->invoice_number, (string) $order->order_number);
+    @endphp
+    <title>Tax Invoice {{ $resolvedInvoiceNo }}</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -352,58 +354,24 @@
 <body>
 
 @php
-    // 1. Resolve Logo to Base64 (Rock-solid for DomPDF and headless renderers)
-    $logoBase64 = null;
-    $customLogoPath = \App\Models\Setting::get('side_section_logo') ?: \App\Models\Setting::get('site_logo');
-    if ($customLogoPath && \Illuminate\Support\Facades\Storage::disk('public')->exists($customLogoPath)) {
-        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($customLogoPath);
-        if (file_exists($fullPath)) {
-            $mime = mime_content_type($fullPath) ?: 'image/png';
-            $logoBase64 = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($fullPath));
-        }
-    }
-    if (!$logoBase64 && $customLogoPath && file_exists(public_path('assets/images/auth/' . basename($customLogoPath)))) {
-        $fullPath = public_path('assets/images/auth/' . basename($customLogoPath));
-        $mime = mime_content_type($fullPath) ?: 'image/png';
-        $logoBase64 = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($fullPath));
-    }
-    if (!$logoBase64) {
-        $fallback = public_path('img/logo.png');
-        if (file_exists($fallback)) {
-            $logoBase64 = 'data:image/png;base64,' . base64_encode(file_get_contents($fallback));
-        } elseif (file_exists(public_path('assets/images/logo.png'))) {
-            $logoBase64 = 'data:image/png;base64,' . base64_encode(file_get_contents(public_path('assets/images/logo.png')));
-        }
-    }
+    $company = \App\Services\Ecommerce\InvoiceCompanyProfile::resolve();
+    $logoBase64 = $company['logoBase64'];
+    $companyName = $company['companyName'];
+    $companyAddress = $company['companyAddress'];
+    $companyPhone = $company['companyPhone'];
+    $companyEmail = $company['companyEmail'];
+    $companyWebsite = $company['companyWebsite'];
+    $companyGst = $company['companyGst'];
+    $companyPan = $company['companyPan'];
+    $companyCin = $company['companyCin'];
+    $sellerState = $company['sellerState'];
 
-    // 2. Resolve User's Real Business Details from Settings (NO Sample Data)
-    $companyName = \App\Models\Setting::get('company_name') ?: \App\Models\Setting::get('site_name', 'NutriBuddy');
-    $companyAddress = \App\Models\Setting::get('side_section_address')
-        ?: (\App\Models\Setting::get('company_address')
-        ?: (\App\Models\Setting::get('address') ?: '42, Wellness Tower, Bengaluru – 560001, Karnataka, India'));
-    $companyPhone = \App\Models\Setting::get('side_section_contact_number')
-        ?: (\App\Models\Setting::get('company_phone')
-        ?: (\App\Models\Setting::get('contact_phone') ?: '85362536523'));
-    $companyEmail = \App\Models\Setting::get('side_section_email')
-        ?: (\App\Models\Setting::get('company_email')
-        ?: (\App\Models\Setting::get('contact_email') ?: 'nutribuddy@gmail.com'));
-
-    $rawWebsite = \App\Models\Setting::get('website_url');
-    if ($rawWebsite && ! str_contains($rawWebsite, '127.0.0.1') && ! str_contains($rawWebsite, 'localhost')) {
-        $companyWebsite = preg_replace('#^https?://#', '', rtrim($rawWebsite, '/'));
-    } else {
-        $companyWebsite = 'www.nutribuddy.in';
-    }
-
-    $companyGst = \App\Models\Setting::get('gst_number', '');
-    $companyPan = \App\Models\Setting::get('pan_number', '');
-    $companyCin = \App\Models\Setting::get('cin_number', '');
-
-    // 3. GST State Determination (Dynamic from Admin Settings)
-    $sellerState = \App\Models\Setting::get('store_state')
-        ?: (str_contains($companyAddress, 'Karnataka') ? 'Karnataka' : 'Gujarat');
     $customerState = $order->shipping_state ?: ($order->billing_state ?: 'Karnataka');
     $isIntraState = \App\Services\PricingService::isSameState($customerState, $sellerState);
+
+    $phoneIconUri = \App\Services\Ecommerce\InvoiceCompanyProfile::pdfIconUri('phone');
+    $emailIconUri = \App\Services\Ecommerce\InvoiceCompanyProfile::pdfIconUri('email');
+    $webIconUri = \App\Services\Ecommerce\InvoiceCompanyProfile::pdfIconUri('web');
 
     // 4. Tax Breakdown Summary Calculation
     $taxSummary = [];
@@ -452,34 +420,29 @@
                         @endif
                         State: <strong>{{ $sellerState }}</strong> &nbsp;|&nbsp; Country: India<br>
                         @if($companyPhone)
-                            📞 {{ $companyPhone }}
+                            <img src="{{ $phoneIconUri }}" alt="" style="width:10px;height:10px;vertical-align:middle;margin-right:3px;"> {{ $companyPhone }}
                         @endif
                         @if($companyEmail)
-                            &nbsp;|&nbsp; ✉️ {{ $companyEmail }}
+                            &nbsp;|&nbsp; <img src="{{ $emailIconUri }}" alt="" style="width:10px;height:10px;vertical-align:middle;margin-right:3px;"> {{ $companyEmail }}
                         @endif
                         @if($companyWebsite)
-                            <br>🌐 {{ $companyWebsite }}
+                            <br><img src="{{ $webIconUri }}" alt="" style="width:10px;height:10px;vertical-align:middle;margin-right:3px;"> {{ $companyWebsite }}
                         @endif
                     </div>
-                    @if($companyGst || $companyPan || $companyCin)
-                        <div style="margin-top: 6px;">
-                            @if($companyGst)
-                                <span class="legal-tag">GSTIN: {{ $companyGst }}</span>
-                            @endif
-                            @if($companyPan)
-                                <span class="legal-tag">PAN: {{ $companyPan }}</span>
-                            @endif
-                            @if($companyCin)
-                                <span class="legal-tag">CIN: {{ $companyCin }}</span>
-                            @endif
-                        </div>
-                    @endif
+                    <div style="margin-top: 6px;">
+                        <span class="legal-tag">GSTIN: {{ $companyGst ?: 'Not Set' }}</span>
+                        @if($companyPan)
+                            <span class="legal-tag">PAN: {{ $companyPan }}</span>
+                        @endif
+                        @if($companyCin)
+                            <span class="legal-tag">CIN: {{ $companyCin }}</span>
+                        @endif
+                    </div>
                 </td>
                 <td style="width: 42%; vertical-align: top;" class="invoice-title-block">
                     <div class="inv-heading">TAX INVOICE</div>
                     <div class="inv-sub">Original For Recipient</div>
-                    <div class="inv-meta-line">Invoice #: <strong>#INV-{{ $order->order_number }}</strong></div>
-                    <div class="inv-meta-line">Invoice #: <strong>{{ $invoiceNumber ?? ($order->invoice_number ?: ('#INV-' . $order->order_number)) }}</strong></div>
+                    <div class="inv-meta-line">Invoice #: <strong>{{ $resolvedInvoiceNo }}</strong></div>
                     <div class="inv-meta-line">Invoice Date: <strong>{{ optional($order->placed_at)->format('d M Y') ?? $order->created_at->format('d M Y') }}</strong></div>
                     <div class="inv-meta-line">Place of Supply: <strong>{{ $customerState }} ({{ $isIntraState ? 'Intra-State' : 'Inter-State' }})</strong></div>
                     <div class="inv-meta-line">Payment Method: <strong>{{ strtoupper($order->payment_method) }}</strong></div>
@@ -498,7 +461,8 @@
                     <strong style="color: #111827;">{{ $order->customer_name }}</strong><br>
                     <span class="muted">{{ $order->customer_email }}</span><br>
                     <span class="muted">{{ $order->customer_phone }}</span><br>
-                    <span class="muted">State: {{ $customerState }}</span>
+                    <span class="muted">State: {{ $customerState }}</span><br>
+                    <span class="muted">Customer GSTIN: <strong>{{ $order->customer_gstin ?: 'URP (Unregistered)' }}</strong></span>
                 </td>
                 <td>
                     <span class="col-label">Shipped To (Delivery)</span>

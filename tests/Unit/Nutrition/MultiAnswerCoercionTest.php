@@ -140,4 +140,24 @@ class MultiAnswerCoercionTest extends TestCase
 
         $this->assertSame(['Sleep problems'], $result['q_'.$q->id]);
     }
+
+    /** A string posted for sort_order=17 (Favourite / must-have foods) is wrapped. */
+    public function test_single_string_for_sort_order_17_becomes_array(): void
+    {
+        $q = $this->makeQuestion(['model' => '2 Plus', 'answer_type' => 'Text (optional)', 'sort_order' => 17]);
+
+        $result = $this->prepare(['q_'.$q->id => 'Dal, pulses & sprouts']);
+
+        $this->assertSame(['Dal, pulses & sprouts'], $result['q_'.$q->id]);
+    }
+
+    /** A string posted for sort_order=18 (Disliked / refused foods) is wrapped. */
+    public function test_single_string_for_sort_order_18_becomes_array(): void
+    {
+        $q = $this->makeQuestion(['model' => '2 Plus', 'answer_type' => 'Text (optional)', 'sort_order' => 18]);
+
+        $result = $this->prepare(['q_'.$q->id => 'No specific food dislikes']);
+
+        $this->assertSame(['No specific food dislikes'], $result['q_'.$q->id]);
+    }
 }

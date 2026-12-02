@@ -3,7 +3,8 @@
 namespace App\Exports\Invoices;
 
 use App\Models\Order;
-use App\Models\Setting;
+use App\Services\Ecommerce\InvoiceCompanyProfile;
+use App\Services\Ecommerce\InvoiceNumberService;
 use App\Services\PricingService;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -39,11 +40,11 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
         ];
 
         $rows = [$headers];
-        $sellerState = Setting::get('store_state', 'Gujarat');
+        $sellerState = InvoiceCompanyProfile::resolve()['sellerState'] ?: 'Gujarat';
 
         foreach ($this->orders as $order) {
             /** @var Order $order */
-            $invoiceNumber = $order->invoice_number ?: ('INV-'.$order->order_number);
+            $invoiceNumber = InvoiceNumberService::formatForDisplay($order->invoice_number, (string) $order->order_number);
             $invoiceDate = optional($order->placed_at ?? $order->created_at)->format('Y-m-d');
             $invoiceValue = number_format((float) $order->grand_total, 2, '.', '');
             $customerName = $order->customer_name ?: ($order->shipping_name ?: 'N/A');

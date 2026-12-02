@@ -158,4 +158,18 @@ class FrontendAuthSecurityTest extends TestCase
     {
         $this->get('/debug/authorization')->assertNotFound();
     }
+
+    public function test_login_modal_otp_input_uses_single_numeric_webotp_input(): void
+    {
+        Setting::set('phone_login_enabled', '1', 'auth');
+
+        $html = view('components.login-modal')->render();
+
+        $this->assertMatchesRegularExpression(
+            '/<input\b[^>]*type="text"[^>]*id="loginOtpInput"[^>]*inputmode="numeric"[^>]*autocomplete="one-time-code"[^>]*pattern="\\\\d\{6\}"[^>]*maxlength="6"/',
+            $html
+        );
+        $this->assertStringContainsString("transport: ['sms']", $html);
+        $this->assertStringContainsString('OTPCredential', $html);
+    }
 }

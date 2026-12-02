@@ -637,13 +637,132 @@
                     $isWorryQ = ($q->sort_order === 37)
                         || str_contains($ql, 'biggest worry')
                         || str_contains($ql, 'worries you most');
+                    // Q17/Q18: favourite & disliked foods multi-select + Other + exclusive last option
+                    $isFavouriteFoodsQ = ($q->sort_order === 17)
+                        || str_contains($ql, 'favourite')
+                        || str_contains($ql, 'must-have');
+                    $isDislikedFoodsQ = ($q->sort_order === 18)
+                        || str_contains($ql, 'disliked')
+                        || str_contains($ql, 'refused foods');
+                    // Q29: nutritional supplements Yes/No -> multi-select + Other + optional brand/dosage
+                    $isSupplementQ = ($q->sort_order === 29)
+                        || str_contains($ql, 'supplement');
                 @endphp
 
                 <div class="qz-question-block{{ $isPeriodsQ ? ' qz-hidden-for-boy' : '' }}"
                      data-qid="{{ $q->id }}"
                                          @if($isPeriodsQ) data-qz-periods-question style="{{ strtolower((string) ($child?->sex ?? '')) === 'girl' ? '' : 'display:none;' }}" @endif>
 
-                    @if($isWorryQ)
+                    @if($isFavouriteFoodsQ || $isDislikedFoodsQ)
+                        @php
+                            $favExclusiveOpt = $isDislikedFoodsQ
+                                ? 'No specific food dislikes'
+                                : 'No specific favourite food';
+                            $favOtherPlaceholder = $isDislikedFoodsQ
+                                ? 'Please specify disliked foods (e.g. lauki, karela)'
+                                : 'Please specify favourite foods (e.g. paneer, idli, banana)';
+                            $favOptions = [
+                                'Fruits',
+                                'Vegetables',
+                                'Milk & dairy products',
+                                'Dal, pulses & sprouts',
+                                'Roti, rice & cereals',
+                                'Nuts & seeds',
+                                'Eggs',
+                                'Non-vegetarian foods',
+                                'Fast food & sweets',
+                                'Other (Please specify)',
+                                $favExclusiveOpt,
+                            ];
+                        @endphp
+                        <label class="qz-field-label">
+                            {{ $q->question }} <span style="color:#e84040">*</span>
+                            <span style="font-size:.7rem;color:#aaa;font-weight:500;margin-left:4px">(Select all that apply)</span>
+                        </label>
+                        <div class="qz-choice-row" id="favRow_{{ $q->id }}" data-qz-exclusive="{{ $favExclusiveOpt }}">
+                            @foreach($favOptions as $favOpt)
+                            <div class="qz-choice-chip"
+                                 data-val="{{ $favOpt }}"
+                                 @if($favOpt === $favExclusiveOpt) data-qz-exclusive-chip="true" @endif
+                                 onclick="qzFavSelectChip(this,'{{ $q->id }}')">
+                                {{ $favOpt }}
+                            </div>
+                            @endforeach
+                        </div>
+                        <div class="qz-diag-followup" id="favOtherWrap_{{ $q->id }}">
+                            <input type="text"
+                                   class="qz-text-input"
+                                   id="favOtherInput_{{ $q->id }}"
+                                   placeholder="{{ $favOtherPlaceholder }}"
+                                   oninput="qzFavSync('{{ $q->id }}')">
+                        </div>
+                        <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidFav_{{ $q->id }}" data-qz-json="true" required>
+
+                    @elseif($isSupplementQ)
+                        @php
+                            $supplementOptions = [
+                                'Multivitamins',
+                                'Vitamin D',
+                                'Vitamin B12',
+                                'Vitamin C',
+                                'Calcium',
+                                'Iron',
+                                'Omega-3 / DHA',
+                                'Protein powder / Health drinks',
+                                'Probiotics / Prebiotics',
+                                'Immunity supplements',
+                                'Brain & memory supplements',
+                                'Ayurvedic / Herbal supplements',
+                                'Other (Please specify)',
+                            ];
+                        @endphp
+                        <label class="qz-field-label">
+                            Is your child currently taking any nutritional supplements? <span style="color:#e84040">*</span>
+                        </label>
+                        <div class="qz-choice-row" id="suppYesNoRow_{{ $q->id }}">
+                            <div class="qz-choice-chip"
+                                 data-val="Yes"
+                                 onclick="qzSuppSelectYesNo('{{ $q->id }}','Yes',this)">Yes</div>
+                            <div class="qz-choice-chip"
+                                 data-val="No"
+                                 onclick="qzSuppSelectYesNo('{{ $q->id }}','No',this)">No</div>
+                        </div>
+                        <div class="qz-diag-followup" id="suppFollowup_{{ $q->id }}">
+                            <label class="qz-field-label">
+                                If yes, which supplements is your child taking? <span style="color:#e84040">*</span>
+                                <span style="font-size:.7rem;color:#aaa;font-weight:500;margin-left:4px">(Select all that apply)</span>
+                            </label>
+                            <div class="qz-choice-row" id="suppRow_{{ $q->id }}">
+                                @foreach($supplementOptions as $suppOpt)
+                                <div class="qz-choice-chip"
+                                     data-val="{{ $suppOpt }}"
+                                     onclick="qzSuppToggleChip(this,'{{ $q->id }}')">
+                                    {{ $suppOpt }}
+                                </div>
+                                @endforeach
+                            </div>
+                            <div id="suppOtherWrap_{{ $q->id }}" style="display:none;">
+                                <input type="text"
+                                       class="qz-text-input"
+                                       id="suppOtherInput_{{ $q->id }}"
+                                       placeholder="Please specify other supplement"
+                                       oninput="qzSuppSync('{{ $q->id }}')">
+                            </div>
+                            <div>
+                                <label class="qz-field-label" for="suppDetailsInput_{{ $q->id }}">
+                                    Supplement name, brand and daily dosage
+                                    <span class="qz-opt-tag">Optional</span>
+                                </label>
+                                <input type="text"
+                                       class="qz-text-input"
+                                       id="suppDetailsInput_{{ $q->id }}"
+                                       placeholder="e.g. Zincovit syrup, 5 ml once daily"
+                                       oninput="qzSuppSync('{{ $q->id }}')">
+                            </div>
+                        </div>
+                        <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidSupp_{{ $q->id }}" data-qz-scalar="true" required>
+
+                    @elseif($isWorryQ)
                         @php
                             $worryOptions = [
                                 ['icon' => '🤧', 'title' => 'Gets sick too often', 'desc' => 'Frequent colds, cough, fever — low immunity'],
