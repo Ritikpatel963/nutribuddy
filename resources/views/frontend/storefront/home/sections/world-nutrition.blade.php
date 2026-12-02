@@ -1,11 +1,8 @@
 <section class="home-world-nutrition" aria-label="Children's nutrition research around the world">
     <div class="home-world-nutrition-shell">
-        <iframe
-            id="homeWorldNutritionFrame"
-            class="home-world-nutrition-frame"
+        <iframe id="homeWorldNutritionFrame" class="home-world-nutrition-frame"
             src="{{ asset('assets/research/world-nutrition-map.html') }}"
-            title="A Question Parents Everywhere Share - Children’s supplement use around the world"
-            loading="lazy"
+            title="A Question Parents Everywhere Share - Children’s supplement use around the world" loading="lazy"
             scrolling="no"></iframe>
     </div>
 </section>
@@ -15,8 +12,8 @@
         width: 100%;
         position: relative;
         background: radial-gradient(ellipse at 50% 44%, rgba(237, 50, 139, .10), transparent 36%),
-                    radial-gradient(ellipse at 50% 55%, #f0e5ff 0, transparent 67%),
-                    linear-gradient(135deg, #fffcf8 0%, #fff6fb 58%, #f5efff 100%);
+            radial-gradient(ellipse at 50% 55%, #f0e5ff 0, transparent 67%),
+            linear-gradient(135deg, #fffcf8 0%, #fff6fb 58%, #f5efff 100%);
         overflow: hidden;
     }
 
@@ -39,7 +36,7 @@
 
     @media (max-width: 768px) {
         .home-world-nutrition-frame {
-            min-height: 1020px;
+            min-height: 788px;
         }
     }
 </style>

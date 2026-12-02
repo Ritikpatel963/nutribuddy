@@ -34,6 +34,12 @@ class IngredientShowcaseContentTest extends TestCase
     public function test_ingredients_page_view_uses_algal_dha_and_shankhapushpi(): void
     {
         $this->assertFileExists(public_path('img/Algal.png'));
+        $this->assertFileExists(public_path('img/vitamin.webp'));
+        $this->assertFileExists(public_path('img/kantkari.webp'));
+        $this->assertFileExists(public_path('img/vasa.webp'));
+        $this->assertFileExists(public_path('img/pudina.webp'));
+        $this->assertFileExists(public_path('img/pectin.webp'));
+        $this->assertFileExists(public_path('img/vanksha.webp'));
 
         $view = file_get_contents(resource_path('views/frontend/storefront/pages/ingredients.blade.php'));
 
@@ -45,5 +51,31 @@ class IngredientShowcaseContentTest extends TestCase
         $this->assertStringContainsString('src="img/Shankhapushpi.png" alt="Shankhapushpi"', $view);
         $this->assertStringContainsString('<h3 class="ing-name">Shankhapushpi</h3>', $view);
         $this->assertStringNotContainsString('<h3 class="ing-name">Flaxseed Oil</h3>', $view);
+        $this->assertStringContainsString('data-ing="5"> <img src="img/vitamin.webp"', $view);
+        $this->assertStringContainsString('src="img/vitamin.webp" alt="Vitamins"', $view);
+        $this->assertStringNotContainsString('img/vitamins.jpg', $view);
+        $this->assertStringNotContainsString('img/vitamins.webp', $view);
+        $this->assertStringContainsString('data-ing="9"> <img src="img/kantkari.webp"', $view);
+        $this->assertStringContainsString('src="img/kantkari.webp" alt="Kantkari Extract"', $view);
+        $this->assertStringContainsString('<h3 class="ing-name">Kantkari Extract</h3>', $view);
+        $this->assertStringNotContainsString('Intakari', $view);
+        $this->assertStringNotContainsString('img/sabji.png', $view);
+        $this->assertStringContainsString('data-ing="15"> <img src="img/vasa.webp"', $view);
+        $this->assertStringContainsString('src="img/vasa.webp" alt="Vasa Extract"', $view);
+        $this->assertStringContainsString('<h3 class="ing-name">Vasa Extract</h3>', $view);
+        $this->assertStringContainsString('data-ing="16"> <img src="img/pudina.webp"', $view);
+        $this->assertStringContainsString('src="img/pudina.webp" alt="Pudina Extract"', $view);
+        $this->assertStringContainsString('<h3 class="ing-name">Pudina Extract</h3>', $view);
+        $this->assertStringContainsString('data-ing="10"> <img src="img/pectin.webp"', $view);
+        $this->assertStringContainsString('src="img/pectin.webp" alt="Pectin"', $view);
+        $this->assertStringContainsString('<h3 class="ing-name">Pectin</h3>', $view);
+        $this->assertStringNotContainsString('Banaphasa', $view);
+        $this->assertStringNotContainsString('img/bana.webp', $view);
+        $this->assertStringContainsString('data-ing="21"> <img src="img/vanksha.webp"', $view);
+        $this->assertStringContainsString('src="img/vanksha.webp" alt="Vanksha"', $view);
+        $this->assertStringContainsString('<h3 class="ing-name">Vanksha</h3>', $view);
+        $this->assertStringContainsString('justify-content: flex-start', $view);
+        $this->assertStringContainsString('justify-content:flex-start !important', $view);
+        $this->assertStringNotContainsString('minerals.webp""', $view);
     }
 }
