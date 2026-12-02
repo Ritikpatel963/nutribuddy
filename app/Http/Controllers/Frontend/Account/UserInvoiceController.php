@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend\Account;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Services\Ecommerce\InvoiceNumberService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class UserInvoiceController extends Controller
 
         return view('frontend.account.orders.invoice', [
             'order' => $order,
-            'invoiceNumber' => $order->invoice_number ?: ('INV-' . $order->order_number),
+            'invoiceNumber' => InvoiceNumberService::formatForDisplay($order->invoice_number, (string) $order->order_number),
         ]);
     }
 
@@ -42,7 +43,7 @@ class UserInvoiceController extends Controller
     {
         $this->authorizeOrder($request, $order);
         $order->load(['items.product', 'items.productVariant', 'payments']);
-        $invoiceNumber = $order->invoice_number ?: ('INV-' . $order->order_number);
+        $invoiceNumber = InvoiceNumberService::formatForDisplay($order->invoice_number, (string) $order->order_number);
         $filename = str_replace(['/', '\\'], '-', $invoiceNumber) . '.pdf';
 
         return Pdf::loadView('pdf.invoices.order', [
@@ -57,12 +58,13 @@ class UserInvoiceController extends Controller
         $order->load(['items', 'payments']);
 
         return response()->json([
-            'invoice_number' => $order->invoice_number ?: ('INV-' . $order->order_number),
+            'invoice_number' => InvoiceNumberService::formatForDisplay($order->invoice_number, (string) $order->order_number),
             'order' => $order,
             'billing' => [
                 'name' => $order->customer_name,
                 'email' => $order->customer_email,
                 'phone' => $order->customer_phone,
+                'gstin' => $order->customer_gstin,
             ],
             'shipping' => [
                 'name' => $order->shipping_name,

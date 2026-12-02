@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 
 // NOTE: prepareForValidation coerces single-string answers into arrays for every
-// multi-answer question (identified by answer_type containing 'multi' or sort_order = 8).
+// multi-answer question (identified by answer_type containing 'multi' or sort_order in [8, 17, 18, 22, 37]).
 // This allows browsers that submit a single checkbox tick as a plain string to pass
 // the ['array', 'min:1'] rule without a client-side fix.
 
@@ -35,8 +35,8 @@ class SubmitQuestionnaireRequest extends FormRequest
         }
 
         // Step 2 – for every question whose answer_type contains 'multi' (case-insensitive)
-        // or whose sort_order is 8 (the Allergies question), a plain string posted from a
-        // browser that ticked exactly one checkbox must become a single-element array so the
+        // or whose sort_order is 8 (Region), 17 (Favourite foods), 18 (Disliked foods), 22 (Main goal), or 37 (What worries you most), a plain string posted from a
+        // browser that ticked exactly one option must become a single-element array so the
         // ['array', 'min:1'] rule does not reject it.  An empty string collapses to [].
         $questionIds = collect(array_keys($input))
             ->map(fn ($k) => preg_match('/^q_([1-9]\d*)$/', (string) $k, $m) ? (int) $m[1] : null)
@@ -48,7 +48,7 @@ class SubmitQuestionnaireRequest extends FormRequest
             $multiIds = QuestionnaireQuestion::whereIn('id', $questionIds)
                 ->where(function ($query): void {
                     $query->whereRaw('LOWER(answer_type) LIKE ?', ['%multi%'])
-                        ->orWhere('sort_order', 8);
+                        ->orWhereIn('sort_order', [8, 17, 18, 22, 37]);
                 })
                 ->pluck('id')
                 ->all();

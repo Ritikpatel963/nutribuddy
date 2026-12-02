@@ -780,10 +780,11 @@
             paymentCreateRoute: '{{ route("diet.payment.create") }}',
             paymentVerifyRoute: '{{ route("diet.payment.verify") }}',
             csrfToken: '{{ csrf_token() }}',
+            isLoggedIn: @json(auth()->check()),
             defaultPaymentGateway: 'cashfree',
             cashfreeEnv: '{{ \App\Services\Payments\CashfreePaymentService::resolveEnvironment() }}',
             razorpayKey: '{{ config("services.razorpay.key_id") }}'
         };
     </script>
-    <script src="{{ asset('assets/js/pages/diet-chart-payment.js') }}"></script>
+    <script src="{{ asset('assets/js/pages/diet-chart-payment.js') }}?v={{ filemtime(public_path('assets/js/pages/diet-chart-payment.js')) }}"></script>
 @endsection

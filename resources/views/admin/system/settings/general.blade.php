@@ -76,45 +76,17 @@
                                 </span>
                                 <select name="store_state" class="form-select form-control">
                                     @foreach($states as $st)
-                                        <option value="{{ $st }}" {{ old('store_state', $settings['store_state'] ?? '') === $st ? 'selected' : '' }}>{{ $st }}</option>
+                                        @php $stateName = is_array($st) ? ($st['name'] ?? '') : (string) $st; @endphp
+                                        @if($stateName !== '')
+                                            <option value="{{ $stateName }}" {{ old('store_state', $settings['store_state'] ?? '') === $stateName ? 'selected' : '' }}>{{ $stateName }}</option>
+                                        @endif
                                     @endforeach
                                 </select>
                             </div>
                             <p class="text-xs text-secondary-light mt-1">Orders within this state apply CGST + SGST (e.g. 2.5% + 2.5%). Other states apply IGST (e.g. 5%).</p>
                         </div>
 
-                        <div class="col-md-4">
-                            <label class="form-label">GST Number / GSTIN</label>
-                            <div class="icon-field">
-                                <span class="icon">
-                                    <iconify-icon icon="lucide:file-text"></iconify-icon>
-                                </span>
-                                <input type="text" name="gst_number" value="{{ old('gst_number', $settings['gst_number'] ?? '') }}" class="form-control" placeholder="e.g. 24AAAAA0000A1Z5">
-                            </div>
-                            <p class="text-xs text-secondary-light mt-1">Leave blank if unregistered.</p>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label">PAN Number</label>
-                            <div class="icon-field">
-                                <span class="icon">
-                                    <iconify-icon icon="lucide:credit-card"></iconify-icon>
-                                </span>
-                                <input type="text" name="pan_number" value="{{ old('pan_number', $settings['pan_number'] ?? '') }}" class="form-control" placeholder="e.g. AAAAA0000A">
-                            </div>
-                            <p class="text-xs text-secondary-light mt-1">Company PAN for tax invoice.</p>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label">CIN Number</label>
-                            <div class="icon-field">
-                                <span class="icon">
-                                    <iconify-icon icon="lucide:hash"></iconify-icon>
-                                </span>
-                                <input type="text" name="cin_number" value="{{ old('cin_number', $settings['cin_number'] ?? '') }}" class="form-control" placeholder="e.g. U74999GJ2020PTC123456">
-                            </div>
-                            <p class="text-xs text-secondary-light mt-1">Corporate Identification Number.</p>
-                        </div>
+                        @include('admin.system.settings.partials.invoice-fields')
 
                         <div class="col-md-12">
                             <label class="form-label">Registered Office Address</label>

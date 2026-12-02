@@ -120,4 +120,44 @@ class MultiAnswerCoercionTest extends TestCase
 
         $this->assertSame(['North'], $result['q_'.$q->id]);
     }
+
+    /** A string posted for sort_order=22 (Main goal, regardless of answer_type) is wrapped. */
+    public function test_single_string_for_sort_order_22_becomes_array(): void
+    {
+        $q = $this->makeQuestion(['model' => '3 Pro', 'answer_type' => 'Choice', 'sort_order' => 22]);
+
+        $result = $this->prepare(['q_'.$q->id => 'Immunity']);
+
+        $this->assertSame(['Immunity'], $result['q_'.$q->id]);
+    }
+
+    /** A string posted for sort_order=37 (What worries you most, regardless of answer_type) is wrapped. */
+    public function test_single_string_for_sort_order_37_becomes_array(): void
+    {
+        $q = $this->makeQuestion(['model' => '4 Premium', 'answer_type' => 'Text', 'sort_order' => 37]);
+
+        $result = $this->prepare(['q_'.$q->id => 'Sleep problems']);
+
+        $this->assertSame(['Sleep problems'], $result['q_'.$q->id]);
+    }
+
+    /** A string posted for sort_order=17 (Favourite / must-have foods) is wrapped. */
+    public function test_single_string_for_sort_order_17_becomes_array(): void
+    {
+        $q = $this->makeQuestion(['model' => '2 Plus', 'answer_type' => 'Text (optional)', 'sort_order' => 17]);
+
+        $result = $this->prepare(['q_'.$q->id => 'Dal, pulses & sprouts']);
+
+        $this->assertSame(['Dal, pulses & sprouts'], $result['q_'.$q->id]);
+    }
+
+    /** A string posted for sort_order=18 (Disliked / refused foods) is wrapped. */
+    public function test_single_string_for_sort_order_18_becomes_array(): void
+    {
+        $q = $this->makeQuestion(['model' => '2 Plus', 'answer_type' => 'Text (optional)', 'sort_order' => 18]);
+
+        $result = $this->prepare(['q_'.$q->id => 'No specific food dislikes']);
+
+        $this->assertSame(['No specific food dislikes'], $result['q_'.$q->id]);
+    }
 }

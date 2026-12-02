@@ -11,6 +11,15 @@ function qzSelectCard(el, gridId, qid, isMulti) {
     if (hid) { hid.value = vals.join(','); hideErr(qid); }
 }
 
+function qzSelectWorryCard(el, listId, qid) {
+    const list = document.getElementById(listId);
+    if (!list) return;
+    el.classList.toggle('selected');
+    const vals = [...list.querySelectorAll('.qz-worry-card.selected')].map(c => c.dataset.val);
+    const hid = document.getElementById('hidWorry_' + qid);
+    if (hid) { hid.value = vals.join(','); hideErr(qid); }
+}
+
 // ---------------------------------------------------------------------------
 // C7-FIX-C: Exclusive chip logic lives here — this is the authoritative
 // definition of qzSelectChip.  Any inline-script wrapper in the blade would
@@ -22,50 +31,35 @@ function qzSelectCard(el, gridId, qid, isMulti) {
 //   - clicking a non-exclusive chip → deselect all exclusive chips
 //   - "No preference" region logic is preserved
 // ---------------------------------------------------------------------------
+const QZ_EXCLUSIVE_VALUES = ['none', 'none of the above', 'not sure', 'no preference'];
+
+function qzIsExclusiveChip(chip) {
+    if (!chip) return false;
+    if (chip.dataset.qzExclusiveChip === 'true') return true;
+    const val = (chip.dataset.val || '').trim().toLowerCase();
+    return QZ_EXCLUSIVE_VALUES.includes(val);
+}
+
 function qzSelectChip(el, rowId, qid, isMulti) {
     const row = document.getElementById(rowId);
+    if (!row) return;
     const wasSelected = el.classList.contains('selected');
 
-    // ── existing "No preference" logic (unchanged) ──────────────────────────
     if (!isMulti) {
         row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
-    } else if (el.dataset.val.trim().toLowerCase() === 'no preference') {
+        if (!wasSelected) el.classList.add('selected');
+    } else if (qzIsExclusiveChip(el)) {
+        // Exclusive option ("None", "No preference", "None of the above", "Not sure"):
+        // cannot be combined with any other option.
         row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+        if (!wasSelected) el.classList.add('selected');
     } else {
-        row.querySelectorAll('.qz-choice-chip[data-val="No preference"]').forEach(c => c.classList.remove('selected'));
-    }
-    if (isMulti && el.dataset.val.trim().toLowerCase() === 'no preference' && wasSelected) {
-        el.classList.remove('selected');
-    } else {
+        // Regular multi-select option: clear any exclusive option(s) and allow multiple selections.
+        row.querySelectorAll('.qz-choice-chip').forEach(c => {
+            if (qzIsExclusiveChip(c)) c.classList.remove('selected');
+        });
         el.classList.toggle('selected');
     }
-
-    // ── C7-FIX-C: exclusive chip handling ───────────────────────────────────
-    if (isMulti) {
-        const exclusiveAttr = row.getAttribute('data-qz-exclusive');
-        if (exclusiveAttr) {
-            const isExclusive = el.dataset.qzExclusiveChip === 'true';
-            const nowSelected = el.classList.contains('selected');
-            if (isExclusive && nowSelected) {
-                // Exclusive chip just selected: clear all non-exclusive chips
-                row.querySelectorAll('.qz-choice-chip').forEach(c => {
-                    if (c !== el && c.dataset.qzExclusiveChip !== 'true') {
-                        c.classList.remove('selected');
-                    }
-                    // Also clear other exclusive chips (only one exclusive at a time)
-                    if (c !== el && c.dataset.qzExclusiveChip === 'true') {
-                        c.classList.remove('selected');
-                    }
-                });
-            } else if (!isExclusive && nowSelected) {
-                // Non-exclusive chip just selected: clear all exclusive chips
-                row.querySelectorAll('.qz-choice-chip[data-qz-exclusive-chip="true"]').forEach(c => {
-                    c.classList.remove('selected');
-                });
-            }
-        }
-    }
-    // ────────────────────────────────────────────────────────────────────────
 
     const vals = [...row.querySelectorAll('.qz-choice-chip.selected')].map(c => c.dataset.val);
     const hid = document.getElementById('hidChip_' + qid);
@@ -77,13 +71,343 @@ function hideErr(qid) {
     if (e) e.classList.remove('show');
 }
 
+// ---------------------------------------------------------------------------
+// Conditional Yes/No + Food Dropdown + Rarely/Daily selector (Q12)
+// ---------------------------------------------------------------------------
+const qzDiagState = {};
+
+function qzDiagSync(qid) {
+    const state = qzDiagState[qid];
+    const hid = document.getElementById('hidDiag_' + qid);
+    const tagsEl = document.getElementById('diagTags_' + qid);
+    if (!state || !hid) return;
+
+    if (state.choice === 'No') {
+        hid.value = 'No';
+        if (tagsEl) tagsEl.innerHTML = '';
+        hideErr(qid);
+        return;
+    }
+
+    if (state.choice !== 'Yes') {
+        hid.value = '';
+        if (tagsEl) tagsEl.innerHTML = '';
+        return;
+    }
+
+    const entries = Object.entries(state.items || {});
+    if (tagsEl) {
+        tagsEl.innerHTML = '';
+        entries.forEach(([food, freq]) => {
+            const tag = document.createElement('span');
+            tag.className = 'qz-diag-tag';
+            const label = document.createElement('span');
+            label.textContent = food + ': ' + freq;
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'qz-diag-tag-remove';
+            rm.setAttribute('aria-label', 'Remove ' + food);
+            rm.textContent = '×';
+            rm.addEventListener('click', () => qzDiagRemoveItem(qid, food));
+            tag.appendChild(label);
+            tag.appendChild(rm);
+            tagsEl.appendChild(tag);
+        });
+    }
+
+    if (entries.length === 0) {
+        hid.value = '';
+    } else {
+        hid.value = 'Yes: ' + entries.map(([food, freq]) => food + ' - ' + freq).join(' | ');
+        hideErr(qid);
+    }
+}
+
+function qzDiagRefreshFreqButtons(qid) {
+    const state = qzDiagState[qid];
+    const wrap = document.getElementById('diagFreqWrap_' + qid);
+    if (!state || !wrap) return;
+
+    if (!state.activeFood) {
+        wrap.classList.remove('show');
+        wrap.querySelectorAll('.qz-diag-freq-btn').forEach(btn => btn.classList.remove('selected'));
+        return;
+    }
+
+    wrap.classList.add('show');
+    const selectedFreq = state.items[state.activeFood] || '';
+    wrap.querySelectorAll('.qz-diag-freq-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.freq === selectedFreq);
+    });
+}
+
+function qzDiagSelectYesNo(qid, choice, chipEl) {
+    const row = document.getElementById('diagYesNoRow_' + qid);
+    const followup = document.getElementById('diagFollowup_' + qid);
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: '', activeFood: '', items: {} };
+    }
+    const state = qzDiagState[qid];
+
+    if (row) {
+        row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+    }
+    if (chipEl) {
+        chipEl.classList.add('selected');
+    }
+
+    state.choice = choice;
+    if (choice === 'Yes') {
+        if (followup) followup.classList.add('show');
+    } else {
+        if (followup) followup.classList.remove('show');
+    }
+
+    qzDiagSync(qid);
+}
+
+function qzDiagFoodChanged(qid, food) {
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: 'Yes', activeFood: '', items: {} };
+    }
+    qzDiagState[qid].activeFood = food || '';
+    qzDiagRefreshFreqButtons(qid);
+}
+
+function qzDiagSelectFreq(qid, freq) {
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: 'Yes', activeFood: '', items: {} };
+    }
+    const state = qzDiagState[qid];
+    if (!state.activeFood) return;
+
+    state.choice = 'Yes';
+    state.items[state.activeFood] = freq;
+    qzDiagRefreshFreqButtons(qid);
+    qzDiagSync(qid);
+}
+
+function qzDiagRemoveItem(qid, food) {
+    const state = qzDiagState[qid];
+    if (!state) return;
+    delete state.items[food];
+    qzDiagRefreshFreqButtons(qid);
+    qzDiagSync(qid);
+}
+
+// ---------------------------------------------------------------------------
+// Q17 Favourite / must-have foods multi-select + Other input + exclusive chip
+// ---------------------------------------------------------------------------
+function qzFavSync(qid) {
+    const row = document.getElementById('favRow_' + qid);
+    const otherWrap = document.getElementById('favOtherWrap_' + qid);
+    const otherInput = document.getElementById('favOtherInput_' + qid);
+    const hid = document.getElementById('hidFav_' + qid);
+    if (!row || !hid) return;
+
+    const selectedChips = [...row.querySelectorAll('.qz-choice-chip.selected')];
+    const hasOther = selectedChips.some(c => c.dataset.val === 'Other (Please specify)');
+
+    if (otherWrap) {
+        otherWrap.classList.toggle('show', hasOther);
+    }
+    if (!hasOther && otherInput) {
+        otherInput.value = '';
+    }
+
+    const values = [];
+    selectedChips.forEach(c => {
+        const val = c.dataset.val || '';
+        if (val === 'Other (Please specify)') {
+            const custom = otherInput ? otherInput.value.trim() : '';
+            if (custom !== '') {
+                values.push(custom);
+            } else if (selectedChips.length > 1) {
+                values.push('Other');
+            }
+        } else if (val !== '') {
+            values.push(val);
+        }
+    });
+
+    hid.value = values.length ? JSON.stringify(values) : '';
+    if (hid.value !== '') hideErr(qid);
+}
+
+function qzFavSelectChip(el, qid) {
+    const row = document.getElementById('favRow_' + qid);
+    if (!row) return;
+    const wasSelected = el.classList.contains('selected');
+    const isExclusive = el.dataset.qzExclusiveChip === 'true';
+
+    if (isExclusive) {
+        row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+        if (!wasSelected) el.classList.add('selected');
+    } else {
+        row.querySelectorAll('.qz-choice-chip').forEach(c => {
+            if (c.dataset.qzExclusiveChip === 'true') c.classList.remove('selected');
+        });
+        el.classList.toggle('selected');
+    }
+
+    qzFavSync(qid);
+
+    if (!isExclusive && el.dataset.val === 'Other (Please specify)' && el.classList.contains('selected')) {
+        const otherInput = document.getElementById('favOtherInput_' + qid);
+        if (otherInput) otherInput.focus();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Q29 Nutritional supplements Yes/No -> multi-select + Other + optional dosage
+// ---------------------------------------------------------------------------
+function qzSuppSync(qid) {
+    const yesNoRow = document.getElementById('suppYesNoRow_' + qid);
+    const suppRow = document.getElementById('suppRow_' + qid);
+    const otherWrap = document.getElementById('suppOtherWrap_' + qid);
+    const otherInput = document.getElementById('suppOtherInput_' + qid);
+    const detailsInput = document.getElementById('suppDetailsInput_' + qid);
+    const hid = document.getElementById('hidSupp_' + qid);
+    if (!yesNoRow || !hid) return;
+
+    const selectedYesNo = yesNoRow.querySelector('.qz-choice-chip.selected');
+    const choice = selectedYesNo ? selectedYesNo.dataset.val : '';
+
+    if (choice === 'No') {
+        hid.value = 'No';
+        hideErr(qid);
+        return;
+    }
+
+    if (choice !== 'Yes') {
+        hid.value = '';
+        return;
+    }
+
+    const selectedChips = suppRow ? [...suppRow.querySelectorAll('.qz-choice-chip.selected')] : [];
+    const hasOther = selectedChips.some(c => c.dataset.val === 'Other (Please specify)');
+
+    if (otherWrap) {
+        otherWrap.style.display = hasOther ? 'block' : 'none';
+    }
+    if (!hasOther && otherInput) {
+        otherInput.value = '';
+    }
+
+    const items = [];
+    selectedChips.forEach(c => {
+        const val = c.dataset.val || '';
+        if (val === 'Other (Please specify)') {
+            const custom = otherInput ? otherInput.value.trim() : '';
+            if (custom !== '') {
+                items.push('Other: ' + custom);
+            } else if (selectedChips.length > 1) {
+                items.push('Other');
+            }
+        } else if (val !== '') {
+            items.push(val);
+        }
+    });
+
+    if (!items.length) {
+        hid.value = '';
+        return;
+    }
+
+    let summary = 'Yes: ' + items.join(', ');
+    const details = detailsInput ? detailsInput.value.trim() : '';
+    if (details !== '') {
+        summary += ' | Details: ' + details;
+    }
+
+    hid.value = summary;
+    hideErr(qid);
+}
+
+function qzSuppSelectYesNo(qid, choice, chipEl) {
+    const yesNoRow = document.getElementById('suppYesNoRow_' + qid);
+    const followup = document.getElementById('suppFollowup_' + qid);
+    const suppRow = document.getElementById('suppRow_' + qid);
+    const otherWrap = document.getElementById('suppOtherWrap_' + qid);
+    const otherInput = document.getElementById('suppOtherInput_' + qid);
+    const detailsInput = document.getElementById('suppDetailsInput_' + qid);
+
+    if (yesNoRow) {
+        yesNoRow.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+    }
+    if (chipEl) {
+        chipEl.classList.add('selected');
+    }
+
+    if (choice === 'Yes') {
+        if (followup) followup.classList.add('show');
+    } else {
+        if (followup) followup.classList.remove('show');
+        if (suppRow) {
+            suppRow.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+        }
+        if (otherWrap) otherWrap.style.display = 'none';
+        if (otherInput) otherInput.value = '';
+        if (detailsInput) detailsInput.value = '';
+    }
+
+    qzSuppSync(qid);
+}
+
+function qzSuppToggleChip(el, qid) {
+    el.classList.toggle('selected');
+    qzSuppSync(qid);
+
+    if (el.dataset.val === 'Other (Please specify)' && el.classList.contains('selected')) {
+        const otherInput = document.getElementById('suppOtherInput_' + qid);
+        if (otherInput) otherInput.focus();
+    }
+}
+
 function qzUpdateStepper(to) {
     const QZ_STEPS = getQZSteps();
     for (let i = 1; i <= QZ_STEPS; i++) {
         const sp = document.getElementById('qzSp' + i);
-        if (sp) { sp.classList.remove('active', 'done'); if (i < to) sp.classList.add('done'); else if (i === to) sp.classList.add('active'); }
+        if (sp) {
+            sp.classList.remove('active', 'done');
+            sp.removeAttribute('aria-current');
+            if (i < to) {
+                sp.classList.add('done');
+            } else if (i === to) {
+                sp.classList.add('active');
+                sp.setAttribute('aria-current', 'step');
+            }
+        }
         const ln = document.getElementById('qzLine' + i);
         if (ln) ln.style.width = i < to ? '100%' : '0%';
+    }
+}
+
+function qzGetActiveStep() {
+    const activePanel = document.querySelector('.qz-step-panel.active');
+    if (activePanel && activePanel.id && activePanel.id.startsWith('qzPanel')) {
+        const num = parseInt(activePanel.id.replace('qzPanel', ''), 10);
+        if (!isNaN(num)) return num;
+    }
+    return 1;
+}
+
+function qzGoToStep(to, options = {}) {
+    const QZ_STEPS = getQZSteps();
+    const targetStep = parseInt(to, 10);
+    if (isNaN(targetStep) || targetStep < 1 || targetStep > QZ_STEPS) return;
+
+    const targetPanel = document.getElementById('qzPanel' + targetStep);
+    if (!targetPanel) return;
+
+    qzAutoApplyHeights();
+
+    document.querySelectorAll('.qz-step-panel.active').forEach(p => p.classList.remove('active'));
+    targetPanel.classList.add('active');
+    qzUpdateStepper(targetStep);
+
+    if (options.scroll !== false) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 }
 
@@ -121,7 +445,8 @@ function qzFieldIsHidden(field) {
 // Returns true if valid, false if any visible required field is empty.
 // Shows the .qz-error element for each failing field and scrolls to the first.
 // ---------------------------------------------------------------------------
-function qzValidatePanel(panel) {
+function qzValidatePanel(panel, options = {}) {
+    if (!panel) return true;
     let valid = true;
     let firstInvalid = null;
     panel.querySelectorAll('.qz-form-field[required]').forEach(f => {
@@ -131,24 +456,47 @@ function qzValidatePanel(panel) {
             valid = false;
             const e = document.getElementById('qzErr_' + f.dataset.qid);
             if (e) e.classList.add('show');
-            if (!firstInvalid) firstInvalid = e || f;
+            const block = f.closest('.qz-question-block') || f;
+            if (!firstInvalid) firstInvalid = e || block;
         }
     });
-    if (!valid && firstInvalid) {
+    if (!valid && firstInvalid && options.scroll !== false) {
         firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     return valid;
 }
 
+function qzValidateAllPanels() {
+    const QZ_STEPS = getQZSteps();
+    let firstInvalidStep = null;
+
+    for (let step = 1; step <= QZ_STEPS; step++) {
+        const panel = document.getElementById('qzPanel' + step);
+        if (!panel) continue;
+        const ok = qzValidatePanel(panel, { scroll: false });
+        if (!ok && firstInvalidStep === null) {
+            firstInvalidStep = step;
+        }
+    }
+
+    if (firstInvalidStep !== null) {
+        qzGoToStep(firstInvalidStep, { scroll: false });
+        const invalidPanel = document.getElementById('qzPanel' + firstInvalidStep);
+        const firstErr = invalidPanel
+            ? (invalidPanel.querySelector('.qz-error.show') || invalidPanel.querySelector('.qz-form-field[required]'))
+            : null;
+        if (firstErr) {
+            firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        qzNotify('Please fill in all required details in Section ' + firstInvalidStep + ' before submitting.', 'warning', 'Form Incomplete');
+        return false;
+    }
+
+    return true;
+}
+
 function qzGo(from, to) {
-    qzAutoApplyHeights();
-    const panel = document.getElementById('qzPanel' + from);
-    // C7-FIX-A: use qzValidatePanel which skips hidden blocks
-    if (!qzValidatePanel(panel)) return;
-    document.getElementById('qzPanel' + from).classList.remove('active');
-    document.getElementById('qzPanel' + to).classList.add('active');
-    qzUpdateStepper(to);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    qzGoToStep(to);
 }
 
 function qzCollect() {
@@ -168,7 +516,13 @@ function qzCollect() {
         // C7-FIX-B: skip the __file_pending__ placeholder value; files handled separately
         if (f.id && f.id.startsWith('hidFile_') && f.dataset.pendingFile) return;
         const key = 'q_' + f.dataset.qid;
-        if (f.type === 'hidden' && f.value.includes(',')) {
+        if (f.dataset.qzJson && f.value) {
+            try {
+                data[key] = JSON.parse(f.value);
+            } catch (err) {
+                data[key] = f.value;
+            }
+        } else if (!f.dataset.qzScalar && f.type === 'hidden' && f.value.includes(',')) {
             data[key] = f.value.split(',').map(value => value.trim()).filter(Boolean);
         } else {
             data[key] = f.value;
@@ -248,6 +602,8 @@ function qzNotify(msg, type = 'warning', title = '') {
 // ---------------------------------------------------------------------------
 function qzShowServerErrors(errors) {
     const errorMessages = [];
+    let firstErrEl = null;
+
     for (const [key, messages] of Object.entries(errors || {})) {
         const msg = Array.isArray(messages) ? messages[0] : messages;
         if (!msg) continue;
@@ -258,23 +614,66 @@ function qzShowServerErrors(errors) {
             if (errEl) {
                 errEl.textContent = msg;
                 errEl.classList.add('show');
+                if (!firstErrEl) firstErrEl = errEl;
                 continue;
             }
         }
         errorMessages.push(msg);
     }
+
+    if (firstErrEl) {
+        const errPanel = firstErrEl.closest('.qz-step-panel');
+        if (errPanel && errPanel.id && errPanel.id.startsWith('qzPanel')) {
+            const errStep = parseInt(errPanel.id.replace('qzPanel', ''), 10);
+            if (!isNaN(errStep)) {
+                qzGoToStep(errStep, { scroll: false });
+            }
+        }
+        firstErrEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
     if (errorMessages.length > 0) {
         qzNotify('Please fix the following:\n' + errorMessages.join('\n'), 'warning', 'Form Incomplete');
+    } else if (firstErrEl) {
+        qzNotify('Please check the highlighted required field(s).', 'warning', 'Form Incomplete');
     }
+}
+
+function qzPromptLoginBeforeForm(onSuccess = null) {
+    if (window.isUserLoggedIn !== false) return false;
+
+    if (typeof openLoginModal === 'function') {
+        const titleEl = document.getElementById('loginModalTitle');
+        const subEl = document.getElementById('loginModalSub');
+        if (titleEl) titleEl.textContent = 'Account Required';
+        if (subEl) subEl.textContent = 'Please log in or sign up before filling out the diet chart form.';
+
+        openLoginModal(function (loginData) {
+            window.isUserLoggedIn = true;
+            if (typeof onSuccess === 'function') {
+                onSuccess(loginData);
+            } else {
+                window.location.reload();
+            }
+        }, { googleRedirect: window.location.href });
+    } else {
+        const form = document.getElementById('questionnaireForm');
+        const planSlug = form?.querySelector('input[name="plan_slug"]')?.value || '';
+        const cycle = form?.querySelector('input[name="cycle"]')?.value || 'monthly';
+        if (typeof qzNotify === 'function') {
+            qzNotify('Please log in or create an account before filling out the diet chart form.', 'warning', 'Account Required');
+        }
+        window.location.href = window.loginUrlBase + '?plan=' + encodeURIComponent(planSlug) + '&cycle=' + encodeURIComponent(cycle);
+    }
+
+    return true;
 }
 
 async function qzSubmit(btn) {
     qzAutoApplyHeights();
-    const QZ_STEPS = getQZSteps();
-    const panel = document.getElementById('qzPanel' + QZ_STEPS);
-    // C7-FIX-A: use qzValidatePanel which skips hidden blocks and shows errors
-    if (!qzValidatePanel(panel)) return;
+    if (!qzValidateAllPanels()) return;
 
+    const defaultLabel = btn.dataset.defaultLabel || (window.qzSkipPayment ? 'Submit' : 'Submit & Pay');
     const data = qzCollect();
 
     if (window.isUserLoggedIn === false) {
@@ -284,17 +683,9 @@ async function qzSubmit(btn) {
         if (fileInfo) {
             qzNotify('Note: your file attachment (blood report) cannot be saved during login. Please attach it again after logging in.', 'info', 'Notice');
         }
-        if (typeof openLoginModal === 'function') {
-            document.getElementById('loginModalTitle').textContent = 'Account Required';
-            document.getElementById('loginModalSub').textContent = 'Please log in to save your child\'s profile and complete the purchase.';
-            openLoginModal(function (data) {
-                window.isUserLoggedIn = true;
-                qzSubmit(btn);
-            });
-        } else {
-            qzNotify("Please log in or create an account to complete the purchase.", 'warning', 'Account Required');
-            window.location.href = window.loginUrlBase + '?plan=' + encodeURIComponent(data.plan_slug) + '&cycle=' + encodeURIComponent(data.cycle);
-        }
+        qzPromptLoginBeforeForm(function () {
+            qzSubmit(btn);
+        });
         return;
     }
     btn.disabled = true; btn.textContent = 'Saving...';
@@ -324,7 +715,7 @@ async function qzSubmit(btn) {
             } else {
                 qzNotify(result.message || 'Error submitting questionnaire', 'error', 'Submission Error');
             }
-            btn.disabled = false; btn.textContent = 'Submit & Pay';
+            btn.disabled = false; btn.textContent = defaultLabel;
             return;
         }
         // Success path
@@ -336,7 +727,7 @@ async function qzSubmit(btn) {
         qzInitiatePayment(data.plan_slug, data.cycle, result.child_id, btn);
     } catch (e) {
         console.error(e); qzNotify('An unexpected error occurred.', 'error');
-        btn.disabled = false; btn.textContent = 'Submit & Pay';
+        btn.disabled = false; btn.textContent = defaultLabel;
     }
 }
 
@@ -420,6 +811,35 @@ async function qzInitiatePayment(planSlug, cycle, childId, btn) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const qzMain = document.querySelector('.qz-main');
+    if (qzMain) {
+        const guardUnauthenticatedForm = (event) => {
+            if (window.isUserLoggedIn !== false) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.target && typeof event.target.blur === 'function') {
+                event.target.blur();
+            }
+            qzPromptLoginBeforeForm();
+        };
+        qzMain.addEventListener('click', guardUnauthenticatedForm, true);
+        qzMain.addEventListener('focusin', guardUnauthenticatedForm, true);
+    }
+
+    if (window.isUserLoggedIn === false) {
+        qzPromptLoginBeforeForm();
+    }
+
+    document.querySelectorAll('.qz-form-field').forEach(field => {
+        const clear = () => {
+            if (field.dataset.qid && field.value.trim() !== '') {
+                hideErr(field.dataset.qid);
+            }
+        };
+        field.addEventListener('input', clear);
+        field.addEventListener('change', clear);
+    });
+
     if (window.isUserLoggedIn === true) {
         const pending = localStorage.getItem('pendingQzData');
         if (pending) {

@@ -68,6 +68,7 @@
                             </div>
                             <div>
                                 <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Phone Number *</label>
+                                <input type="tel" name="shipping_phone" inputmode="numeric" pattern="[0-9]*" value="{{ $user->phone }}" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                                 <input type="tel" name="shipping_phone" value="{{ $user->phone }}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
                             </div>
                         </div>

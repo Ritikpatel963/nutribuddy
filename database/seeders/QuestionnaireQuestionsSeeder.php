@@ -189,8 +189,8 @@ class QuestionnaireQuestionsSeeder extends Seeder
             {
               "id": 17,
               "question": "Favourite / must-have foods",
-              "answer_type": "Text (optional)",
-              "options_scale": "e.g. paneer, idli, banana",
+              "answer_type": "Multi",
+              "options_scale": "Fruits / Vegetables / Milk & dairy products / Dal, pulses & sprouts / Roti, rice & cereals / Nuts & seeds / Eggs / Non-vegetarian foods / Fast food & sweets / Other (Please specify) / No specific favourite food",
               "clinical_reason": "Anchor the plan on foods they\'ll eat",
               "shapes_chart": "Food Name prefer",
               "only_ask_if": "optional"
@@ -198,8 +198,8 @@ class QuestionnaireQuestionsSeeder extends Seeder
             {
               "id": 18,
               "question": "Disliked / refused foods",
-              "answer_type": "Text (optional)",
-              "options_scale": "e.g. lauki, karela",
+              "answer_type": "Multi",
+              "options_scale": "Fruits / Vegetables / Milk & dairy products / Dal, pulses & sprouts / Roti, rice & cereals / Nuts & seeds / Eggs / Non-vegetarian foods / Fast food & sweets / Other (Please specify) / No specific food dislikes",
               "clinical_reason": "Never plan refusals",
               "shapes_chart": "Food Name exclude",
               "only_ask_if": "optional"
@@ -244,7 +244,7 @@ class QuestionnaireQuestionsSeeder extends Seeder
             {
               "id": 22,
               "question": "Main goal",
-              "answer_type": "Choice",
+              "answer_type": "Multi",
               "options_scale": "Height & strength / Healthy weight gain / Weight management / Immunity / Brain & focus / Fix picky eating",
               "clinical_reason": "Focuses the whole plan",
               "shapes_chart": "Tips filter + gap priority",
@@ -311,9 +311,9 @@ class QuestionnaireQuestionsSeeder extends Seeder
             },
             {
               "id": 29,
-              "question": "Currently on any supplement?",
+              "question": "Is your child currently taking any nutritional supplements?",
               "answer_type": "Yes/No → which",
-              "options_scale": "e.g. iron syrup, multivitamin, none",
+              "options_scale": "Yes / No → Multivitamins, Vitamin D, Vitamin B12, Vitamin C, Calcium, Iron, Omega-3 / DHA, Protein powder, Probiotics, Immunity, Brain & memory, Ayurvedic, Other",
               "clinical_reason": "Avoids double-dosing; shows what\'s already covered",
               "shapes_chart": "Adjusts gap-fill & supplement flag",
               "only_ask_if": "always"
@@ -328,15 +328,6 @@ class QuestionnaireQuestionsSeeder extends Seeder
         {
           "section": "G · History & Labs",
           "questions": [
-            {
-              "id": 30,
-              "question": "Birth history",
-              "answer_type": "Short form",
-              "options_scale": "Birth weight · Term/Preterm · Breastfed (mo)",
-              "clinical_reason": "Early history shapes the growth curve",
-              "shapes_chart": "Growth-curve context (esp. <5 yrs)",
-              "only_ask_if": "child age < 6 yrs"
-            },
             {
               "id": 31,
               "question": "Latest blood report",
@@ -388,19 +379,10 @@ class QuestionnaireQuestionsSeeder extends Seeder
               "only_ask_if": "always"
             },
             {
-              "id": 36,
-              "question": "Monthly growth update",
-              "answer_type": "Numbers",
-              "options_scale": "New weight & height",
-              "clinical_reason": "Tracks velocity; is the plan working?",
-              "shapes_chart": "Re-run targets + trend chart",
-              "only_ask_if": "monthly reminder"
-            },
-            {
               "id": 37,
-              "question": "Your biggest worry (free text)",
-              "answer_type": "Text",
-              "options_scale": "—",
+              "question": "What worries you most?",
+              "answer_type": "Multi",
+              "options_scale": "Gets sick too often / Focus & memory issues / Height / weight concerns / Digestive issues / Low energy / always tired / Skin & hair issues / Sleep problems",
               "clinical_reason": "The human context a form can\'t code",
               "shapes_chart": "Routed to nutritionist",
               "only_ask_if": "optional"

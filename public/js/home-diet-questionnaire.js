@@ -13,6 +13,39 @@ function initHomeDietQuestionnaire() {
     let childId = null;
     const heightStates = new Map();
 
+    function promptHomeDietLogin(onSuccess = null) {
+        if (window.homeDietIsLoggedIn) return false;
+        if (typeof window.openLoginModal === 'function') {
+            const titleEl = document.getElementById('loginModalTitle');
+            const subEl = document.getElementById('loginModalSub');
+            if (titleEl) titleEl.textContent = 'Account Required';
+            if (subEl) subEl.textContent = 'Please log in or sign up before filling out the diet chart form.';
+            window.openLoginModal((loginData) => {
+                window.homeDietIsLoggedIn = true;
+                window.nutribuddyConfig.csrfToken = loginData?.csrf_token
+                    || document.querySelector('meta[name="csrf-token"]')?.content
+                    || window.nutribuddyConfig.csrfToken;
+                if (typeof onSuccess === 'function') onSuccess(loginData);
+            }, { googleRedirect: window.location.origin + '/#diet-chart' });
+        } else if (checkoutMessage) {
+            checkoutMessage.textContent = 'Please log in before filling out the diet chart form.';
+            checkoutMessage.hidden = false;
+        }
+        return true;
+    }
+
+    const guardHomeDietBeforeFill = (event) => {
+        if (window.homeDietIsLoggedIn) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.target && typeof event.target.blur === 'function') {
+            event.target.blur();
+        }
+        promptHomeDietLogin();
+    };
+    form.addEventListener('click', guardHomeDietBeforeFill, true);
+    form.addEventListener('focusin', guardHomeDietBeforeFill, true);
+
     function heightLabel(cm, mode) {
         if (mode === 'cm') return `${cm} cm`;
         const totalInches = Math.round(cm / 2.54);
@@ -165,11 +198,14 @@ function initHomeDietQuestionnaire() {
         if (event.target.matches('input[name="q_6"]')) updateConditionalQuestions();
         const group = event.target.closest('[data-answer-group]');
         if (group && group.dataset.multiple === 'true' && event.target.checked) {
-            const none = [...group.querySelectorAll('input[type="checkbox"]')].find((input) => input.value.toLowerCase() === 'none');
-            if (event.target.value.toLowerCase() === 'none') {
-                group.querySelectorAll('input[type="checkbox"]').forEach((input) => { if (input !== event.target) input.checked = false; });
-            } else if (none) {
-                none.checked = false;
+            const exclusiveVals = ['none', 'none of the above', 'not sure', 'no preference'];
+            const checkboxes = [...group.querySelectorAll('input[type="checkbox"]')];
+            if (exclusiveVals.includes(event.target.value.trim().toLowerCase())) {
+                checkboxes.forEach((input) => { if (input !== event.target) input.checked = false; });
+            } else {
+                checkboxes.forEach((input) => {
+                    if (exclusiveVals.includes(input.value.trim().toLowerCase())) input.checked = false;
+                });
             }
         }
         const field = event.target.closest('.home-diet-question');
@@ -181,6 +217,7 @@ function initHomeDietQuestionnaire() {
     });
 
     document.getElementById('homeDietShowPlans')?.addEventListener('click', () => {
+        if (promptHomeDietLogin()) return;
         updateConditionalQuestions();
         let firstInvalid = null;
         form.querySelectorAll('.home-diet-question').forEach((field) => {

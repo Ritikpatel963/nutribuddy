@@ -433,7 +433,7 @@ class SubscriptionApiController extends Controller
                             'amount' => $amount,
                             'gateway_order_id' => $cashfreeSubId,
                             'gateway_payment_id' => $cfPaymentId,
-                            'invoice_number' => 'INV-' . strtoupper(uniqid()),
+                            'invoice_number' => 'INV-' . strtoupper(substr(uniqid(), -11)),
                             'gateway_payload' => $payload,
                             'paid_at' => now(),
                         ]);

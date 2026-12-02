@@ -5,46 +5,21 @@
 @section('panel-content')
 
 @php
-    $sideSectionLogo = \App\Models\Setting::get('side_section_logo') ?: \App\Models\Setting::get('site_logo');
-    $logoUrl = null;
-    if ($sideSectionLogo && \Illuminate\Support\Facades\Storage::disk('public')->exists($sideSectionLogo)) {
-        $logoUrl = asset('storage/' . $sideSectionLogo);
-    } elseif ($sideSectionLogo && file_exists(public_path('storage/' . $sideSectionLogo))) {
-        $logoUrl = asset('storage/' . $sideSectionLogo);
-    } elseif ($sideSectionLogo && file_exists(public_path('assets/images/auth/' . basename($sideSectionLogo)))) {
-        $logoUrl = asset('assets/images/auth/' . basename($sideSectionLogo));
-    } elseif (file_exists(public_path('img/logo.png'))) {
-        $logoUrl = asset('img/logo.png');
-    } else {
-        $logoUrl = asset('img/logo.png');
-    }
+    $company = \App\Services\Ecommerce\InvoiceCompanyProfile::resolve();
+    $logoUrl = $company['logoUrl'];
+    $companyName = $company['companyName'];
+    $companyAddress = $company['companyAddress'];
+    $companyPhone = $company['companyPhone'];
+    $companyEmail = $company['companyEmail'];
+    $companyWebsite = $company['companyWebsite'];
+    $companyGst = $company['companyGst'];
+    $companyPan = $company['companyPan'];
+    $companyCin = $company['companyCin'];
+    $sellerState = $company['sellerState'];
 
-    $companyName = \App\Models\Setting::get('company_name') ?: \App\Models\Setting::get('site_name', 'NutriBuddy');
-    $companyAddress = \App\Models\Setting::get('side_section_address')
-        ?: (\App\Models\Setting::get('company_address')
-        ?: (\App\Models\Setting::get('address') ?: '42, Wellness Tower, Bengaluru – 560001, Karnataka, India'));
-    $companyPhone = \App\Models\Setting::get('side_section_contact_number')
-        ?: (\App\Models\Setting::get('company_phone')
-        ?: (\App\Models\Setting::get('contact_phone') ?: '85362536523'));
-    $companyEmail = \App\Models\Setting::get('side_section_email')
-        ?: (\App\Models\Setting::get('company_email')
-        ?: (\App\Models\Setting::get('contact_email') ?: 'nutribuddy@gmail.com'));
-
-    $rawWebsite = \App\Models\Setting::get('website_url');
-    if ($rawWebsite && ! str_contains($rawWebsite, '127.0.0.1') && ! str_contains($rawWebsite, 'localhost')) {
-        $companyWebsite = preg_replace('#^https?://#', '', rtrim($rawWebsite, '/'));
-    } else {
-        $companyWebsite = 'www.nutribuddy.in';
-    }
-
-    $companyGst = \App\Models\Setting::get('gst_number', '');
-    $companyPan = \App\Models\Setting::get('pan_number', '');
-    $companyCin = \App\Models\Setting::get('cin_number', '');
-
-    $sellerState = \App\Models\Setting::get('store_state')
-        ?: (str_contains($companyAddress, 'Karnataka') ? 'Karnataka' : 'Gujarat');
     $customerState = $order->shipping_state ?: ($order->billing_state ?: 'Karnataka');
     $isIntraState = \App\Services\PricingService::isSameState($customerState, $sellerState);
+    $resolvedInvoiceNo = \App\Services\Ecommerce\InvoiceNumberService::formatForDisplay($invoiceNumber ?? $order->invoice_number, (string) $order->order_number);
 
     $taxSummary = [];
     foreach($order->items as $item) {
@@ -88,32 +63,41 @@
                                     <span>{{ $companyAddress }}</span><br>
                                 @endif
                                 <span>State: <strong>{{ $sellerState }}</strong> &nbsp;|&nbsp; Country: India</span><br>
-                                <span>
-                                    @if($companyPhone) 📞 {{ $companyPhone }} @endif
-                                    @if($companyEmail) &nbsp;·&nbsp; ✉️ {{ $companyEmail }} @endif
+                                <span style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                                    @if($companyPhone)
+                                        <span style="display:inline-flex;align-items:center;gap:4px;">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                                            {{ $companyPhone }}
+                                        </span>
+                                    @endif
+                                    @if($companyEmail)
+                                        <span style="display:inline-flex;align-items:center;gap:4px;">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                                            {{ $companyEmail }}
+                                        </span>
+                                    @endif
+                                    @if($companyWebsite)
+                                        <span style="display:inline-flex;align-items:center;gap:4px;">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                                            {{ $companyWebsite }}
+                                        </span>
+                                    @endif
                                 </span>
-                                @if($companyWebsite)
-                                    <br><span>🌐 {{ $companyWebsite }}</span>
+                            </div>
+                            <div class="inv-legal-tags">
+                                <span class="inv-legal-tag">GSTIN: {{ $companyGst ?: 'Not Set' }}</span>
+                                @if($companyPan)
+                                    <span class="inv-legal-tag">PAN: {{ $companyPan }}</span>
+                                @endif
+                                @if($companyCin)
+                                    <span class="inv-legal-tag">CIN: {{ $companyCin }}</span>
                                 @endif
                             </div>
-                            @if($companyGst || $companyPan || $companyCin)
-                                <div class="inv-legal-tags">
-                                    @if($companyGst)
-                                        <span class="inv-legal-tag">GSTIN: {{ $companyGst }}</span>
-                                    @endif
-                                    @if($companyPan)
-                                        <span class="inv-legal-tag">PAN: {{ $companyPan }}</span>
-                                    @endif
-                                    @if($companyCin)
-                                        <span class="inv-legal-tag">CIN: {{ $companyCin }}</span>
-                                    @endif
-                                </div>
-                            @endif
                         </div>
 
                         <div class="inv-title-block">
                             <div class="inv-word">TAX INVOICE</div>
-                            <div class="inv-num">{{ $invoiceNumber ?? ($order->invoice_number ?: ('#INV-' . $order->order_number)) }}</div>
+                            <div class="inv-num">{{ $resolvedInvoiceNo }}</div>
                             <div class="inv-date">
                                 Issued: {{ optional($order->placed_at)->format('d M Y') ?? $order->created_at->format('d M Y') }}
                             </div>
@@ -135,6 +119,7 @@
                                 <p style="color: var(--muted); font-size: 0.85rem;">{{ $order->customer_email }}</p>
                                 <p style="color: var(--muted); font-size: 0.85rem;">{{ $order->customer_phone }}</p>
                                 <p style="color: var(--muted); font-size: 0.85rem;">State: {{ $customerState }}</p>
+                                <p style="color: var(--muted); font-size: 0.85rem;">Customer GSTIN: <strong>{{ $order->customer_gstin ?: 'URP (Unregistered)' }}</strong></p>
                             </td>
                             <td>
                                 <span class="col-label">Shipped To</span>

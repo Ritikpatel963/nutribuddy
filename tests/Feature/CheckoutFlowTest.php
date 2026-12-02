@@ -174,4 +174,133 @@ class CheckoutFlowTest extends TestCase
             'quantity' => 2,
         ])->assertStatus(422);
     }
+
+    public function test_checkout_phone_email_and_cod_otp_inputs_render_expected_attributes(): void
+    {
+        $response = $this->get(route('checkout.index'))->assertOk();
+        $html = $response->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<input\b[^>]*type="tel"[^>]*id="addressPhone"[^>]*inputmode="numeric"[^>]*pattern="\[0-9\]\{12\}"[^>]*maxlength="12"/',
+            $html
+        );
+        $this->assertMatchesRegularExpression(
+            '/<input\b[^>]*type="email"[^>]*id="customerEmailInput"[^>]*name="customer_email"/',
+            $html
+        );
+        $this->assertMatchesRegularExpression(
+            '/<input\b[^>]*type="text"[^>]*id="codOtpInput"[^>]*class="cod-otp-input"[^>]*inputmode="numeric"[^>]*autocomplete="one-time-code"[^>]*pattern="\\\\d\{6\}"[^>]*maxlength="6"/',
+            $html
+        );
+    }
+
+    public function test_checkout_place_order_uses_submitted_customer_email_and_validates_format(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        Setting::set('cod_otp_enabled', '0');
+
+        $user = User::factory()->create(['email' => null]);
+        $category = Category::factory()->create();
+        $taxRate = TaxRate::factory()->create(['rate' => 18, 'code' => 'GST18E']);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'tax_rate_id' => $taxRate->id,
+            'base_price' => 500,
+            'shipping_price' => 50,
+            'is_active' => true,
+        ]);
+        Inventory::factory()->create([
+            'product_id' => $product->id,
+            'product_variant_id' => null,
+            'track_stock' => true,
+            'stock_qty' => 10,
+            'reserved_qty' => 0,
+        ]);
+
+        $address = CustomerAddress::create([
+            'user_id' => $user->id,
+            'label' => 'Home',
+            'full_name' => $user->name,
+            'phone' => '919999999999',
+            'email' => null,
+            'address_line_1' => 'Street 1',
+            'city' => 'Noida',
+            'state' => 'UP',
+            'postal_code' => '201301',
+            'country' => 'India',
+            'is_default_shipping' => true,
+            'is_default_billing' => true,
+        ]);
+
+        $this->actingAs($user);
+        $this->postJson(route('user.cart.store'), [
+            'product_id' => $product->id,
+            'quantity' => 1,
+        ])->assertOk();
+
+        $token = $this->postJson(route('user.checkout.summary'), [
+            'payment_method' => 'cod',
+        ])->assertOk()->json('checkout_token');
+
+        $this->postJson(route('user.checkout.place-order'), [
+            'address_id' => $address->id,
+            'customer_email' => 'not-an-email',
+            'payment_method' => 'cod',
+            'checkout_token' => $token,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['customer_email']);
+
+        $this->postJson(route('user.checkout.place-order'), [
+            'address_id' => $address->id,
+            'customer_email' => 'orders@example.com',
+            'payment_method' => 'cod',
+            'checkout_token' => $token,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('orders', [
+            'user_id' => $user->id,
+            'customer_email' => 'orders@example.com',
+        ]);
+    }
+
+    public function test_checkout_address_store_validates_exact_12_digit_phone_number(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $basePayload = [
+            'label' => 'Home',
+            'full_name' => 'Priya Sharma',
+            'address_line_1' => '42 Sunshine Residency',
+            'city' => 'Noida',
+            'state' => 'Uttar Pradesh',
+            'postal_code' => '201301',
+            'country' => 'India',
+        ];
+
+        foreach (['9876543210', '9198765432101', '9198765432ab', '+91987654321'] as $invalidPhone) {
+            $this->postJson(route('user.addresses.store'), array_merge($basePayload, [
+                'phone' => $invalidPhone,
+                'checkout_phone' => true,
+            ]))
+                ->assertStatus(422)
+                ->assertJsonValidationErrors(['phone']);
+        }
+
+        $this->postJson(route('user.addresses.store'), array_merge($basePayload, [
+            'phone' => '919876543210',
+            'checkout_phone' => true,
+        ]))
+            ->assertCreated()
+            ->assertJsonPath('data.phone', '919876543210');
+
+        $this->postJson(route('user.addresses.store'), array_merge($basePayload, [
+            'address_line_1' => '43 Account Address',
+            'phone' => '9876543210',
+        ]))
+            ->assertCreated()
+            ->assertJsonPath('data.phone', '9876543210');
+    }
 }

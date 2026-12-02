@@ -161,7 +161,7 @@
                                     <div class="form-group"><label>Last Name *</label><input type="text" id="lastName" placeholder="e.g. Sharma"></div>
                                 </div>
                                 <div class="form-grid single" style="margin-top:14px">
-                                    <div class="form-group"><label>Mobile Number *</label><input type="tel" id="addressPhone" placeholder="+91 XXXXX XXXXX"></div>
+                                    <div class="form-group"><label>Mobile Number *</label><input type="tel" id="addressPhone" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="91XXXXXXXXXX" autocomplete="tel"></div>
                                 </div>
                                 <div class="form-grid single" style="margin-top:14px">
                                     <div class="form-group"><label>Flat / House / Apartment *</label><input type="text" id="addressLine1" placeholder="e.g. 42, Sunshine Residency"></div>
@@ -199,6 +199,37 @@
                                     </div>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="form-grid single" style="margin-top:14px">
+                        <div class="form-group">
+                            <label for="customerEmailInput">Email Address <span style="font-weight:500;color:var(--text-light)">(For order updates &amp; invoice)</span></label>
+                            <input type="email"
+                                   id="customerEmailInput"
+                                   name="customer_email"
+                                   value="{{ old('customer_email', auth()->user()->email ?? optional($savedAddresses->first())->email ?? '') }}"
+                                   placeholder="e.g. priya@example.com"
+                                   autocomplete="email"
+                                   inputmode="email">
+                        </div>
+                    </div>
+
+                    <div class="form-grid single" style="margin-top:14px">
+                        <div class="form-group">
+                            <label for="customerGstinInput">GST Number / GSTIN <span style="font-weight:500;color:var(--text-light)">(Optional — for Business Tax Invoice)</span></label>
+                            <input type="text"
+                                   id="customerGstinInput"
+                                   name="customer_gstin"
+                                   maxlength="15"
+                                   value="{{ old('customer_gstin') }}"
+                                   placeholder="e.g. 24AAAAA0000A1Z5"
+                                   autocomplete="off"
+                                   style="text-transform:uppercase"
+                                   oninput="this.value = this.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15)">
+                            <small style="display:block;margin-top:4px;color:var(--text-light);font-size:.75rem;">
+                                Leave blank for personal orders. If entered, your 15-character GSTIN will appear on your tax invoice.
+                            </small>
                         </div>
                     </div>
 
@@ -411,7 +442,7 @@
             </p>
             
             <div class="cod-otp-input-wrap">
-                <input type="text" id="codOtpInput" class="cod-otp-input" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="• • • • • •" autocomplete="one-time-code">
+                <input type="text" id="codOtpInput" class="cod-otp-input" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" placeholder="• • • • • •">
             </div>
             <div class="cod-otp-error" id="codOtpError" style="display: none;"></div>
 

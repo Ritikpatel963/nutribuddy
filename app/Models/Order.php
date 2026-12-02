@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use App\Services\Ecommerce\InvoiceNumberService;
 
 class Order extends Model
 {
@@ -29,6 +30,7 @@ class Order extends Model
         'customer_name',
         'customer_email',
         'customer_phone',
+        'customer_gstin',
         'shipping_name',
         'shipping_phone',
         'shipping_address_line_1',
@@ -119,7 +121,7 @@ class Order extends Model
 
     public function getDisplayInvoiceNumberAttribute(): string
     {
-        return $this->invoice_number ?: ('INV-'.$this->order_number);
+        return InvoiceNumberService::formatForDisplay($this->invoice_number, (string) $this->order_number);
     }
 
     public function getTransactionIdAttribute(): ?string

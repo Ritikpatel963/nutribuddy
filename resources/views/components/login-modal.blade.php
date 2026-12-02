@@ -20,10 +20,10 @@
                     <label for="loginPhone">Phone Number</label>
                     <div class="phone-input-wrapper">
                         <span class="prefix">+91</span>
-                        <input type="tel" id="loginPhone" placeholder="Enter 10-digit number" maxlength="10">
+                        <input type="tel" id="loginPhone" inputmode="numeric" pattern="[0-9]*" placeholder="Enter 10-digit number" maxlength="10" autocomplete="tel-national">
                     </div>
                 </div>
-                <button type="button" class="nb-btn-primary w-100 mt-4" onclick="handleSendOtp()">
+                <button type="button" id="sendOtpBtn" class="nb-btn-primary w-100 mt-4" onclick="handleSendOtp(this)">
                     <span class="btn-text">Send OTP</span>
                     <span class="btn-loader d-none"></span>
                 </button>
@@ -32,18 +32,13 @@
             {{-- Step 2: OTP --}}
             <div id="loginStepOtp" class="login-step">
                 <div class="input-group">
-                    <label>Verify OTP</label>
+                    <label for="loginOtpInput">Verify OTP</label>
                     <p class="text-sm text-muted mb-3">Sent to <span id="displayPhone"></span></p>
                     <div class="otp-inputs">
-                        <input type="text" maxlength="1" class="otp-field" data-index="0">
-                        <input type="text" maxlength="1" class="otp-field" data-index="1">
-                        <input type="text" maxlength="1" class="otp-field" data-index="2">
-                        <input type="text" maxlength="1" class="otp-field" data-index="3">
-                        <input type="text" maxlength="1" class="otp-field" data-index="4">
-                        <input type="text" maxlength="1" class="otp-field" data-index="5">
+                        <input type="text" id="loginOtpInput" class="otp-single-input" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" placeholder="• • • • • •">
                     </div>
                 </div>
-                <button type="button" class="nb-btn-primary w-100 mt-4" onclick="handleVerifyOtp()">
+                <button type="button" id="verifyOtpBtn" class="nb-btn-primary w-100 mt-4" onclick="handleVerifyOtp(this)">
                     <span class="btn-text">Verify & Login</span>
                     <span class="btn-loader d-none"></span>
                 </button>
@@ -250,41 +245,39 @@
     .otp-inputs {
         display: flex;
         gap: 8px;
-        justify-content: space-between;
+        justify-content: center;
     }
 
-    .otp-field {
-        flex: 1;
-        min-width: 0;
-        max-width: 50px;
-        height: 55px;
+    .otp-single-input {
+        width: 100%;
+        height: 56px;
         border: 2px solid #eee;
-        border-radius: 12px;
+        border-radius: 14px;
         text-align: center;
-        font-size: 1.4rem;
+        font-size: 1.5rem;
         font-weight: 800;
         color: var(--pk);
+        letter-spacing: 0.45em;
+        padding: 0 12px;
         transition: all 0.2s;
-        padding: 0;
+    }
+
+    .otp-single-input:focus {
+        border-color: var(--pk);
+        background: rgba(255, 107, 156, 0.05);
+        outline: none;
+        box-shadow: 0 0 0 4px rgba(255, 107, 156, 0.1);
     }
 
     @media (max-width: 480px) {
-        .otp-field {
-            max-width: 40px;
-            height: 48px;
-            font-size: 1.2rem;
+        .otp-single-input {
+            height: 50px;
+            font-size: 1.3rem;
         }
         .nb-modal-content {
             padding: 30px 20px;
             width: 95%;
         }
-    }
-
-    .otp-field:focus {
-        border-color: var(--pk);
-        background: rgba(255, 107, 156, 0.05);
-        outline: none;
-        box-shadow: 0 0 0 4px rgba(255, 107, 156, 0.1);
     }
 
     .nb-link-btn {
@@ -328,7 +321,37 @@
 
 <script>
     let loginTimer;
+    let loginWebOtpAbortController = null;
     window.__loginSuccessCallback = null;
+
+    function stopLoginWebOtp() {
+        if (loginWebOtpAbortController) {
+            loginWebOtpAbortController.abort();
+            loginWebOtpAbortController = null;
+        }
+    }
+
+    function startLoginWebOtp() {
+        stopLoginWebOtp();
+        if (!('OTPCredential' in window) || !navigator.credentials || typeof navigator.credentials.get !== 'function') {
+            return;
+        }
+
+        loginWebOtpAbortController = new AbortController();
+        navigator.credentials.get({
+            otp: { transport: ['sms'] },
+            signal: loginWebOtpAbortController.signal
+        }).then(otp => {
+            const code = String(otp?.code || '').replace(/\D/g, '').slice(0, 6);
+            const otpInput = document.getElementById('loginOtpInput');
+            if (otpInput && code) {
+                otpInput.value = code;
+                if (code.length === 6) {
+                    handleVerifyOtp();
+                }
+            }
+        }).catch(() => {});
+    }
     
     function openLoginModal(onSuccess = null, options = {}) {
         window.__loginSuccessCallback = onSuccess;
@@ -352,11 +375,14 @@
     }
 
     function resetLoginModal() {
-        document.getElementById('loginStepPhone').classList.add('active');
-        document.getElementById('loginStepOtp').classList.remove('active');
-        document.getElementById('loginPhone').value = '';
-        document.querySelectorAll('.otp-field').forEach(f => f.value = '');
-        document.getElementById('loginError').classList.add('d-none');
+        stopLoginWebOtp();
+        document.getElementById('loginStepPhone')?.classList.add('active');
+        document.getElementById('loginStepOtp')?.classList.remove('active');
+        const phoneInput = document.getElementById('loginPhone');
+        if (phoneInput) phoneInput.value = '';
+        const otpInput = document.getElementById('loginOtpInput');
+        if (otpInput) otpInput.value = '';
+        document.getElementById('loginError')?.classList.add('d-none');
         clearInterval(loginTimer);
     }
 
@@ -402,9 +428,10 @@
         return response;
     }
 
-    async function handleSendOtp() {
-        const phone = document.getElementById('loginPhone').value;
-        const btn = event.currentTarget;
+    async function handleSendOtp(triggerBtn = null) {
+        const phone = document.getElementById('loginPhone')?.value || '';
+        const btn = (triggerBtn && triggerBtn.querySelector?.('.btn-text')) ? triggerBtn : document.getElementById('sendOtpBtn');
+        const btnText = btn?.querySelector('.btn-text');
         const errorEl = document.getElementById('loginError');
 
         if (!/^\d{10}$/.test(phone)) {
@@ -412,9 +439,9 @@
             return;
         }
 
-        errorEl.classList.add('d-none');
-        btn.disabled = true;
-        btn.querySelector('.btn-text').textContent = 'Sending...';
+        if (errorEl) errorEl.classList.add('d-none');
+        if (btn) btn.disabled = true;
+        if (btnText) btnText.textContent = 'Sending...';
 
         try {
             const response = await postLoginJson("{{ route('frontend.sendOtp') }}", { phone });
@@ -422,33 +449,44 @@
             const data = await response.json().catch(() => ({}));
 
             if (response.ok && data.success) {
-                document.getElementById('loginStepPhone').classList.remove('active');
-                document.getElementById('loginStepOtp').classList.add('active');
-                document.getElementById('displayPhone').textContent = '+91 ' + phone;
+                document.getElementById('loginStepPhone')?.classList.remove('active');
+                document.getElementById('loginStepOtp')?.classList.add('active');
+                const displayPhone = document.getElementById('displayPhone');
+                if (displayPhone) displayPhone.textContent = '+91 ' + phone;
+                const otpInput = document.getElementById('loginOtpInput');
+                if (otpInput) {
+                    otpInput.value = '';
+                    setTimeout(() => otpInput.focus(), 60);
+                }
                 startTimer();
+                startLoginWebOtp();
             } else {
                 showLoginError(data.message || 'Failed to send OTP.');
             }
         } catch (err) {
             showLoginError('An error occurred. Please try again.');
         } finally {
-            btn.disabled = false;
-            btn.querySelector('.btn-text').textContent = 'Send OTP';
+            if (btn) btn.disabled = false;
+            if (btnText) btnText.textContent = 'Send OTP';
         }
     }
 
-    async function handleVerifyOtp() {
-        const phone = document.getElementById('loginPhone').value;
-        const otp = Array.from(document.querySelectorAll('.otp-field')).map(f => f.value).join('');
-        const btn = event.currentTarget;
+    async function handleVerifyOtp(triggerBtn = null) {
+        const phone = document.getElementById('loginPhone')?.value || '';
+        const otpInput = document.getElementById('loginOtpInput');
+        const otp = (otpInput?.value || '').replace(/\D/g, '').slice(0, 6);
+        if (otpInput) otpInput.value = otp;
+        const btn = (triggerBtn && triggerBtn.querySelector?.('.btn-text')) ? triggerBtn : document.getElementById('verifyOtpBtn');
+        const btnText = btn?.querySelector('.btn-text');
 
         if (otp.length !== 6) {
             showLoginError('Please enter the 6-digit code.');
+            otpInput?.focus();
             return;
         }
 
-        btn.disabled = true;
-        btn.querySelector('.btn-text').textContent = 'Verifying...';
+        if (btn) btn.disabled = true;
+        if (btnText) btnText.textContent = 'Verifying...';
 
         try {
             const response = await postLoginJson("{{ route('frontend.verifyOtp') }}", {
@@ -460,7 +498,8 @@
             const data = await response.json().catch(() => ({}));
 
             if (response.ok && data.success) {
-                btn.querySelector('.btn-text').textContent = 'Success!';
+                stopLoginWebOtp();
+                if (btnText) btnText.textContent = 'Success!';
                 updatePageCsrf(data.csrf_token);
                 
                 if (window.__loginSuccessCallback) {
@@ -475,13 +514,13 @@
                 }
             } else {
                 showLoginError(data.message || 'Invalid OTP.');
-                btn.disabled = false;
-                btn.querySelector('.btn-text').textContent = 'Verify & Login';
+                if (btn) btn.disabled = false;
+                if (btnText) btnText.textContent = 'Verify & Login';
             }
         } catch (err) {
             showLoginError('An error occurred. Please try again.');
-            btn.disabled = false;
-            btn.querySelector('.btn-text').textContent = 'Verify & Login';
+            if (btn) btn.disabled = false;
+            if (btnText) btnText.textContent = 'Verify & Login';
         }
     }
 
@@ -510,41 +549,19 @@
         }, 1000);
     }
 
-    // OTP Field handling
-    const otpInputs = document.querySelectorAll('.otp-field');
-    otpInputs.forEach((field, index) => {
-        field.addEventListener('input', function(e) {
-            this.value = this.value.replace(/[^0-9]/g, '');
-            if (this.value !== '') {
-                if (index < otpInputs.length - 1) {
-                    setTimeout(() => otpInputs[index + 1].focus(), 10);
-                }
+    // OTP Field handling (single input for numeric keypad, OS autofill, and WebOTP)
+    const loginOtpInput = document.getElementById('loginOtpInput');
+    if (loginOtpInput) {
+        loginOtpInput.addEventListener('input', function() {
+            this.value = this.value.replace(/\D/g, '').slice(0, 6);
+        });
+        loginOtpInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleVerifyOtp();
             }
         });
-
-        field.addEventListener('keydown', function(e) {
-            if (e.key === 'Backspace' && this.value === '') {
-                if (index > 0) {
-                    setTimeout(() => otpInputs[index - 1].focus(), 10);
-                }
-            }
-        });
-
-        field.addEventListener('paste', function(e) {
-            e.preventDefault();
-            const pastedData = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, otpInputs.length);
-            for (let i = 0; i < pastedData.length; i++) {
-                if (index + i < otpInputs.length) {
-                    otpInputs[index + i].value = pastedData[i];
-                    if (index + i < otpInputs.length - 1) {
-                        otpInputs[index + i + 1].focus();
-                    } else {
-                        otpInputs[index + i].focus();
-                    }
-                }
-            }
-        });
-    });
+    }
 
     // Phone input validation (allow only digits)
     const loginPhoneInput = document.getElementById('loginPhone');

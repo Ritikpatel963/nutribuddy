@@ -391,6 +391,153 @@
         font-weight: 600;
         min-height: 1.2em;
     }
+
+    /* ── Q12 Diagnosed condition conditional selector ───────────────────── */
+    .qz-diag-followup {
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 12px;
+        padding: 14px 16px;
+        border: 1.5px solid #e6e1f0;
+        border-radius: 14px;
+        background: #faf8ff;
+    }
+    .qz-diag-followup.show { display: flex; }
+    .qz-diag-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
+    .qz-diag-select {
+        flex: 1 1 220px;
+        min-width: 180px;
+        padding: 11px 38px 11px 14px;
+        font-size: .92rem;
+        font-weight: 600;
+        color: #1e293b;
+        background-color: #fff;
+        border: 1.5px solid #e6e1f0;
+        border-radius: 12px;
+        cursor: pointer;
+        font-family: inherit;
+        outline: none;
+        appearance: none;
+        -webkit-appearance: none;
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237c3aed' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 14px center;
+    }
+    .qz-diag-select:focus {
+        border-color: #845ec2;
+        box-shadow: 0 0 0 4px rgba(132, 94, 194, .12);
+    }
+    .qz-diag-freq-wrap {
+        display: none;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .qz-diag-freq-wrap.show { display: inline-flex; }
+    .qz-diag-freq-btn {
+        border: 2px solid #e8e0f5;
+        border-radius: 999px;
+        padding: 8px 18px;
+        font-family: 'Nunito', sans-serif;
+        font-weight: 700;
+        font-size: .82rem;
+        color: #5c5075;
+        background: #fff;
+        cursor: pointer;
+        transition: all .18s ease;
+    }
+    .qz-diag-freq-btn:hover {
+        border-color: #c9b3f0;
+        background: #f8f4ff;
+    }
+    .qz-diag-freq-btn.selected {
+        background: linear-gradient(135deg, #9363e7, #c45ba0);
+        border-color: transparent;
+        color: #fff;
+        box-shadow: 0 3px 12px rgba(147, 99, 231, .3);
+    }
+    .qz-diag-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .qz-diag-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #ede9fe;
+        color: #4c1d95;
+        font-size: .82rem;
+        font-weight: 700;
+    }
+    .qz-diag-tag-remove {
+        border: none;
+        background: transparent;
+        color: #6d28d9;
+        font-size: .95rem;
+        font-weight: 800;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 2px;
+    }
+
+    /* ── Q37 What worries you most multi-select cards ────────────────────── */
+    .qz-worry-sub {
+        font-size: .84rem;
+        color: #64748b;
+        margin: 4px 0 12px;
+    }
+    .qz-worry-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .qz-worry-card {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 13px 16px;
+        border: 1.5px solid #e6e1f0;
+        border-radius: 14px;
+        background: #fff;
+        cursor: pointer;
+        user-select: none;
+        transition: border-color .18s, background .18s, box-shadow .18s;
+    }
+    .qz-worry-card:hover {
+        border-color: #c9b3f0;
+        background: #faf8ff;
+    }
+    .qz-worry-card.selected {
+        border-color: #845ec2;
+        background: #f5eeff;
+        box-shadow: 0 3px 12px rgba(132, 94, 194, .12);
+    }
+    .qz-worry-icon {
+        flex: 0 0 auto;
+        font-size: 1.45rem;
+        line-height: 1;
+    }
+    .qz-worry-title {
+        font-weight: 700;
+        font-size: .92rem;
+        color: #1e293b;
+        line-height: 1.3;
+    }
+    .qz-worry-desc {
+        font-size: .8rem;
+        color: #64748b;
+        margin-top: 2px;
+        line-height: 1.35;
+    }
 </style>
 
 <div class="qz-wrap">
@@ -421,13 +568,19 @@
 
         <div class="qz-main">
 
-            <div class="qz-stepper">
+            <div class="qz-stepper" role="tablist" aria-label="Questionnaire sections">
                 @php $stepCount = count($questions); $si = 1; @endphp
                 @foreach($questions as $sectionName => $sectionQuestions)
-                    <div class="qz-sp-step {{ $si === 1 ? 'active' : '' }}" id="qzSp{{ $si }}">
-                        <div class="qz-sp-ball">{{ $si }}</div>
-                        <div class="qz-sp-label">{{ Str::words($sectionName, 2, '') }}</div>
-                    </div>
+                    <button type="button"
+                            class="qz-sp-step {{ $si === 1 ? 'active' : '' }}"
+                            id="qzSp{{ $si }}"
+                            data-step="{{ $si }}"
+                            onclick="qzGoToStep({{ $si }})"
+                            aria-label="Step {{ $si }}: {{ $sectionName }}"
+                            @if($si === 1) aria-current="step" @endif>
+                        <span class="qz-sp-ball">{{ $si }}</span>
+                        <span class="qz-sp-label">{{ Str::words($sectionName, 2, '') }}</span>
+                    </button>
                     @if($si < $stepCount)
                         <div class="qz-sp-line"><div class="qz-sp-line-fill" id="qzLine{{ $si }}"></div></div>
                     @endif
@@ -445,8 +598,7 @@
             @php
                 $step = 1;
                 $stepEmojis = ['👶','🎯','🥗','💡','📊','🌟','🧩','📋'];
-                $ageEmojis  = ['👶','🧒','🧑','🧑','🧑'];
-                $ageLabels  = ['Toddler','Pre-School','Primary','Middle','Teen'];
+                $ageEmojis  = ['🧒','🧑','🧑‍🎓','🌟','🌟'];
                 $genderEmojis = ['👦','👧','🧒'];
             @endphp
 
@@ -469,7 +621,9 @@
                     $isAgeQ      = str_contains($ql, 'age') && $q->answer_type === 'Choice';
                     $isGenderQ   = str_contains($ql, 'gender') || str_contains($ql, 'sex');
                     $isMulti     = $q->answer_type === 'Multi'
-                        || (str_contains($ql, 'region') && str_contains($ql, 'cuisine'));
+                        || (str_contains($ql, 'region') && str_contains($ql, 'cuisine'))
+                        || $q->sort_order === 22
+                        || str_contains($ql, 'main goal');
                     // Q32: periods question — hidden until gender is known, default hidden
                     $isPeriodsQ  = $q->sort_order === 32
                         || str_contains($ql, 'periods started');
@@ -479,13 +633,167 @@
                     // Q26: visible signs — exclusive "none" options
                     $isVisibleSignsQ = $q->sort_order === 26
                         || str_contains($ql, 'visible signs');
+                    // Q37: worries card multi-select
+                    $isWorryQ = ($q->sort_order === 37)
+                        || str_contains($ql, 'biggest worry')
+                        || str_contains($ql, 'worries you most');
+                    // Q17/Q18: favourite & disliked foods multi-select + Other + exclusive last option
+                    $isFavouriteFoodsQ = ($q->sort_order === 17)
+                        || str_contains($ql, 'favourite')
+                        || str_contains($ql, 'must-have');
+                    $isDislikedFoodsQ = ($q->sort_order === 18)
+                        || str_contains($ql, 'disliked')
+                        || str_contains($ql, 'refused foods');
+                    // Q29: nutritional supplements Yes/No -> multi-select + Other + optional brand/dosage
+                    $isSupplementQ = ($q->sort_order === 29)
+                        || str_contains($ql, 'supplement');
                 @endphp
 
                 <div class="qz-question-block{{ $isPeriodsQ ? ' qz-hidden-for-boy' : '' }}"
                      data-qid="{{ $q->id }}"
                                          @if($isPeriodsQ) data-qz-periods-question style="{{ strtolower((string) ($child?->sex ?? '')) === 'girl' ? '' : 'display:none;' }}" @endif>
 
-                    @if($q->answer_type === 'Text' || $q->answer_type === 'Date' || $q->answer_type === 'Number')
+                    @if($isFavouriteFoodsQ || $isDislikedFoodsQ)
+                        @php
+                            $favExclusiveOpt = $isDislikedFoodsQ
+                                ? 'No specific food dislikes'
+                                : 'No specific favourite food';
+                            $favOtherPlaceholder = $isDislikedFoodsQ
+                                ? 'Please specify disliked foods (e.g. lauki, karela)'
+                                : 'Please specify favourite foods (e.g. paneer, idli, banana)';
+                            $favOptions = [
+                                'Fruits',
+                                'Vegetables',
+                                'Milk & dairy products',
+                                'Dal, pulses & sprouts',
+                                'Roti, rice & cereals',
+                                'Nuts & seeds',
+                                'Eggs',
+                                'Non-vegetarian foods',
+                                'Fast food & sweets',
+                                'Other (Please specify)',
+                                $favExclusiveOpt,
+                            ];
+                        @endphp
+                        <label class="qz-field-label">
+                            {{ $q->question }} <span style="color:#e84040">*</span>
+                            <span style="font-size:.7rem;color:#aaa;font-weight:500;margin-left:4px">(Select all that apply)</span>
+                        </label>
+                        <div class="qz-choice-row" id="favRow_{{ $q->id }}" data-qz-exclusive="{{ $favExclusiveOpt }}">
+                            @foreach($favOptions as $favOpt)
+                            <div class="qz-choice-chip"
+                                 data-val="{{ $favOpt }}"
+                                 @if($favOpt === $favExclusiveOpt) data-qz-exclusive-chip="true" @endif
+                                 onclick="qzFavSelectChip(this,'{{ $q->id }}')">
+                                {{ $favOpt }}
+                            </div>
+                            @endforeach
+                        </div>
+                        <div class="qz-diag-followup" id="favOtherWrap_{{ $q->id }}">
+                            <input type="text"
+                                   class="qz-text-input"
+                                   id="favOtherInput_{{ $q->id }}"
+                                   placeholder="{{ $favOtherPlaceholder }}"
+                                   oninput="qzFavSync('{{ $q->id }}')">
+                        </div>
+                        <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidFav_{{ $q->id }}" data-qz-json="true" required>
+
+                    @elseif($isSupplementQ)
+                        @php
+                            $supplementOptions = [
+                                'Multivitamins',
+                                'Vitamin D',
+                                'Vitamin B12',
+                                'Vitamin C',
+                                'Calcium',
+                                'Iron',
+                                'Omega-3 / DHA',
+                                'Protein powder / Health drinks',
+                                'Probiotics / Prebiotics',
+                                'Immunity supplements',
+                                'Brain & memory supplements',
+                                'Ayurvedic / Herbal supplements',
+                                'Other (Please specify)',
+                            ];
+                        @endphp
+                        <label class="qz-field-label">
+                            Is your child currently taking any nutritional supplements? <span style="color:#e84040">*</span>
+                        </label>
+                        <div class="qz-choice-row" id="suppYesNoRow_{{ $q->id }}">
+                            <div class="qz-choice-chip"
+                                 data-val="Yes"
+                                 onclick="qzSuppSelectYesNo('{{ $q->id }}','Yes',this)">Yes</div>
+                            <div class="qz-choice-chip"
+                                 data-val="No"
+                                 onclick="qzSuppSelectYesNo('{{ $q->id }}','No',this)">No</div>
+                        </div>
+                        <div class="qz-diag-followup" id="suppFollowup_{{ $q->id }}">
+                            <label class="qz-field-label">
+                                If yes, which supplements is your child taking? <span style="color:#e84040">*</span>
+                                <span style="font-size:.7rem;color:#aaa;font-weight:500;margin-left:4px">(Select all that apply)</span>
+                            </label>
+                            <div class="qz-choice-row" id="suppRow_{{ $q->id }}">
+                                @foreach($supplementOptions as $suppOpt)
+                                <div class="qz-choice-chip"
+                                     data-val="{{ $suppOpt }}"
+                                     onclick="qzSuppToggleChip(this,'{{ $q->id }}')">
+                                    {{ $suppOpt }}
+                                </div>
+                                @endforeach
+                            </div>
+                            <div id="suppOtherWrap_{{ $q->id }}" style="display:none;">
+                                <input type="text"
+                                       class="qz-text-input"
+                                       id="suppOtherInput_{{ $q->id }}"
+                                       placeholder="Please specify other supplement"
+                                       oninput="qzSuppSync('{{ $q->id }}')">
+                            </div>
+                            <div>
+                                <label class="qz-field-label" for="suppDetailsInput_{{ $q->id }}">
+                                    Supplement name, brand and daily dosage
+                                    <span class="qz-opt-tag">Optional</span>
+                                </label>
+                                <input type="text"
+                                       class="qz-text-input"
+                                       id="suppDetailsInput_{{ $q->id }}"
+                                       placeholder="e.g. Zincovit syrup, 5 ml once daily"
+                                       oninput="qzSuppSync('{{ $q->id }}')">
+                            </div>
+                        </div>
+                        <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidSupp_{{ $q->id }}" data-qz-scalar="true" required>
+
+                    @elseif($isWorryQ)
+                        @php
+                            $worryOptions = [
+                                ['icon' => '🤧', 'title' => 'Gets sick too often', 'desc' => 'Frequent colds, cough, fever — low immunity'],
+                                ['icon' => '🧠', 'title' => 'Focus & memory issues', 'desc' => 'Difficulty concentrating, poor academics'],
+                                ['icon' => '📏', 'title' => 'Height / weight concerns', 'desc' => 'Not growing as expected for age'],
+                                ['icon' => '🫁', 'title' => 'Digestive issues', 'desc' => 'Constipation, bloating, irregular stomach'],
+                                ['icon' => '⚡', 'title' => 'Low energy / always tired', 'desc' => 'Fatigue, lacks enthusiasm'],
+                                ['icon' => '✨', 'title' => 'Skin & hair issues', 'desc' => 'Dry skin, rashes, eczema'],
+                                ['icon' => '😴', 'title' => 'Sleep problems', 'desc' => 'Trouble falling or staying asleep'],
+                            ];
+                        @endphp
+                        <label class="qz-field-label">
+                            What worries you most? <span style="color:#e84040">*</span>
+                        </label>
+                        <div class="qz-worry-sub">Select all that apply</div>
+                        <div class="qz-worry-list" id="worryList_{{ $q->id }}">
+                            @foreach($worryOptions as $worry)
+                            <div class="qz-worry-card"
+                                 data-val="{{ $worry['title'] }}"
+                                 onclick="qzSelectWorryCard(this,'worryList_{{ $q->id }}','{{ $q->id }}')">
+                                <span class="qz-worry-icon" aria-hidden="true">{{ $worry['icon'] }}</span>
+                                <div>
+                                    <div class="qz-worry-title">{{ $worry['title'] }}</div>
+                                    <div class="qz-worry-desc">{{ $worry['desc'] }}</div>
+                                </div>
+                            </div>
+                            @endforeach
+                        </div>
+                        <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidWorry_{{ $q->id }}" required>
+
+                    @elseif($q->answer_type === 'Text' || $q->answer_type === 'Date' || $q->answer_type === 'Number')
 
                         {{-- HEIGHT --}}
                         @if($isHeight)
@@ -595,7 +903,6 @@
                                      onclick="qzSelectCard(this,'ageGrid_{{ $q->id }}','{{ $q->id }}',false)">
                                     <span class="qz-age-emoji">{{ $ageEmojis[$idx] ?? '🧒' }}</span>
                                     <span class="qz-age-range">{{ $opt }}</span>
-                                    <span class="qz-age-label">{{ $ageLabels[$idx] ?? '' }}</span>
                                 </div>
                                 @endforeach
                             </div>
@@ -620,9 +927,9 @@
                                 @if($isMulti)<span style="font-size:.7rem;color:#aaa;font-weight:500;margin-left:4px">(Select all that apply)</span>@endif
                             </label>
                             @php
-                                // Q26: exclusive options that clear all others when selected
-                                $exclusiveOpts = $isVisibleSignsQ
-                                    ? ['None of the above', 'Not sure']
+                                $exclusiveLookup = ['none', 'none of the above', 'not sure', 'no preference'];
+                                $exclusiveOpts = $isMulti
+                                    ? array_values(array_filter($opts, fn ($o) => in_array(strtolower(trim((string) $o)), $exclusiveLookup, true)))
                                     : [];
                             @endphp
                             <div class="qz-choice-row" id="choiceRow_{{ $q->id }}"
@@ -630,7 +937,7 @@
                                 @foreach($opts as $opt)
                                 <div class="qz-choice-chip"
                                      data-val="{{ $opt }}"
-                                     @if(in_array($opt, $exclusiveOpts)) data-qz-exclusive-chip="true" @endif
+                                     @if(in_array($opt, $exclusiveOpts, true)) data-qz-exclusive-chip="true" @endif
                                      onclick="qzSelectChip(this,'choiceRow_{{ $q->id }}','{{ $q->id }}',{{ $isMulti ? 'true' : 'false' }})">
                                     {{ $q->question === 'How often falls ill' ? str_replace(' yr', ' year', $opt) : $opt }}
                                 </div>
@@ -644,6 +951,8 @@
                             $qLowerStr = strtolower($q->question);
                             $isH2 = str_contains($qLowerStr, 'height');
                             $isW2 = str_contains($qLowerStr, 'weight');
+                            $isDiagnosedConditionQ = ($q->sort_order === 12)
+                                || str_contains($qLowerStr, 'diagnosed condition');
                         @endphp
 
                         @if($isH2)
@@ -746,6 +1055,52 @@
                             {{-- Hidden value sent in form data; filled by qzHandleFileChange --}}
                             <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidFile_{{ $q->id }}">
 
+                        @elseif($isDiagnosedConditionQ)
+                            @php
+                                $diagFoodItems = ['Fruit', 'Vegetables', 'Dal/pulses', 'Egg/Non Veg'];
+                            @endphp
+                            <label class="qz-field-label">
+                                {{ $q->question }} <span style="color:#e84040">*</span>
+                            </label>
+                            <div class="qz-choice-row" id="diagYesNoRow_{{ $q->id }}">
+                                <div class="qz-choice-chip"
+                                     data-val="Yes"
+                                     onclick="qzDiagSelectYesNo('{{ $q->id }}', 'Yes', this)">Yes</div>
+                                <div class="qz-choice-chip"
+                                     data-val="No"
+                                     onclick="qzDiagSelectYesNo('{{ $q->id }}', 'No', this)">No</div>
+                            </div>
+                            <div class="qz-diag-followup" id="diagFollowup_{{ $q->id }}">
+                                <div class="qz-diag-controls">
+                                    <select class="qz-diag-select"
+                                            id="diagFoodSelect_{{ $q->id }}"
+                                            aria-label="Select item"
+                                            onchange="qzDiagFoodChanged('{{ $q->id }}', this.value)">
+                                        <option value="">Select option...</option>
+                                        @foreach($diagFoodItems as $diagItem)
+                                            <option value="{{ $diagItem }}">{{ $diagItem }}</option>
+                                        @endforeach
+                                    </select>
+                                    <div class="qz-diag-freq-wrap" id="diagFreqWrap_{{ $q->id }}">
+                                        <button type="button"
+                                                class="qz-diag-freq-btn"
+                                                data-freq="Rarely"
+                                                onclick="qzDiagSelectFreq('{{ $q->id }}', 'Rarely')">Rarely</button>
+                                        <button type="button"
+                                                class="qz-diag-freq-btn"
+                                                data-freq="Daily"
+                                                onclick="qzDiagSelectFreq('{{ $q->id }}', 'Daily')">Daily</button>
+                                    </div>
+                                </div>
+                                <div class="qz-diag-tags" id="diagTags_{{ $q->id }}"></div>
+                            </div>
+                            <input type="hidden"
+                                   class="qz-form-field"
+                                   data-qid="{{ $q->id }}"
+                                   data-qz-scalar="true"
+                                   id="hidDiag_{{ $q->id }}"
+                                   required>
+
                         @else
                             <label class="qz-field-label">
                                 {{ $q->question }} <span style="color:#e84040">*</span>
@@ -755,9 +1110,7 @@
                         @endif
                     @endif
 
-                    @if(!$isHeight && !$isWeight)
-                        <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
-                    @endif
+                    <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
                 </div>
                 @endforeach
 
@@ -771,8 +1124,10 @@
                     @if($step < $stepCount)
                         <button class="qz-btn-next" type="button" onclick="qzGo({{ $step }}, {{ $step + 1 }})">Continue &#8594;</button>
                     @else
-                        <button class="qz-btn-submit" type="button" id="qzSubmitBtn" onclick="qzSubmit(this)">
-                            &#10024; {{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit &amp; Pay' }}
+                        <button class="qz-btn-submit" type="button" id="qzSubmitBtn"
+                                data-default-label="{{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit & Pay' }}"
+                                onclick="qzSubmit(this)">
+                            &#10024; {{ isset($skipPayment) && $skipPayment ? 'Submit' : 'Submit & Pay' }}
                         </button>
                     @endif
                 </div>
@@ -921,6 +1276,7 @@
         }
 
         state.valueCm = cm;
+        if (typeof hideErr === 'function') hideErr(qid);
         // Simpler: store as ft+in (cm) for ft mode, cm only for cm mode
         if (state.mode === 'cm') {
             hidEl.value = cm + ' cm';
@@ -994,6 +1350,7 @@
 
         // SUCCESS
         state.valueCm = cm;
+        if (typeof hideErr === 'function') hideErr(qid);
         if (state.mode === 'cm') {
             if (hidEl) hidEl.value = cm + ' cm';
         } else {
@@ -1192,5 +1549,5 @@ function qzRemoveFile(qid) {
     window.nutribuddyConfig = window.nutribuddyConfig || {};
     window.nutribuddyConfig.cashfreeEnv = '{{ config("services.cashfree.env", "sandbox") }}';
 </script>
-<script src="{{ asset('js/questionnaire.js') }}"></script>
+<script src="{{ asset('js/questionnaire.js') }}?v={{ filemtime(public_path('js/questionnaire.js')) }}"></script>
 @endsection

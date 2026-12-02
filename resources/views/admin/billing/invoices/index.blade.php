@@ -25,7 +25,9 @@
                     <a href="{{ route('admin.ecommerce.invoices.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
                 @endif
                 <a href="{{ route('admin.ecommerce.invoices.export', request()->query()) }}" class="btn btn-sm btn-success d-inline-flex align-items-center gap-1 text-white" title="Download Invoice Summary Excel">
-                    <iconify-icon icon="lucide:file-spreadsheet" class="text-md"></iconify-icon>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/>
+                    </svg>
                     Download Invoice Summary
                 </a>
             </form>
@@ -48,8 +50,7 @@
                         @forelse($orders as $order)
                             <tr>
                                 <td>
-                                    <a href="{{ route('admin.ecommerce.invoices.show', $order) }}" class="text-primary-600 fw-bold">#INV-{{ $order->order_number }}</a>
-                                    <a href="{{ route('admin.ecommerce.invoices.show', $order) }}" class="text-primary-600 fw-bold">{{ $order->invoice_number ?: ('#INV-' . $order->order_number) }}</a>
+                                    <a href="{{ route('admin.ecommerce.invoices.show', $order) }}" class="text-primary-600 fw-bold">{{ $order->display_invoice_number }}</a>
                                 </td>
                                 <td>{{ optional($order->placed_at)->format('d M Y') ?? $order->created_at->format('d M Y') }}</td>
                                 <td>
@@ -69,11 +70,20 @@
                                 </td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
-                                        <a href="{{ route('admin.ecommerce.invoices.show', $order) }}" class="w-32-px h-32-px bg-primary-light text-primary-600 rounded-circle d-flex align-items-center justify-content-center" title="View Details">
-                                            <iconify-icon icon="lucide:eye"></iconify-icon>
+                                        <a href="{{ route('admin.ecommerce.invoices.show', $order) }}" class="w-32-px h-32-px bg-primary-light text-primary-600 rounded-circle d-flex align-items-center justify-content-center" title="View Details" aria-label="View Invoice">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                                            </svg>
                                         </a>
-                                        <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}?print=1" target="_blank" class="w-32-px h-32-px bg-success-light text-success-600 rounded-circle d-flex align-items-center justify-content-center" title="Print Invoice">
-                                            <iconify-icon icon="lucide:printer"></iconify-icon>
+                                        <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}" class="w-32-px h-32-px bg-info-focus text-info-600 rounded-circle d-flex align-items-center justify-content-center" title="Download PDF" aria-label="Download Invoice PDF">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                                            </svg>
+                                        </a>
+                                        <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}?print=1" target="_blank" class="w-32-px h-32-px bg-success-light text-success-600 rounded-circle d-flex align-items-center justify-content-center" title="Print Invoice" aria-label="Print Invoice">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+                                            </svg>
                                         </a>
                                     </div>
                                 </td>
