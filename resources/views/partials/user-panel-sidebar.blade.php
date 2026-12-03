@@ -21,7 +21,7 @@
 </div>
 <div class="sidebar-nav-scroll" style="display:flex;flex:1;flex-direction:column;overflow-y:auto;">
     @php
-        $activeDietGroup = request()->routeIs('meal-plan', 'nutrition.index', 'supplement', 'child-profile', 'growth-signal', 'check-in');
+        $activeDietGroup = request()->routeIs('nutrition.index', 'supplement', 'child-profile', 'growth-signal', 'check-in');
         $activeAssessmentGroup = request()->routeIs('user.assessment.*');
         $activeOrdersGroup = request()->routeIs('userdashboard', 'wallet', 'order', 'user.orders.returns.*', 'user.invoices.*', 'user.product-subscriptions.*', 'user.reviews.*', 'user.support-tickets');
     @endphp
@@ -79,14 +79,6 @@
             <svg class="nav-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="nav-group-links" id="sidebarDietLinks" @if(!$activeDietGroup) hidden @endif>
-          <a href="{{ route('meal-plan') }}" class="nav-item {{ request()->routeIs('meal-plan') ? 'active' : '' }}" onclick="setActive(this)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-            </svg>
-           Meal Plan
-        </a>
-
           <a href="{{ route('nutrition.index') }}" class="nav-item {{ request()->routeIs('nutrition.index') ? 'active' : '' }}" onclick="setActive(this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>

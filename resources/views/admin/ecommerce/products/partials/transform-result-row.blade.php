@@ -1,9 +1,6 @@
 @php
     $resultImage = $result['image'] ?? '';
-    $fallbackImage = isset($transformDefaults) && count($transformDefaults) > 0
-        ? ($transformDefaults[$index % count($transformDefaults)]['image'] ?? 'img/immune.png')
-        : 'img/immune.png';
-    $resolvedImg = $transformImageUrl($resultImage, $fallbackImage);
+    $resolvedImg = $transformImageUrl($resultImage);
 @endphp
 <div class='transform-result-row border rounded-3 p-3 mb-3 bg-light'>
     <input type='hidden' name='transform_results[{{ $index }}][image]' data-field='image' value='{{ $resultImage }}'>

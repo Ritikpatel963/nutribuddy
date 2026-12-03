@@ -158,7 +158,7 @@ class SubmitQuestionnaireRequest extends FormRequest
                 $label = strtolower((string) $question->question);
                 $type = strtolower((string) $question->answer_type);
                 $isRegionQuestion = str_contains($label, 'region') && str_contains($label, 'cuisine');
-                $options = preg_split('/\s+\/\s+/', (string) $question->options_scale, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $options = preg_split('/\s+\/\s+|\s*[·•]\s*/u', (string) $question->options_scale, -1, PREG_SPLIT_NO_EMPTY) ?: [];
                 $options = array_values(array_filter(array_map('trim', $options), fn ($option) => $option !== '—'));
 
                 // Height (sort_order 5, "Current height") and weight (sort_order 4,

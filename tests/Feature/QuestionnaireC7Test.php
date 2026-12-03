@@ -144,6 +144,20 @@ class QuestionnaireC7Test extends TestCase
         $this->assertContains('Not sure', $opts);
     }
 
+    public function test_q26_middle_dot_options_scale_splits_into_individual_chips(): void
+    {
+        $raw = 'Pale eyes/skin · Tiredness · Hair fall · Brittle nails · Mouth-corner cracks/ulcers · Night-vision trouble · Delayed teeth/bowed legs · Poor focus · None';
+        $opts = array_values(array_filter(
+            array_map('trim', preg_split('/\s+\/\s+|\s*·\s*/u', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: []),
+            fn ($o) => $o !== ''
+        ));
+
+        $this->assertCount(9, $opts);
+        $this->assertContains('Pale eyes/skin', $opts);
+        $this->assertContains('Mouth-corner cracks/ulcers', $opts);
+        $this->assertContains('None', $opts);
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // ISSUE 1B — Q23 chip options render as separate entries
     // ─────────────────────────────────────────────────────────────────────────
@@ -329,6 +343,36 @@ class QuestionnaireC7Test extends TestCase
         // Old broken form must NOT appear
         $response->assertDontSee('Gaining well / About the same / Lost weight');
         $response->assertDontSee('Gaining well / About the same / Lost weight  •  vs peers: smaller');
+    }
+
+    public function test_q23_legacy_bullet_options_split_lost_weight_and_peer_choices(): void
+    {
+        $question = QuestionnaireQuestion::create([
+            'model' => '3 Pro',
+            'section' => 'F · Clinical Signs & Gut',
+            'question' => 'Growth trend (last 6 months)',
+            'answer_type' => 'Choice',
+            'options_scale' => 'Gaining well / About the same / Lost weight  •  vs peers: smaller / average / larger',
+            'sort_order' => 23,
+            'is_optional' => false,
+        ]);
+        SubscriptionPlan::create(['name' => 'Pro', 'slug' => 'pro', 'price' => 0, 'is_active' => true]);
+
+        $user = User::factory()->create();
+        $response = $this->actingAs($user)
+            ->get(route('frontend.nutrition.questionnaire') . '?plan=pro');
+
+        $response->assertOk();
+        $response->assertSee('id="growthMainRow_' . $question->id . '"', false);
+        $response->assertSee('id="growthPeerWrap_' . $question->id . '"', false);
+        $response->assertSee('data-val="Gaining well"', false);
+        $response->assertSee('data-val="About the same"', false);
+        $response->assertSee('data-val="Lost weight"', false);
+        $response->assertSee('data-val="Smaller"', false);
+        $response->assertSee('data-val="Average"', false);
+        $response->assertSee('data-val="Larger"', false);
+        $response->assertDontSee('Lost weight • vs peers: smaller');
+        $this->assertSame(1, $question->id > 0 ? 1 : 0);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -22,12 +22,12 @@
         <li><a href="{{ route('diet_chart') }}">Personalized Diet Chart</a></li>
         <li><a href="{{ route('testimonials') }}">Testimonials</a></li>
         <li><a href="{{ route('ingredients') }}">Ingredients</a></li>
+        <li><a href="{{ route('broadcast') }}">Podcast</a></li>
         @auth
-            @if(request()->is('user/*') || request()->routeIs('userdashboard', 'meal-plan', 'supplement', 'child-profile', 'growth-signal', 'check-in', 'order', 'wallet', 'nutrition.index', 'user.assessment.*', 'user.orders.*', 'user.invoices.*', 'user.reviews.*', 'user.support-tickets', 'personal-info', 'change-password', 'subscription', 'my-coupons'))
+            @if(request()->is('user/*') || request()->routeIs('userdashboard', 'supplement', 'child-profile', 'growth-signal', 'check-in', 'order', 'wallet', 'nutrition.index', 'user.assessment.*', 'user.orders.*', 'user.invoices.*', 'user.reviews.*', 'user.support-tickets', 'personal-info', 'change-password', 'subscription', 'my-coupons'))
             @unless(isset($isUserPanel) && $isUserPanel)
                 <li class="divider">|</li>
                 <li><a href="{{ route('userdashboard') }}">Overview</a></li>
-                <li><a href="{{ route('meal-plan') }}">Meal Plan</a></li>
                 <li><a href="{{ route('supplement') }}">Supplement</a></li>
                 <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
                 <li><a href="{{ route('growth-signal') }}">Growth Signals</a></li>
@@ -275,7 +275,6 @@
                 style="font-family:'Fredoka One',cursive;font-size:.7rem;color:var(--pk);padding:10px 6%;letter-spacing:1px;text-transform:uppercase;">
                 MAIN</li>
             <li><a href="{{ route('userdashboard') }}">Overview</a></li>
-            <li><a href="{{ route('meal-plan') }}">Meal Plan</a></li>
             <li><a href="{{ route('nutrition.index') }}">Nutrition</a></li>
             <li><a href="{{ route('supplement') }}">Supplement</a></li>
             <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
@@ -287,7 +286,7 @@
             <li class="mob-cat-title"
                 style="font-family:'Fredoka One',cursive;font-size:.7rem;color:var(--pk);padding:10px 6%;letter-spacing:1px;text-transform:uppercase;margin-top:12px;">
                 DIET CHART</li>
-            <li><a href="{{ route('meal-plan') }}">Meal Plan</a></li>
+            <li><a href="{{ route('nutrition.index') }}">Nutrition</a></li>
             <li><a href="{{ route('supplement') }}">Supplement</a></li>
             <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
 
@@ -331,6 +330,7 @@
         <li><a href="{{ route('diet_chart') }}">Personalized Diet Chart</a></li>
         <li><a href="{{ route('testimonials') }}">Testimonials</a></li>
         <li><a href="{{ route('ingredients') }}">Ingredients</a></li>
+        <li><a href="{{ route('broadcast') }}">Podcast</a></li>
     </ul>
     <div class="mobile-cta-wrap">
         <a href="{{ route('contact') }}">Contact Us</a>

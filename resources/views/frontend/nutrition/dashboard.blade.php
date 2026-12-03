@@ -170,7 +170,12 @@
                 <!-- HEIGHT -->
                 <div class="nf-bar-card">
                     <div class="nf-bar-header">
-                        <span class="nf-bar-label">📏 Height</span>
+                        <span class="nf-bar-label">
+                            <span class="nf-bar-icon" aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>
+                            </span>
+                            Height
+                        </span>
                         <span class="nf-badge nf-badge-{{ $heightStatusClass }}">{{ $heightStatus }}</span>
                     </div>
                     <div class="nf-bar-wrap">
@@ -189,7 +194,12 @@
                 <!-- WEIGHT -->
                 <div class="nf-bar-card">
                     <div class="nf-bar-header">
-                        <span class="nf-bar-label">⚖️ Weight</span>
+                        <span class="nf-bar-label">
+                            <span class="nf-bar-icon nf-bar-icon--weight" aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16c0 1.1-.9 2-2 2h-4a2 2 0 0 1-2-2"/><path d="m12 3 8 4-8 4-8-4 8-4Z"/><path d="M4 7v5c0 4 3.6 7 8 7s8-3 8-7V7"/></svg>
+                            </span>
+                            Weight
+                        </span>
                         <span class="nf-badge nf-badge-{{ $weightStatusClass }}">{{ $weightStatus }}</span>
                     </div>
                     <div class="nf-bar-wrap">
@@ -238,7 +248,9 @@
         <!-- STEP 3: WAITING FOR APPROVAL -->
         <div id="flow-step-3" class="flow-step">
             <div class="nf-approval-wrap">
-                <div class="nf-approval-icon">⏳</div>
+                <div class="nf-approval-icon" aria-hidden="true">
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>
+                </div>
                 <div class="nf-approval-title">Your plan is being reviewed</div>
                 <div class="nf-approval-sub">Our nutritionist is personalising {{ $childName }}'s 7-day meal plan. You'll be notified once it's approved and ready.</div>
 

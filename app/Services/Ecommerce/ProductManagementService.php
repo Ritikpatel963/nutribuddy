@@ -64,12 +64,23 @@ class ProductManagementService
         }
 
         unset($validated['product_attributes'], $validated['product_attribute_values'], $validated['variations']);
-        unset($validated['images'], $validated['card_image'], $validated['card_hover_image'], $validated['tag_images']);
+        unset(
+            $validated['images'],
+            $validated['card_image'],
+            $validated['card_hover_image'],
+            $validated['tag_images'],
+            $validated['primary_image_id'],
+            $validated['make_uploaded_primary'],
+            $validated['remove_card_image'],
+            $validated['remove_card_hover_image']
+        );
         unset($validated['combo_items'], $validated['has_custom_subscriptions'], $validated['subscription_plans']);
+        unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
         $this->content->unsetTransformSectionFields($validated);
 
         DB::transaction(function () use ($validated, $request, $hasVariations, $variations, $parentStockQty) {
             $product = Product::create($validated);
+            $this->syncProductIngredients($product, $request);
             $this->syncComboItems($product, $request);
             $this->syncSubscriptionPlans($product, $request);
             $this->content->storeProductCardImages($request, $product);
@@ -220,8 +231,18 @@ class ProductManagementService
         }
 
         unset($validated['product_attributes'], $validated['product_attribute_values'], $validated['variations']);
-        unset($validated['images'], $validated['card_image'], $validated['card_hover_image'], $validated['tag_images']);
+        unset(
+            $validated['images'],
+            $validated['card_image'],
+            $validated['card_hover_image'],
+            $validated['tag_images'],
+            $validated['primary_image_id'],
+            $validated['make_uploaded_primary'],
+            $validated['remove_card_image'],
+            $validated['remove_card_hover_image']
+        );
         unset($validated['combo_items'], $validated['has_custom_subscriptions'], $validated['subscription_plans']);
+        unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
         $this->content->unsetProblemSolutionFields($validated);
         $this->content->unsetTransformSectionFields($validated);
 
@@ -229,12 +250,12 @@ class ProductManagementService
 
         DB::transaction(function () use ($product, $validated, $request, $hasVariations, $variations, $parentStockQty, $taxRateChanged) {
             $product->update($validated);
+            $this->syncProductIngredients($product, $request);
             $this->syncComboItems($product, $request);
             $this->syncSubscriptionPlans($product, $request, $taxRateChanged);
             $this->content->storeProductCardImages($request, $product);
 
             $product->update(['tags' => $this->content->prepareProductTags($request)]);
-            $this->content->saveProblemSolutionContent($request, $product);
             $this->content->saveTransformSectionContent($request, $product);
             $this->content->saveBenefitsCardsContent($request, $product);
             $this->content->saveProblemSectionContent($request, $product);
@@ -269,15 +290,32 @@ class ProductManagementService
                 ]
             );
 
+            // Update primary selection on existing gallery images if requested
+            $requestedPrimaryId = $request->input('primary_image_id');
+            if ($requestedPrimaryId && $product->images()->where('id', $requestedPrimaryId)->exists()) {
+                $product->images()->update(['is_primary' => false]);
+                $product->images()->where('id', $requestedPrimaryId)->update(['is_primary' => true]);
+            }
+
             // Handle Additional Image Uploads
             if ($request->hasFile('images')) {
+                $currentPrimary = $product->images()->where('is_primary', true)->first();
+                $currentPrimaryMissing = ! $currentPrimary
+                    || (! Str::startsWith($currentPrimary->image_path, ['img/', 'assets/', 'http://', 'https://'])
+                        && ! Storage::disk('public')->exists($currentPrimary->image_path));
+                $promoteUploaded = $request->boolean('make_uploaded_primary') || $currentPrimaryMissing;
+
+                if ($promoteUploaded) {
+                    $product->images()->update(['is_primary' => false]);
+                }
+
                 $lastSortOrder = $product->images()->max('sort_order') ?? -1;
                 foreach ($request->file('images') as $index => $image) {
                     $path = $image->store('products', 'public');
                     ProductImage::create([
                         'product_id' => $product->id,
                         'image_path' => $path,
-                        'is_primary' => ! $product->images()->where('is_primary', true)->exists() && $index === 0,
+                        'is_primary' => $promoteUploaded && $index === 0,
                         'sort_order' => $lastSortOrder + $index + 1,
                     ]);
                 }
@@ -374,9 +412,23 @@ class ProductManagementService
 
     public function deleteImage(ProductImage $image): RedirectResponse
     {
+        $productId = $image->product_id;
+        $wasPrimary = (bool) $image->is_primary;
+
         Storage::disk('public')->delete($image->image_path);
 
         $image->delete();
+
+        if ($wasPrimary) {
+            $nextImage = ProductImage::where('product_id', $productId)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->first();
+            if ($nextImage) {
+                $nextImage->update(['is_primary' => true]);
+            }
+        }
+
         $this->forgetStorefrontCatalogCache();
 
         return back()->with('success', 'Image removed successfully.');
@@ -518,6 +570,22 @@ class ProductManagementService
         if (! empty($toDelete)) {
             ProductSubscriptionPlan::whereIn('id', $toDelete)->delete();
         }
+    }
+
+    private function syncProductIngredients(Product $product, Request $request): void
+    {
+        if (! $request->boolean('ingredient_ids_present')) {
+            return;
+        }
+
+        $ingredientIds = collect($request->input('ingredient_ids', []))
+            ->filter(fn ($id) => is_numeric($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $product->ingredients()->sync($ingredientIds);
     }
 
     public function uniqueProductSlug(string $name, ?int $ignoreProductId = null, ?string $customSlug = null): string

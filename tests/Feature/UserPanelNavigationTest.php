@@ -23,6 +23,7 @@ class UserPanelNavigationTest extends TestCase
         $this->assertStringNotContainsString('Meal Plan', $matches[1]);
         $this->assertStringNotContainsString('Growth Signals', $matches[1]);
         $this->assertStringContainsString('Overview', $response->getContent());
+        $this->assertStringNotContainsString('Meal Plan', $response->getContent());
     }
 
     public function test_dashboard_header_does_not_show_the_quarterly_check_in_button(): void
@@ -56,7 +57,7 @@ class UserPanelNavigationTest extends TestCase
             route('product'),
             route('order'),
             route('my-coupons'),
-            route('meal-plan'),
+            route('nutrition.index'),
         ], $matches[1]);
         $this->assertSame(4, substr_count(implode('', $matches[0]), 'class="qa-icon"'));
     }

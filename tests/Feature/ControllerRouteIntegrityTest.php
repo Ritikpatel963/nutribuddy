@@ -62,7 +62,7 @@ class ControllerRouteIntegrityTest extends TestCase
     {
         $pageRoutes = [
             'userdashboard', 'wallet', 'order', 'user.orders.returns.index', 'user.invoices.index',
-            'user.reviews.index', 'user.support-tickets', 'meal-plan', 'nutrition.index', 'supplement',
+            'user.reviews.index', 'user.support-tickets', 'nutrition.index', 'supplement',
             'child-profile', 'growth-signal', 'check-in', 'user.assessment.index', 'personal-info',
             'change-password', 'subscription', 'my-coupons',
         ];

@@ -121,10 +121,10 @@
                 <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; position:relative; overflow:visible !important; z-index:1001;">
                     @if(!empty($child))
                         <div style="position:relative; display:inline-block; overflow:visible !important; z-index:1002;" id="downloadPdfDropdownWrap">
-                            <button type="button" id="btnDownloadPdf" class="btn btn-primary" onclick="togglePdfDownloadMenu(event)" style="background:#7B2CBF; color:white; border:none; border-radius:10px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 3px 10px rgba(123,44,191,0.2);">
-                                📥 Download PDF <span style="font-size:10px; margin-left:2px;">▼</span>
+                            <button type="button" id="btnDownloadPdf" class="nutri-action-btn nutri-action-btn--pdf" onclick="togglePdfDownloadMenu(event)">
+                                Download PDF <span style="font-size:10px; margin-left:2px;">▼</span>
                             </button>
-                            <div id="pdfDownloadDropdown" style="display:none; position:absolute; right:0; top:calc(100% + 8px); background:white; border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,0.25); border:1px solid #e2e8f0; min-width:280px; z-index:999999; padding:8px 0;">
+                            <div id="pdfDownloadDropdown" style="display:none; position:absolute; right:0; top:calc(100% + 8px); background:white; border-radius:14px; box-shadow:0 14px 40px rgba(26,10,62,0.16); border:1.5px solid #ebe4f7; min-width:280px; z-index:999999; padding:8px 0;">
                                 <a id="pdfDownloadActiveDayLink" href="{{ route('child.diet-chart.download-pdf', ['child' => $child->id, 'day_index' => $activeDayIndex ?? 0]) }}" style="display:flex; flex-direction:column; padding:10px 16px; text-decoration:none; color:#333; border-bottom:1px solid #f0f0f0; transition:background 0.15s;" onmouseover="this.style.background='#F3E8FF'" onmouseout="this.style.background='white'">
                                     <span style="font-weight:700; font-size:13px; color:#7B2CBF;">📄 Download Selected Day</span>
                                     <span id="pdfActiveDayLabel" style="font-size:11px; color:#666; margin-top:2px;">Day {{ ($activeDayIndex ?? 0) + 1 }} ({{ $activeDayLabel ?? 'Today' }})</span>
@@ -143,13 +143,13 @@
                         </div>
                     @endif
                     @if((!empty($shoppingList) || !empty($shoppingListsData)) && \App\Support\PlanAccess::allows($planSlug ?? 'basic', 'shopping_list'))
-                        <button type="button" class="btn btn-success" style="background:#2E7D32; color:white; border:none; border-radius:10px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer;" onclick="openShoppingListModal()">
-                            🛒 Shopping List
+                        <button type="button" class="nutri-action-btn nutri-action-btn--shop" onclick="openShoppingListModal()">
+                            Shopping List
                         </button>
                     @endif
                     @if(!empty($healthScore) && \App\Support\PlanAccess::allows($planSlug ?? 'basic', 'health_score'))
-                        <button type="button" class="btn btn-info" style="background:#4CAF50; color:white; border:none; border-radius:10px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer;" onclick="openHealthScoreModal()">
-                            💚 Score: {{ $healthScore['total'] }}/100
+                        <button type="button" class="nutri-action-btn nutri-action-btn--score" onclick="openHealthScoreModal()">
+                            Score: {{ $healthScore['total'] }}/100
                         </button>
                     @endif
                 </div>
@@ -325,10 +325,10 @@
                     </div>
                     @else
                     {{-- No ICMR target covers this child at all: show consumed values without progress bars --}}
-                    <div style="padding: 12px 0; font-size: 0.9rem; color: var(--muted); font-weight: 600;">
+                    <div class="nutri-target-notice">
                         Target not available — showing planned values only.
                     </div>
-                    <div class="macro-bars">
+                    <div class="macro-bars macro-bars--plain">
                         <div class="macro-bar-item">
                             <div class="macro-bar-labels">
                                 <span class="macro-name">Calories</span>
@@ -466,7 +466,7 @@
                                                 @else
                                                     <button type="button" class="btn-recipe-action locked"
                                                         style="background:#f3f3f3; color:#777; border:1px solid #ddd; border-radius:5px; padding:2px 8px; font-size:11px; cursor:pointer;"
-                                                        onclick="event.stopPropagation(); alert('Step-by-step recipes are available on Pro and Premium plans!')">
+                                                        onclick="event.stopPropagation(); nbAlert('Step-by-step recipes are available on Pro and Premium plans!', { title: 'Pro & Premium Feature', type: 'info', okText: 'Got it' })">
                                                         🔒 Recipe (Pro/Premium)
                                                     </button>
                                                 @endif
@@ -484,7 +484,7 @@
                         </div>{{-- /.food-day-panel --}}
                     @endforeach
                 @else
-                    <div class="meal-section">
+                    <div class="meal-section meal-section--empty">
                         <div class="meal-header">
                             <div class="meal-info">
                                 <h3>No Diet Plan Found</h3>
@@ -846,8 +846,8 @@
                         $weightBadgeColor = '#dc2626';
                     } else {
                         $weightBadgeText  = 'On track ✓';
-                        $weightBadgeBg    = '#ecfccb';
-                        $weightBadgeColor = '#4d7c0f';
+                        $weightBadgeBg    = '#e7f8ef';
+                        $weightBadgeColor = '#15803d';
                     }
                 }
 
@@ -867,12 +867,12 @@
                         $heightBadgeColor = '#b45309';
                     } elseif ($initH > 0 && $currentHeight > $targetHeight * 1.02) {
                         $heightBadgeText  = 'Above range';
-                        $heightBadgeBg    = '#fee2e2';
-                        $heightBadgeColor = '#dc2626';
+                        $heightBadgeBg    = '#ffe4ef';
+                        $heightBadgeColor = '#be185d';
                     } else {
                         $heightBadgeText  = 'On track ✓';
-                        $heightBadgeBg    = '#ecfccb';
-                        $heightBadgeColor = '#4d7c0f';
+                        $heightBadgeBg    = '#e7f8ef';
+                        $heightBadgeColor = '#15803d';
                     }
                 }
 
@@ -884,91 +884,120 @@
                 }
             @endphp
 
-            <div class="nutri-card" style="margin-top: 30px; margin-bottom: 24px; border: 2px solid var(--pu); box-shadow: 0 8px 20px rgba(132, 94, 194, 0.1);">
-                <div style="margin-bottom: 24px;">
-                    <h2 style="font-family: 'Nunito', sans-serif; color: var(--dk); font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; line-height: 1.3;">Here's what {{ $child->name ?? 'your child' }} needs — and where they are</h2>
-                    <p style="font-size: 0.9rem; color: var(--muted); font-weight: 500;">Worked out from current measurements</p>
+            <div class="nutri-assessment-card">
+                <div class="nutri-assessment-head">
+                    <h2 class="nutri-assessment-title">Here's what {{ $child->name ?? 'your child' }} needs — and where they are</h2>
+                    <p class="nutri-assessment-sub">Worked out from current measurements</p>
                 </div>
 
-                <h3 style="font-family: 'Nunito', sans-serif; margin-bottom: 16px; color: var(--dk); font-size: 1rem; font-weight: 600;">Healthy targets for their age</h3>
+                <h3 class="nutri-assessment-eyebrow">Healthy targets for their age</h3>
 
                 {{-- Height card --}}
-                <div style="background: #fff; border: 1.5px solid var(--border); border-radius: 20px; padding: 24px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.02);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-                        <div style="font-weight: 600; color: var(--dk); font-size: 1rem;">📏 Height</div>
+                <div class="nf-bar-card">
+                    <div class="nf-bar-header">
+                        <span class="nf-bar-label">
+                            <span class="nf-bar-icon" aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>
+                            </span>
+                            Height
+                        </span>
                         @if($heightAvailable)
-                        <div style="background: {{ $heightBadgeBg }}; color: {{ $heightBadgeColor }}; font-weight: 700; font-size: 0.8rem; padding: 4px 12px; border-radius: 20px;">{{ $heightBadgeText }}</div>
+                        <span class="nf-badge" style="background: {{ $heightBadgeBg }}; color: {{ $heightBadgeColor }};">{{ $heightBadgeText }}</span>
                         @endif
                     </div>
                     @if($heightAvailable)
-                    <div style="position: relative; height: 16px; margin-bottom: 8px; border-radius: 8px; background: linear-gradient(to right, #a3e635, #fef08a);">
-                        <div style="position: absolute; left: {{ $currHpct }}%; top: -6px; bottom: -6px; width: 4px; background: #1e293b; border-radius: 2px; transform: translateX(-50%); z-index: 2;"></div>
-                    </div>
-                    <div style="position: relative; height: 24px; font-weight: 600; color: var(--muted); font-size: 0.85rem;">
-                        <span style="position: absolute; left: 0;">{{ $heightMin }} cm</span>
-                        <span style="position: absolute; left: {{ $currHpct }}%; transform: translateX(-50%); color: var(--dk); font-weight: 600;">{{ $child->name ?? 'Child' }} {{ $currentHeight }} cm</span>
-                        <span style="position: absolute; right: 0;">{{ $heightMax }} cm</span>
+                    <div class="nf-bar-wrap">
+                        <div class="nf-bar-track">
+                            <div class="nf-bar-fill" style="width: {{ $currHpct }}%;"></div>
+                            <div class="nf-bar-marker" style="left: {{ $currHpct }}%;"></div>
+                        </div>
+                        <div class="nf-bar-labels">
+                            <span>{{ $heightMin }} cm</span>
+                            <span class="nf-bar-current">{{ $child->name ?? 'Child' }} {{ $currentHeight }} cm</span>
+                            <span>{{ $heightMax }} cm</span>
+                        </div>
                     </div>
                     @else
-                    <div style="font-size: 0.85rem; color: var(--muted); font-weight: 600;">Not provided</div>
+                    <div style="font-size: 0.85rem; color: var(--muted); font-weight: 700;">Not provided</div>
                     @endif
                 </div>
 
                 {{-- Weight card --}}
-                <div style="background: #fff; border: 1.5px solid var(--border); border-radius: 20px; padding: 24px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.02);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-                        <div style="font-weight: 600; color: var(--dk); font-size: 1rem;">⚖️ Weight</div>
+                <div class="nf-bar-card">
+                    <div class="nf-bar-header">
+                        <span class="nf-bar-label">
+                            <span class="nf-bar-icon nf-bar-icon--weight" aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16c0 1.1-.9 2-2 2h-4a2 2 0 0 1-2-2"/><path d="m12 3 8 4-8 4-8-4 8-4Z"/><path d="M4 7v5c0 4 3.6 7 8 7s8-3 8-7V7"/></svg>
+                            </span>
+                            Weight
+                        </span>
                         @if($weightAvailable)
-                        <div style="background: {{ $weightBadgeBg }}; color: {{ $weightBadgeColor }}; font-weight: 700; font-size: 0.8rem; padding: 4px 12px; border-radius: 20px;">{{ $weightBadgeText }}</div>
+                        <span class="nf-badge" style="background: {{ $weightBadgeBg }}; color: {{ $weightBadgeColor }};">{{ $weightBadgeText }}</span>
                         @endif
                     </div>
                     @if($weightAvailable)
-                    <div style="position: relative; height: 16px; margin-bottom: 8px; border-radius: 8px; background: linear-gradient(to right, #a3e635, #fef08a);">
-                        <div style="position: absolute; left: {{ $currWpct }}%; top: -6px; bottom: -6px; width: 4px; background: #1e293b; border-radius: 2px; transform: translateX(-50%); z-index: 2;"></div>
-                    </div>
-                    <div style="position: relative; height: 24px; font-weight: 600; color: var(--muted); font-size: 0.85rem;">
-                        <span style="position: absolute; left: 0;">{{ $weightMin }} kg</span>
-                        <span style="position: absolute; left: {{ $currWpct }}%; transform: translateX(-50%); color: var(--dk); font-weight: 600;">{{ $child->name ?? 'Child' }} {{ $currentWeight }} kg</span>
-                        <span style="position: absolute; right: 0;">{{ $weightMax }} kg</span>
+                    <div class="nf-bar-wrap">
+                        <div class="nf-bar-track">
+                            <div class="nf-bar-fill" style="width: {{ $currWpct }}%;"></div>
+                            <div class="nf-bar-marker" style="left: {{ $currWpct }}%;"></div>
+                        </div>
+                        <div class="nf-bar-labels">
+                            <span>{{ $weightMin }} kg</span>
+                            <span class="nf-bar-current">{{ $child->name ?? 'Child' }} {{ $currentWeight }} kg</span>
+                            <span>{{ $weightMax }} kg</span>
+                        </div>
                     </div>
                     @else
-                    <div style="font-size: 0.85rem; color: var(--muted); font-weight: 600;">Not provided</div>
+                    <div style="font-size: 0.85rem; color: var(--muted); font-weight: 700;">Not provided</div>
                     @endif
                 </div>
 
                 @php
                     $calsPct = $hasEnergy ? min(100, ($initialConsumedCals / $targetCals) * 100) : null;
                     $energyStateBadge = ($calsPct === null) ? null : ($calsPct < 80 ? 'Needs a boost' : 'On track ✓');
-                    $energyStateColor = ($calsPct === null) ? '#f3f4f6' : ($calsPct < 80 ? '#fef3c7' : '#ecfccb');
-                    $energyStateText  = ($calsPct === null) ? '#6b7280' : ($calsPct < 80 ? '#b45309' : '#4d7c0f');
+                    $energyStateColor = ($calsPct === null) ? '#f3f4f6' : ($calsPct < 80 ? '#fef3c7' : '#e7f8ef');
+                    $energyStateText  = ($calsPct === null) ? '#6b7280' : ($calsPct < 80 ? '#b45309' : '#15803d');
                 @endphp
-                <div style="background: #fff; border: 1.5px solid var(--border); border-radius: 20px; padding: 24px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.02);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-                        <div style="font-weight: 600; color: var(--dk); font-size: 1rem;">⚡ Daily energy</div>
+                <div class="nf-bar-card">
+                    <div class="nf-bar-header">
+                        <span class="nf-bar-label">
+                            <span class="nf-bar-icon nf-bar-icon--energy" aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                            </span>
+                            Daily energy
+                        </span>
                         @if($energyStateBadge !== null)
-                        <div id="energyBadge" style="background: {{ $energyStateColor }}; color: {{ $energyStateText }}; font-weight: 700; font-size: 0.8rem; padding: 4px 12px; border-radius: 20px;">{{ $energyStateBadge }}</div>
+                        <span id="energyBadge" class="nf-badge" style="background: {{ $energyStateColor }}; color: {{ $energyStateText }};">{{ $energyStateBadge }}</span>
                         @endif
                     </div>
                     @if($hasEnergy)
-                    <div style="position: relative; height: 16px; margin-bottom: 12px; border-radius: 8px; background: #e5e7eb; overflow: hidden;">
-                        <div id="energyBarFill" style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ $calsPct }}%; background: var(--or); border-radius: 8px; transition: width 0.3s ease;"></div>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 0.85rem;">
-                        <span style="color: var(--muted);">Now ≈ <span style="color: var(--dk); font-weight: 700;" id="calsConsumedEnergyCard">{{ $initialConsumedCals }}</span> <span style="color: var(--dk); font-weight: 700;">kcal</span></span>
-                        <span style="color: var(--muted);">Needs <span style="color: var(--dk); font-weight: 700;">{{ $targetCals }} kcal</span></span>
+                    <div class="nf-bar-wrap">
+                        <div class="nf-bar-track">
+                            <div id="energyBarFill" class="nf-bar-fill nf-bar-fill--energy" style="width: {{ $calsPct }}%;"></div>
+                        </div>
+                        <div class="nf-bar-labels">
+                            <span>Now ≈ <strong id="calsConsumedEnergyCard" style="color: var(--dk2, #1A0A3E);">{{ $initialConsumedCals }} kcal</strong></span>
+                            <span>Needs <strong style="color: var(--dk2, #1A0A3E);">{{ $targetCals }} kcal</strong></span>
+                        </div>
                     </div>
                     @else
-                    <div style="font-size: 0.85rem; color: var(--muted); font-weight: 600;">Target not available</div>
+                    <div style="font-size: 0.85rem; color: var(--muted); font-weight: 700;">Target not available</div>
                     @endif
                 </div>
 
                 @if($planState !== 'approved')
-                    <div style="display: block; text-align: center; width: 100%; padding: 16px; background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #fff; border-radius: 14px; font-family: 'Fredoka One', cursive; font-size: 1.1rem; box-shadow: 0 4px 15px rgba(251, 191, 36, 0.35);">
-                        ⏳ Pending Approval
+                    <div class="nutri-pending-banner">
+                        <div class="nutri-pending-icon" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>
+                        </div>
+                        <div class="nutri-pending-copy">
+                            <div class="nutri-pending-heading">
+                                <span class="nutri-pending-title">Pending Approval</span>
+                                <span class="nutri-pending-pill">In Review</span>
+                            </div>
+                            <p class="nutri-pending-desc">Your diet plan is under review by our nutritionist. It will be generated soon.</p>
+                        </div>
                     </div>
-                    <p style="text-align: center; font-size: 0.85rem; color: var(--muted); margin-top: 10px; font-weight: 600;">
-                        Your diet plan is under review by our nutritionist. It will be generated soon.
-                    </p>
                 @endif
             </div>
 
@@ -1446,17 +1475,17 @@ function copyShoppingList() {
     if (!textEl) return;
     const text = textEl.textContent.trim();
     if (!text) {
-        alert('No ingredients to copy for this selection.');
+        nbAlert('No ingredients to copy for this selection.', { title: 'Nothing to Copy', type: 'warning' });
         return;
     }
     if (navigator.clipboard) {
         navigator.clipboard.writeText(text).then(() => {
-            alert('Shopping list copied to clipboard!');
+            nbAlert('Shopping list copied to clipboard!', { title: 'Copied!', type: 'success' });
         }).catch(() => {
-            prompt('Copy your shopping list:', text);
+            nbAlert('Copy your shopping list below:', { title: 'Copy Shopping List', type: 'info', copyText: text, okText: 'Done' });
         });
     } else {
-        prompt('Copy your shopping list:', text);
+        nbAlert('Copy your shopping list below:', { title: 'Copy Shopping List', type: 'info', copyText: text, okText: 'Done' });
     }
 }
 

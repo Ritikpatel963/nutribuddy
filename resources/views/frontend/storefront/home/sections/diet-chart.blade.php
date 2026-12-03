@@ -35,7 +35,7 @@
                                             $isWeight = str_contains(strtolower((string) $question->question), 'weight');
                                             $isMeasurement = $isHeight || $isWeight;
                                             $isOptional = $question->is_optional || $isMeasurement;
-                                            $options = preg_split('/\s+\/\s+/', (string) $question->options_scale, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                                            $options = preg_split('/\s+\/\s+|\s*[·•]\s*/u', (string) $question->options_scale, -1, PREG_SPLIT_NO_EMPTY) ?: [];
                                             $options = array_values(array_filter($options, fn ($option) => trim($option) !== '—'));
                                             $inputType = str_contains($type, 'date') ? 'date' : (str_contains($type, 'number') ? 'number' : 'text');
                                             $conditionalVegan = str_contains(strtolower((string) $question->only_ask_if), 'vegan');
@@ -182,7 +182,7 @@
         window.nutribuddyConfig = {
             paymentCreateRoute: @json(route('diet.payment.create')),
             paymentVerifyRoute: @json(route('diet.payment.verify')),
-            mealPlanRoute: @json(route('meal-plan')),
+            mealPlanRoute: @json(route('nutrition.index')),
             csrfToken: @json(csrf_token()),
             cashfreeEnv: @json(\App\Services\Payments\CashfreePaymentService::resolveEnvironment()),
             defaultPaymentGateway: 'cashfree'

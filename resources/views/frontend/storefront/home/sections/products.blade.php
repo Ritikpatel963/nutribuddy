@@ -89,24 +89,18 @@
                         ->all();
                     $cardPrice = (float) ($selectedVariant?->display_price ?? $product->display_price);
                     $cardComparePrice = (float) ($selectedVariant?->display_compare_price ?? $product->display_compare_price ?? 0);
-                    $fallbackDefaultImage = $product->primaryImage ?: $product->images->first();
-                    $fallbackHoverImage = $product->images
-                        ->where('id', '!=', $fallbackDefaultImage?->id)
-                        ->first() ?: $fallbackDefaultImage;
-                    $defaultImagePath = $product->card_image_path ?: $fallbackDefaultImage?->image_path;
-                    $hoverImagePath = $product->card_hover_image_path ?: ($fallbackHoverImage?->image_path ?: $defaultImagePath);
+                    $defaultImageUrl = $product->defaultCardImageUrl('img/product2.png');
+                    $hoverImageUrl = $product->hoverCardImageUrl('img/product2.png');
                 @endphp
                 <div class="pc pc-{{ $catSlug }} {{ $selectedVariant ? 'has-variants' : 'no-variants' }}"
                     data-selected-variant-id="{{ $selectedVariant?->id }}" data-selected-variant-label="{{ $selectedLabel }}"
                     data-variants='{{ json_encode($frontendVariants, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}'>
                     <div class="pc-head pc-head-{{ $catSlug }}">
                         <a href="{{ route('product.show', $product->slug) }}" class="pc-emoji p-image">
-                            @if ($defaultImagePath)
-                                <img src="{{ asset('storage/' . $defaultImagePath) }}" alt="{{ $product->name }}"
-                                    class="default-img" loading="lazy" decoding="async">
-                                <img src="{{ asset('storage/' . $hoverImagePath) }}" alt="{{ $product->name }}" class="hover-img"
-                                    loading="lazy" decoding="async">
-                            @endif
+                            <img src="{{ $defaultImageUrl }}" alt="{{ $product->name }}"
+                                class="default-img" loading="lazy" decoding="async">
+                            <img src="{{ $hoverImageUrl }}" alt="{{ $product->name }}" class="hover-img"
+                                loading="lazy" decoding="async">
                         </a>
                         @if ($product->is_featured)
                             <div class="pc-badge">Best Seller</div>

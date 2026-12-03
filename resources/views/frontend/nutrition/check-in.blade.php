@@ -137,7 +137,7 @@
         <p class="ci-success-body">{{ $child->name }}'s measurements and answers are now in the progress history.</p>
         <div class="ci-success-actions">
             <a href="{{ route('growth-signal') }}" class="ci-goto-btn">View Health Scores →</a>
-            <a href="{{ route('meal-plan') }}" class="ci-goto-btn ci-goto-outline">View Meal Plan →</a>
+            <a href="{{ route('nutrition.index') }}" class="ci-goto-btn ci-goto-outline">View Diet Chart →</a>
         </div>
     </div>
 
@@ -190,8 +190,8 @@
     @else
         <div class="ci-empty-state">
             <h2>No child assessment found</h2>
-            <p>Create a child profile and complete an assessment before recording a quarterly check-in.</p>
-            <a class="ci-goto-btn" href="{{ route('child-profile.create') }}">Create Child Profile</a>
+            <p>Complete a diet chart assessment first to create your child's profile and record quarterly check-ins.</p>
+            <a class="ci-goto-btn" href="{{ route('diet_chart') }}#pricing">Start Diet Chart Assessment</a>
         </div>
     @endif
 

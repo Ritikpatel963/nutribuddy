@@ -1,27 +1,3 @@
-@if (session('success'))
-    <div class="alert alert-success bg-success-50 text-success-700 border-success-200 alert-dismissible fade show radius-8 mb-20 d-flex align-items-center gap-2" role="alert">
-        <iconify-icon icon="lucide:check-circle" class="fs-5 flex-shrink-0 text-success"></iconify-icon>
-        <div class="flex-grow-1">{{ session('success') }}</div>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
-
-@if (session('error'))
-    <div class="alert alert-danger bg-danger-50 text-danger-700 border-danger-200 alert-dismissible fade show radius-8 mb-20 d-flex align-items-center gap-2" role="alert">
-        <iconify-icon icon="lucide:alert-circle" class="fs-5 flex-shrink-0 text-danger"></iconify-icon>
-        <div class="flex-grow-1">{{ session('error') }}</div>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
-
-@if (session('warning'))
-    <div class="alert alert-warning bg-warning-50 text-warning-700 border-warning-200 alert-dismissible fade show radius-8 mb-20 d-flex align-items-center gap-2" role="alert">
-        <iconify-icon icon="lucide:alert-triangle" class="fs-5 flex-shrink-0 text-warning"></iconify-icon>
-        <div class="flex-grow-1">{{ session('warning') }}</div>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
-
 @if ($errors->any())
     <div class="alert alert-danger bg-danger-50 text-danger-700 border-danger-200 alert-dismissible fade show radius-8 mb-20" role="alert">
         <div class="d-flex align-items-center gap-2 mb-2">

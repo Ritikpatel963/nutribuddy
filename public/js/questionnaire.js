@@ -364,6 +364,53 @@ function qzSuppToggleChip(el, qid) {
     }
 }
 
+function qzGrowthSelectMain(qid, choice, chipEl) {
+    const mainRow = document.getElementById('growthMainRow_' + qid);
+    const peerWrap = document.getElementById('growthPeerWrap_' + qid);
+    const peerRow = document.getElementById('growthPeerRow_' + qid);
+    const hid = document.getElementById('hidGrowth_' + qid);
+
+    if (mainRow) {
+        mainRow.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+    }
+    if (chipEl) {
+        chipEl.classList.add('selected');
+    }
+
+    const isLostWeight = String(choice).toLowerCase().includes('lost weight');
+    if (isLostWeight) {
+        if (peerWrap) peerWrap.classList.add('show');
+        const activePeer = peerRow ? peerRow.querySelector('.qz-choice-chip.selected') : null;
+        if (hid) {
+            hid.value = activePeer ? ('Lost weight (vs peers: ' + activePeer.dataset.val + ')') : '';
+        }
+        if (activePeer) hideErr(qid);
+    } else {
+        if (peerWrap) peerWrap.classList.remove('show');
+        if (peerRow) {
+            peerRow.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+        }
+        if (hid) hid.value = choice;
+        hideErr(qid);
+    }
+}
+
+function qzGrowthSelectPeer(qid, peerChoice, chipEl) {
+    const peerRow = document.getElementById('growthPeerRow_' + qid);
+    const hid = document.getElementById('hidGrowth_' + qid);
+
+    if (peerRow) {
+        peerRow.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+    }
+    if (chipEl) {
+        chipEl.classList.add('selected');
+    }
+    if (hid) {
+        hid.value = 'Lost weight (vs peers: ' + peerChoice + ')';
+    }
+    hideErr(qid);
+}
+
 function qzUpdateStepper(to) {
     const QZ_STEPS = getQZSteps();
     for (let i = 1; i <= QZ_STEPS; i++) {

@@ -201,15 +201,15 @@
                     const n = document.getElementById('newPwd').value;
                     const c = document.getElementById('confirmPwd').value;
                     if (!cur || !n || !c) {
-                        alert('Please fill all fields.');
+                        nbAlert('Please fill all fields.', { title: 'Missing Fields', type: 'warning' });
                         return;
                     }
                     if (n !== c) {
-                        alert('Passwords do not match.');
+                        nbAlert('Passwords do not match.', { title: 'Mismatch', type: 'warning' });
                         return;
                     }
                     if (n.length < 8) {
-                        alert('Password must be at least 8 characters.');
+                        nbAlert('Password must be at least 8 characters.', { title: 'Too Short', type: 'warning' });
                         return;
                     }
                     const t = document.getElementById('toast');

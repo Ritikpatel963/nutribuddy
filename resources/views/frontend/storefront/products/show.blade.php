@@ -59,21 +59,24 @@
                 ? asset('assets/brain-gallery/01-meet-your-brain-buddy-640.webp')
                 : asset('img/product2.png'));
         $productImageUrl = function ($imagePath = null) use ($fallbackProductImage) {
-            $imagePath = trim((string) $imagePath);
-
-            if ($imagePath === '') {
-                return $fallbackProductImage;
-            }
-
-            if (\Illuminate\Support\Str::startsWith($imagePath, ['img/', 'assets/'])) {
-                return asset($imagePath);
-            }
-
-            return \Illuminate\Support\Facades\Storage::disk('public')->exists($imagePath)
-                ? route('storage.public', ['path' => $imagePath])
-                : $fallbackProductImage;
+            return \App\Models\Product::resolveImageUrl($imagePath) ?: $fallbackProductImage;
         };
-        $mainGalleryImage = $product->images->first();
+        $galleryImages = $product->images
+            ->sortBy([['is_primary', 'desc'], ['sort_order', 'asc'], ['id', 'asc']])
+            ->filter(fn($img) => \App\Models\Product::resolveImageUrl($img->image_path) !== null)
+            ->values();
+        $galleryUrls = $galleryImages
+            ->map(fn($img) => \App\Models\Product::resolveImageUrl($img->image_path))
+            ->filter()
+            ->values();
+        if ($galleryUrls->isEmpty()) {
+            $cardFallbackUrl = \App\Models\Product::resolveFirstExistingImage(
+                [$product->card_image_path, $product->card_hover_image_path]
+            );
+            $galleryUrls = collect([$cardFallbackUrl ?: $fallbackProductImage]);
+        }
+        $mainGalleryImage = $galleryImages->first();
+        $mainGalleryImageUrl = $galleryUrls->first() ?: $fallbackProductImage;
         $familyCatalog = collect([$product])->concat($relatedProducts ?? collect())->unique('id')->values();
         $familyProducts = $familyCatalog->take(3);
         $familyProductImage = function ($familyProduct) use ($product, $productImageUrl) {
@@ -276,13 +279,6 @@
 
         $lowestSubMonthly = $subscriptionPlansList->min('monthly_price') ?: 569;
 
-        $transformDefaults = [
-            ['image' => 'img/immune.png', 'title' => 'Supports Focus & Learning'],
-            ['image' => 'img/check-height.png', 'title' => 'Height & Growth Spurt'],
-            ['image' => 'img/energy-drink.png', 'title' => 'All-Day Energy'],
-            ['image' => 'img/mental-health.png', 'title' => 'Better Mood & Calm'],
-        ];
-
         $problemSolutionAsset = function (?string $path, ?string $fallback = null) {
             $path = trim((string) $path);
             if ($path !== '') {
@@ -303,9 +299,32 @@
 
             return '';
         };
-        $transformDescription = $product->transform_description;
-        $transformMainImage = $problemSolutionAsset($product->transform_main_image);
-        $transformResults = is_array($product->transform_results) ? $product->transform_results : [];
+        $transformDescription = trim((string) ($product->transform_description ?? ''));
+        $transformBeforeImagePath = trim((string) ($product->transform_before_image ?: $product->transform_main_image ?: ''));
+        $transformAfterImagePath = trim((string) ($product->transform_after_image ?? ''));
+        $transformBeforeLabel = trim((string) ($product->transform_before_label ?? ''));
+        $transformBeforeSublabel = trim((string) ($product->transform_before_sublabel ?? ''));
+        $transformAfterLabel = trim((string) ($product->transform_after_label ?? ''));
+        $transformAfterSublabel = trim((string) ($product->transform_after_sublabel ?? ''));
+        $transformResults = collect(is_array($product->transform_results) ? $product->transform_results : [])
+            ->filter(function ($result) {
+                if (!is_array($result)) {
+                    return false;
+                }
+
+                return collect(['image', 'title', 'description', 'week'])
+                    ->contains(fn ($field) => trim((string) ($result[$field] ?? '')) !== '');
+            })
+            ->values()
+            ->all();
+        $hasTransformContent = $transformDescription !== ''
+            || $transformBeforeImagePath !== ''
+            || $transformAfterImagePath !== ''
+            || $transformBeforeLabel !== ''
+            || $transformBeforeSublabel !== ''
+            || $transformAfterLabel !== ''
+            || $transformAfterSublabel !== ''
+            || $transformResults !== [];
         $transformColors = ['rgba(255,77,143,.12)', 'rgba(0,191,255,.12)', 'rgba(0,214,143,.12)', 'rgba(255,214,0,.15)'];
     @endphp
 
@@ -335,17 +354,12 @@
                 @endif
 
                 <div class="p-image" style="display:flex;align-items:center;justify-content:center;height:100%;width:100%;line-height:1">
-                    @if ($mainGalleryImage)
-                        <img src="{{ $productImageUrl($mainGalleryImage->image_path) }}" alt="{{ $product->name }}"
-                            id="mainPdpImage">
-                    @endif
+                    <img src="{{ $mainGalleryImageUrl }}" alt="{{ $product->name }}"
+                        id="mainPdpImage">
                 </div>
             </div>
             <div class="thumb-row">
-                @foreach ($product->images as $image)
-                    @php
-                        $thumbImageUrl = $productImageUrl($image->image_path);
-                    @endphp
+                @foreach ($galleryUrls as $thumbImageUrl)
                     <div class="thumb {{ $loop->first ? 'active' : '' }}"
                         onclick="changePdpImage(this, '{{ $thumbImageUrl }}', {{ $loop->iteration }})"
                         aria-label="View product image {{ $loop->iteration }}" role="button" tabindex="0">
@@ -354,7 +368,7 @@
                 @endforeach
             </div>
             <div class="pdp-gallery-caption" data-gallery-caption>
-                <span><b data-gallery-count>1 / {{ max(1, $product->images->count()) }}</b><small>Meet your buddy</small></span>
+                <span><b data-gallery-count>1 / {{ max(1, $galleryUrls->count()) }}</b><small>Meet your buddy</small></span>
                 <div class="pdp-gallery-controls">
                     <button type="button" data-gallery-prev aria-label="Previous image">‹</button>
                     <button type="button" data-gallery-next aria-label="Next image">›</button>
@@ -363,11 +377,11 @@
             </div>
             <dialog class="pdp-gallery-dialog" data-gallery-dialog aria-label="Product image zoom">
                 <div class="pdp-gallery-dialog-head">
-                    <strong>Product gallery · <span data-gallery-dialog-count>1 / {{ max(1, $product->images->count()) }}</span></strong>
+                    <strong>Product gallery · <span data-gallery-dialog-count>1 / {{ max(1, $galleryUrls->count()) }}</span></strong>
                     <button type="button" class="pdp-gallery-dialog-close" data-gallery-close aria-label="Close zoom">×</button>
                 </div>
                 <button type="button" class="pdp-gallery-dialog-nav pdp-gallery-dialog-prev" data-gallery-dialog-prev aria-label="Previous image">‹</button>
-                <img src="{{ $mainGalleryImage ? $productImageUrl($mainGalleryImage->image_path) : '' }}" alt="{{ $product->name }}">
+                <img src="{{ $mainGalleryImageUrl }}" alt="{{ $product->name }}">
                 <button type="button" class="pdp-gallery-dialog-nav pdp-gallery-dialog-next" data-gallery-dialog-next aria-label="Next image">›</button>
                 <p class="pdp-gallery-dialog-caption">Meet your buddy</p>
             </dialog>
@@ -955,12 +969,13 @@
     <!-- ════════════════════════════════════════════════
                              PDP PROMO BANNER SECTION
     ════════════════════════════════════════════════ -->
-    <section class="pdp-promo-banner-section" aria-label="Special featured collection">
+    @if (!empty($product->banner_image))
+    <section class="pdp-promo-banner-section" aria-label="Product showcase banner">
         <div class="pdp-promo-banner-wrap">
             <div class="pdp-promo-banner-media">
                 <img
-                    src="{{ asset('img/rishi.jpg') }}"
-                    alt="Disney Frozen Collection - You Cannot Let It Go"
+                    src="{{ $problemSolutionAsset($product->banner_image) }}"
+                    alt="{{ $product->name }} banner"
                     class="pdp-promo-banner-img"
                     loading="lazy">
             </div>
@@ -970,6 +985,7 @@
             </div>
         </div>
     </section>
+    @endif
 
     <!-- ════════════════════════════════════════════════
                                                  NUTRIBUDDY INGREDIENT SECTION
@@ -996,9 +1012,15 @@
 
             <!-- ── Header ── -->
             <div class="nb-ing-header">
-                <div class="nb-eyebrow">Ingredient Transparency</div>
-                <h2 class="nb-ing-title">What’s inside <span class="nb-acc-pk">every gummy?</span></h2>
-                <p class="nb-ing-sub">Explore our ingredients and what each one does.</p>
+                @if (filled($product->ingredients_heading))
+                    <div class="nb-eyebrow">{{ $product->ingredients_heading }}</div>
+                @endif
+                @if (filled($product->ingredients_title))
+                    <h2 class="nb-ing-title">{!! \App\Support\HtmlSanitizer::clean($product->ingredients_title) !!}</h2>
+                @endif
+                @if (filled($product->ingredients_subtitle))
+                    <p class="nb-ing-sub">{{ $product->ingredients_subtitle }}</p>
+                @endif
             </div>
 
             <!-- ── Category Filter (desktop) ── -->
@@ -1015,7 +1037,7 @@
                             'cat' => \Illuminate\Support\Str::slug($ing->category->name ?? 'general'),
                             'catLabel' => $ing->category->name ?? 'General',
                             'image' => $ing->icon_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($ing->icon_path)
-                                ? asset('storage/' . $ing->icon_path)
+                                ? route('storage.public', ['path' => $ing->icon_path])
                                 : asset('img/gradient1.webp'),
                             'latin' => $ing->dosage_heading_one ?? '',
                             'dosage' => $ing->dosage_heading_two ?? '',
@@ -1060,31 +1082,34 @@
     @endif
     <!-- end ingredients -->
     <!-- ══ HOW IT TRANSFORMS ══ -->
+    @if ($hasTransformContent)
     <section class="section-wrap transform-section reveal">
         <div style="max-width:1200px;margin:0 auto;">
             <span class="sec-eye">Real Results</span>
             <h2 class="sec-title">Watch Your Child <span class="acc">Transform</span></h2>
-            <p class="sec-sub">{{ $transformDescription }}</p>
+            @if ($transformDescription !== '')
+                <p class="sec-sub">{{ $transformDescription }}</p>
+            @endif
             @php
-                $beforeImgPath = $product->transform_before_image ?: $product->transform_main_image;
-                $afterImgPath = $product->transform_after_image;
-                $beforeImg = $problemSolutionAsset($beforeImgPath, 'assets/brain/routine-before.png');
-                $afterImg = $problemSolutionAsset($afterImgPath, 'assets/brain/routine-after.webp');
-                $beforeLabel = $product->transform_before_label ?: 'Before';
-                $beforeSublabel = $product->transform_before_sublabel ?: 'Getting started';
-                $afterLabel = $product->transform_after_label ?: 'After';
-                $afterSublabel = $product->transform_after_sublabel ?: 'A shared little habit';
+                $beforeImg = $problemSolutionAsset($transformBeforeImagePath);
+                $afterImg = $problemSolutionAsset($transformAfterImagePath);
+                $hasBeforeAfterSlider = $beforeImg !== '' && $afterImg !== '';
             @endphp
             <div class="transform-grid">
+                @if ($hasBeforeAfterSlider)
                 <figure class="transform-visual pdp-before-after" style="--split: 50%">
                     <img class="pdp-before-after-image pdp-before-after-after"
                         src="{{ $afterImg }}"
-                        alt="{{ $afterLabel }}: {{ $afterSublabel }}" loading="lazy" decoding="async">
+                        alt="{{ trim($transformAfterLabel . ' ' . $transformAfterSublabel) }}" loading="lazy" decoding="async">
                     <img class="pdp-before-after-image pdp-before-after-before"
                         src="{{ $beforeImg }}"
-                        alt="{{ $beforeLabel }}: {{ $beforeSublabel }}" loading="lazy" decoding="async">
-                    <span class="pdp-before-after-label pdp-before-label">{{ $beforeLabel }}<small>{{ $beforeSublabel }}</small></span>
-                    <span class="pdp-before-after-label pdp-after-label">{{ $afterLabel }}<small>{{ $afterSublabel }}</small></span>
+                        alt="{{ trim($transformBeforeLabel . ' ' . $transformBeforeSublabel) }}" loading="lazy" decoding="async">
+                    @if ($transformBeforeLabel !== '' || $transformBeforeSublabel !== '')
+                        <span class="pdp-before-after-label pdp-before-label">{{ $transformBeforeLabel }}@if ($transformBeforeSublabel !== '')<small>{{ $transformBeforeSublabel }}</small>@endif</span>
+                    @endif
+                    @if ($transformAfterLabel !== '' || $transformAfterSublabel !== '')
+                        <span class="pdp-before-after-label pdp-after-label">{{ $transformAfterLabel }}@if ($transformAfterSublabel !== '')<small>{{ $transformAfterSublabel }}</small>@endif</span>
+                    @endif
                     <span class="pdp-before-after-divider" aria-hidden="true"><span>← →</span></span>
                     <input type="range" min="0" max="100" value="50"
                         aria-label="Reveal before and after routine images"
@@ -1092,110 +1117,122 @@
                         oninput="this.closest('.pdp-before-after').style.setProperty('--split', this.value + '%'); this.setAttribute('aria-valuetext', this.value + '% of before image visible')">
                     <figcaption class="pdp-before-after-hint">Drag to explore</figcaption>
                 </figure>
+                @endif
+                @if ($transformResults !== [])
                 <div class="transform-list">
                     @foreach ($transformResults as $index => $result)
                         @php
-                            $defaultFallback = $transformDefaults[$index % count($transformDefaults)]['image'] ?? 'img/immune.png';
-                            $resultImage = $problemSolutionAsset($result['image'] ?? null, $defaultFallback);
+                            $resultImage = $problemSolutionAsset($result['image'] ?? null);
+                            $resultTitle = trim((string) ($result['title'] ?? ''));
+                            $resultDescription = trim((string) ($result['description'] ?? ''));
+                            $resultWeek = trim((string) ($result['week'] ?? ''));
                             $resultColor = $transformColors[$index % count($transformColors)];
                         @endphp
                         <div class="tr-item">
-                            <div class="tr-icon" style="background:{{ $resultColor }}">
-                                <img src="{{ $resultImage }}" alt="{{ $result['title'] ?? '' }}" loading="lazy"
-                                    decoding="async">
-                            </div>
+                            @if ($resultImage !== '')
+                                <div class="tr-icon" style="background:{{ $resultColor }}">
+                                    <img src="{{ $resultImage }}" alt="{{ $resultTitle }}" loading="lazy" decoding="async">
+                                </div>
+                            @endif
+                            @if ($resultTitle !== '' || $resultDescription !== '' || $resultWeek !== '')
                             <div class="tr-body">
-                                <div class="tr-title">{{ $result['title'] ?? '' }}</div>
-                                <div class="tr-desc">{{ $result['description'] ?? '' }}</div>
-                                @if (!empty($result['week']))
-                                    <div class="tr-week">{{ $result['week'] }}</div>
+                                @if ($resultTitle !== '')<div class="tr-title">{{ $resultTitle }}</div>@endif
+                                @if ($resultDescription !== '')<div class="tr-desc">{{ $resultDescription }}</div>@endif
+                                @if ($resultWeek !== '')
+                                    <div class="tr-week">{{ $resultWeek }}</div>
                                 @endif
                             </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
+                @endif
             </div>
         </div>
     </section>
+    @endif
 
     <!--  -->
     <!-- ══════════════════════════════
                                                  FEATURES — NO GELATIN etc.
                                             ══════════════════════════════ -->
     @php
-        $defaultFeaturesItems = [
-            [
-                'icon' => 'img/vegan-1.png',
-                'title' => 'Zero Gelatin — 100% Vegetarian',
-                'description' => 'Most international gummies use animal gelatin (pig or bovine). All NutriBuddy gummies use plant-based pectin. Completely safe for every Indian family regardless of dietary beliefs.',
-            ],
-            [
-                'icon' => 'img/sug-1.png',
-                'title' => 'No Refined Sugar',
-                'description' => 'We sweeten with Fructooligosaccharides (FOS), a prebiotic dietary fibre derived from chicory root. FOS feeds beneficial gut bacteria, supports digestive health, provides mild sweetness with fewer calories than regular sugar, and is not considered refined sugar.',
-            ],
-            [
-                'icon' => 'img/pro-1.png',
-                'title' => 'No Artificial Colors or Flavors',
-                'description' => 'Our vibrant colors come from beetroot, turmeric, and spirulina. Our fruity burst flavors come from real fruit concentrates — not synthetic flavor chemicals tied to hyperactivity in children.',
-            ],
-        ];
-
-        $defaultComparisonRows = [
-            ['feature' => 'Ayurvedic herbs', 'us' => 'yes', 'others' => 'no'],
-            ['feature' => 'Zero Gelatin', 'us' => 'yes', 'others' => 'no'],
-            ['feature' => 'No refined sugar', 'us' => 'yes', 'others' => 'no'],
-            ['feature' => 'Third-party lab tested', 'us' => 'yes', 'others' => 'no'],
-            ['feature' => 'Transparent batch results', 'us' => 'yes', 'others' => 'no'],
-            ['feature' => 'Pediatrician approved', 'us' => 'yes', 'others' => 'no'],
-            ['feature' => 'Age 2+ safe', 'us' => 'yes', 'others' => 'no'],
-            ['feature' => 'Price per day', 'us' => '~₹20', 'others' => 'Varies'],
-        ];
-
-        $featuresHeading = $product->features_heading ?: "What's NOT in it";
-        $featuresTitle = $product->features_title ?: 'Pure as<br><span class="acc">Nature Intended</span> 🍃';
-        $featuresSubtitle = $product->features_subtitle ?: "We obsessed over every ingredient that goes in — and even more over what we keep OUT. Because your child's body deserves only the best.";
-        $featuresItems = is_array($product->features_items) && count($product->features_items) > 0 ? $product->features_items : $defaultFeaturesItems;
-        $comparisonTitle = $product->features_comparison_title ?: 'NutriBuddy vs. Other Brands';
-        $comparisonRows = is_array($product->features_comparison_rows) && count($product->features_comparison_rows) > 0 ? $product->features_comparison_rows : $defaultComparisonRows;
+        $featuresHeading = trim((string) ($product->features_heading ?? ''));
+        $featuresTitle = trim((string) ($product->features_title ?? ''));
+        $featuresSubtitle = trim((string) ($product->features_subtitle ?? ''));
+        $featuresItems = collect(is_array($product->features_items) ? $product->features_items : [])
+            ->filter(fn ($item) => is_array($item) && collect(['icon', 'title', 'description'])
+                ->contains(fn ($field) => trim((string) ($item[$field] ?? '')) !== ''))
+            ->values()
+            ->all();
+        $comparisonTitle = trim((string) ($product->features_comparison_title ?? ''));
+        $comparisonRows = collect(is_array($product->features_comparison_rows) ? $product->features_comparison_rows : [])
+            ->filter(fn ($row) => is_array($row) && collect(['feature', 'us', 'others'])
+                ->contains(fn ($field) => trim((string) ($row[$field] ?? '')) !== ''))
+            ->values()
+            ->all();
 
         $featureItemBgColors = ['var(--mnl)', 'var(--pkl)', 'var(--yel)'];
+        $featuresHeading = trim((string) ($product->features_heading ?? ''));
+        $featuresTitle = trim((string) ($product->features_title ?? ''));
+        $featuresSubtitle = trim((string) ($product->features_subtitle ?? ''));
+        $featuresItems = collect(is_array($product->features_items) ? $product->features_items : [])
+            ->filter(fn ($item) => is_array($item) && collect(['icon', 'title', 'description'])
+                ->contains(fn ($field) => trim((string) ($item[$field] ?? '')) !== ''))
+            ->values()
+            ->all();
+        $comparisonTitle = trim((string) ($product->features_comparison_title ?? ''));
+        $comparisonRows = collect(is_array($product->features_comparison_rows) ? $product->features_comparison_rows : [])
+            ->filter(fn ($row) => is_array($row) && collect(['feature', 'us', 'others'])
+                ->contains(fn ($field) => trim((string) ($row[$field] ?? '')) !== ''))
+            ->values()
+            ->all();
+        $hasFeaturesContent = $featuresHeading !== ''
+            || $featuresTitle !== ''
+            || $featuresSubtitle !== ''
+            || $featuresItems !== []
+            || $comparisonTitle !== ''
+            || $comparisonRows !== [];
     @endphp
 
+    @if ($hasFeaturesContent)
     <section class="features-section reveal" id="features">
         <div class="feat-inner">
             <div class="feat-layout">
                 <div>
-                    <span class="sec-eye">{{ $featuresHeading }}</span>
-                    <h2 class="feat-title">{!! \App\Support\HtmlSanitizer::clean($featuresTitle) !!}</h2>
-                    <p class="feat-sub">{{ $featuresSubtitle }}</p>
+                    @if ($featuresHeading !== '')<span class="sec-eye">{{ $featuresHeading }}</span>@endif
+                    @if ($featuresTitle !== '')<h2 class="feat-title">{!! \App\Support\HtmlSanitizer::clean($featuresTitle) !!}</h2>@endif
+                    @if ($featuresSubtitle !== '')<p class="feat-sub">{{ $featuresSubtitle }}</p>@endif
+                    @if ($featuresItems !== [])
                     <div class="feat-list">
                         @foreach ($featuresItems as $fIndex => $fItem)
                             @php
-                                $fIconFallback = $defaultFeaturesItems[$fIndex % count($defaultFeaturesItems)]['icon'] ?? 'img/vegan-1.png';
-                                $fIconUrl = $problemSolutionAsset($fItem['icon'] ?? null, $fIconFallback);
+                                $fIconUrl = $problemSolutionAsset($fItem['icon'] ?? null);
+                                $fTitle = trim((string) ($fItem['title'] ?? ''));
+                                $fDescription = trim((string) ($fItem['description'] ?? ''));
                                 $fBgColor = $featureItemBgColors[$fIndex % count($featureItemBgColors)];
                             @endphp
                             <div class="feat-item">
-                                <div class="feat-item-icon" style="background:{{ $fBgColor }}">
-                                    @if ($fIconUrl)
-                                        <img src="{{ $fIconUrl }}" alt="{{ $fItem['title'] ?? '' }}" loading="lazy" decoding="async">
-                                    @else
-                                        <iconify-icon icon="lucide:check-circle" class="fs-4 text-success"></iconify-icon>
-                                    @endif
-                                </div>
-                                <div>
-                                    <div class="feat-item-title">{{ $fItem['title'] ?? '' }}</div>
-                                    <div class="feat-item-desc">{{ $fItem['description'] ?? '' }}</div>
-                                </div>
+                                @if ($fIconUrl !== '')
+                                    <div class="feat-item-icon" style="background:{{ $fBgColor }}"><img src="{{ $fIconUrl }}" alt="{{ $fTitle }}" loading="lazy" decoding="async"></div>
+                                @endif
+                                @if ($fTitle !== '' || $fDescription !== '')
+                                    <div>
+                                        @if ($fTitle !== '')<div class="feat-item-title">{{ $fTitle }}</div>@endif
+                                        @if ($fDescription !== '')<div class="feat-item-desc">{{ $fDescription }}</div>@endif
+                                    </div>
+                                @endif
                             </div>
                         @endforeach
                     </div>
+                    @endif
                 </div>
 
                 <!-- Comparison Table -->
+                @if ($comparisonTitle !== '' || $comparisonRows !== [])
                 <div class="comparison-box">
-                    <div class="comp-title">{{ $comparisonTitle }}</div>
+                    @if ($comparisonTitle !== '')<div class="comp-title">{{ $comparisonTitle }}</div>@endif
+                    @if ($comparisonRows !== [])
                     <table class="comp-table">
                         <thead>
                             <tr>
@@ -1235,10 +1272,13 @@
                             @endforeach
                         </tbody>
                     </table>
+                    @endif
                 </div>
+                @endif
             </div>
         </div>
     </section>
+    @endif
 
     <!-- SECTION -->
     <section class="ps-section ps-problems-section">
@@ -1272,7 +1312,7 @@
                 @foreach($problemCards as $index => $card)
                     @if(!empty($card['title']) || !empty($card['description']) || !empty($card['icon']))
                     @php
-                        $iconUrl = !empty($card['icon']) ? (Str::startsWith($card['icon'], ['img/', 'assets/']) ? asset($card['icon']) : asset('storage/' . $card['icon'])) : '';
+                        $iconUrl = !empty($card['icon']) ? $problemSolutionAsset($card['icon']) : '';
                     @endphp
                     <div class="prob-card {{ $pcClasses[$index % 4] }} reveal {{ $dClasses[$index % 4] }}">
                         <div class="prob-icon pi{{ $index + 1 }}">
@@ -1469,14 +1509,6 @@
 
         </div>
     </section>
-
-    @if(!empty($product->banner_image))
-    <section class="pdp-showcase-banner reveal" aria-label="Product Showcase Banner" style="max-width:1200px;margin:40px auto;padding:0 20px;">
-        <div style="border-radius:24px;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,0.06);background:#fff;">
-            <img src="{{ $problemSolutionAsset($product->banner_image) }}" alt="{{ $product->name }} Banner" style="width:100%;height:auto;display:block;">
-        </div>
-    </section>
-    @endif
 
     <!-- ════════════════════════════════════════════════   ══════════════════════════════════════════
                                                      PARENT REVIEWS
@@ -1719,9 +1751,7 @@
 
     <div class="pdp-sticky-purchase" data-pdp-sticky-purchase aria-hidden="true">
         <div class="pdp-sticky-product">
-            @if ($mainGalleryImage)
-                <img src="{{ $productImageUrl($mainGalleryImage->image_path) }}" alt="">
-            @endif
+            <img src="{{ $mainGalleryImageUrl }}" alt="">
             <span>
                 <b>{{ $isBrainBoosterProduct ? 'Brain Booster Gummies' : $product->name }}</b>
                 <small>{{ $isBrainBoosterProduct ? 'Red grape · 30 gummies · Ages 4+' : collect([$defFlavour, $defPack, $defAge])->filter()->implode(' · ') }}</small>
@@ -1771,7 +1801,7 @@
 
                 'variant_name' => '',
 
-                'image' => $productImageUrl($mainGalleryImage?->image_path),
+                'image' => $mainGalleryImageUrl,
 
                 'unit_price' => (float) $initialPrice,
 

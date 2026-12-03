@@ -12,6 +12,7 @@ use App\Http\Requests\Admin\Ecommerce\UpdateProductRequest;
 use App\Models\Attribute;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Ingredient;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\TaxRate;
@@ -60,6 +61,7 @@ class ProductController extends Controller
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'taxRates' => TaxRate::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'rate']),
             'attributes' => Attribute::where('is_active', true)->orderBy('position')->orderBy('name')->get(),
+            'availableIngredients' => Ingredient::with('category:id,name')->where('is_active', true)->orderBy('sort_order')->orderBy('main_heading')->get(['id', 'ingredient_category_id', 'main_heading', 'short_heading']),
             'availableVariants' => ProductVariant::with(['product:id,name', 'inventory:id,product_variant_id,stock_qty'])
                 ->where('is_active', true)
                 ->get(),
@@ -73,13 +75,14 @@ class ProductController extends Controller
 
     public function edit(Product $product, ProductContentService $content): View
     {
-        $product->load(['comboItems.childVariant.product', 'subscriptionPlans']);
+        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients']);
 
         return view('admin.ecommerce.products.edit', [
             'product' => $product,
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'taxRates' => TaxRate::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'rate']),
             'attributes' => Attribute::where('is_active', true)->orderBy('position')->orderBy('name')->get(),
+            'availableIngredients' => Ingredient::with('category:id,name')->where('is_active', true)->orderBy('sort_order')->orderBy('main_heading')->get(['id', 'ingredient_category_id', 'main_heading', 'short_heading']),
             'problemSolutionDefaults' => $content->defaultProblemSolutionContent(),
             'availableVariants' => ProductVariant::with(['product:id,name', 'inventory:id,product_variant_id,stock_qty'])
                 ->where('is_active', true)

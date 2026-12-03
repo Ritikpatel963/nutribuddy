@@ -370,69 +370,6 @@
                 </p>
             </header>
 
-            <div class="nb-library-filters" role="tablist" aria-label="Filter podcast episodes by topic">
-                <button type="button" class="nb-library-filter is-active" data-nb-library-filter="all"
-                    role="tab" aria-selected="true">
-                    <span>All Episodes</span>
-                </button>
-                <button type="button" class="nb-library-filter" data-nb-library-filter="immunity"
-                    role="tab" aria-selected="false">
-                    <span class="nb-library-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                            <path d="M12 8v6M9 11h6" />
-                        </svg>
-                    </span>
-                    <span>Immunity</span>
-                </button>
-                <button type="button" class="nb-library-filter" data-nb-library-filter="brain-learning"
-                    role="tab" aria-selected="false">
-                    <span class="nb-library-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04Z" />
-                            <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04Z" />
-                        </svg>
-                    </span>
-                    <span>Brain &amp; Learning</span>
-                </button>
-                <button type="button" class="nb-library-filter" data-nb-library-filter="food-habits"
-                    role="tab" aria-selected="false">
-                    <span class="nb-library-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M4 12h16a8 8 0 0 1-16 0z" />
-                            <path d="M8 12 6.5 7.5M12 12V6M16 12l1.5-4.5" />
-                        </svg>
-                    </span>
-                    <span>Food Habits</span>
-                </button>
-                <button type="button" class="nb-library-filter" data-nb-library-filter="parenting"
-                    role="tab" aria-selected="false">
-                    <span class="nb-library-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-                        </svg>
-                    </span>
-                    <span>Parenting</span>
-                </button>
-                <button type="button" class="nb-library-filter" data-nb-library-filter="growth-wellness"
-                    role="tab" aria-selected="false">
-                    <span class="nb-library-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M7 20h10" />
-                            <path d="M12 20v-9" />
-                            <path d="M12 11c0-4.4 3.6-7 8-7 0 4.4-2.6 8-7 8" />
-                            <path d="M12 11c0-4.4-3.6-7-8-7 0 4.4 2.6 8 7 8" />
-                        </svg>
-                    </span>
-                    <span>Growth &amp; Wellness</span>
-                </button>
-            </div>
-
             <div class="nb-library-grid" data-nb-library-grid>
                 <article class="nb-library-card" data-nb-library-card
                     data-nb-episode-categories="all food-habits immunity">
@@ -589,8 +526,72 @@
                 </p>
             </header>
 
-            <div class="nb-shorts-grid">
-                <article class="nb-short-card">
+            <div class="nb-shorts-filters" role="tablist" aria-label="Filter NutriBuddy shorts by topic">
+                <button type="button" class="nb-shorts-filter is-active" data-nb-shorts-filter="all"
+                    role="tab" aria-selected="true">
+                    <span>All Shorts</span>
+                </button>
+                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="immunity"
+                    role="tab" aria-selected="false">
+                    <span class="nb-shorts-filter-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            <path d="M12 8v6M9 11h6" />
+                        </svg>
+                    </span>
+                    <span>Immunity</span>
+                </button>
+                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="brain-learning"
+                    role="tab" aria-selected="false">
+                    <span class="nb-shorts-filter-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04Z" />
+                            <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04Z" />
+                        </svg>
+                    </span>
+                    <span>Brain &amp; Learning</span>
+                </button>
+                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="food-habits"
+                    role="tab" aria-selected="false">
+                    <span class="nb-shorts-filter-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 12h16a8 8 0 0 1-16 0z" />
+                            <path d="M8 12 6.5 7.5M12 12V6M16 12l1.5-4.5" />
+                        </svg>
+                    </span>
+                    <span>Food Habits</span>
+                </button>
+                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="parenting"
+                    role="tab" aria-selected="false">
+                    <span class="nb-shorts-filter-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                        </svg>
+                    </span>
+                    <span>Parenting</span>
+                </button>
+                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="growth-wellness"
+                    role="tab" aria-selected="false">
+                    <span class="nb-shorts-filter-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 20h10" />
+                            <path d="M12 20v-9" />
+                            <path d="M12 11c0-4.4 3.6-7 8-7 0 4.4-2.6 8-7 8" />
+                            <path d="M12 11c0-4.4-3.6-7-8-7 0 4.4 2.6 8 7 8" />
+                        </svg>
+                    </span>
+                    <span>Growth &amp; Wellness</span>
+                </button>
+            </div>
+
+            <div class="nb-shorts-grid" data-nb-shorts-grid>
+                <article class="nb-short-card" data-nb-short-card
+                    data-nb-short-categories="all food-habits immunity">
                     <div class="nb-short-video-wrap">
                         <iframe
                             src="https://www.youtube.com/embed/2N7gqene98I?rel=0"
@@ -602,7 +603,8 @@
                     </div>
                 </article>
 
-                <article class="nb-short-card">
+                <article class="nb-short-card" data-nb-short-card
+                    data-nb-short-categories="all brain-learning growth-wellness">
                     <div class="nb-short-video-wrap">
                         <iframe
                             src="https://www.youtube.com/embed/2N7gqene98I?rel=0"
@@ -614,7 +616,8 @@
                     </div>
                 </article>
 
-                <article class="nb-short-card">
+                <article class="nb-short-card" data-nb-short-card
+                    data-nb-short-categories="all parenting food-habits">
                     <div class="nb-short-video-wrap">
                         <iframe
                             src="https://www.youtube.com/embed/H326D6aLYTQ?rel=0"
@@ -626,7 +629,8 @@
                     </div>
                 </article>
 
-                <article class="nb-short-card">
+                <article class="nb-short-card" data-nb-short-card
+                    data-nb-short-categories="all immunity parenting growth-wellness">
                     <div class="nb-short-video-wrap">
                         <iframe
                             src="https://www.youtube.com/embed/H326D6aLYTQ?rel=0"

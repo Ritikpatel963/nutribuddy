@@ -16,7 +16,6 @@ use App\Http\Controllers\Frontend\Nutrition\AssessmentController;
 use App\Http\Controllers\Frontend\Nutrition\ChildCheckInController;
 use App\Http\Controllers\Frontend\Nutrition\ChildProfileController;
 use App\Http\Controllers\Frontend\Nutrition\DietSubscriptionInvoiceController;
-use App\Http\Controllers\Frontend\Nutrition\MealPlanController;
 use App\Http\Controllers\Frontend\Nutrition\NutritionBackupController;
 use App\Http\Controllers\Frontend\Nutrition\NutritionController;
 use App\Http\Controllers\Frontend\Storefront\ProductReviewController;
@@ -83,10 +82,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/nutrition', [NutritionController::class, 'nutrition'])->name('nutrition.index');
         Route::get('/nutrition/child/{child}', [NutritionController::class, 'nutrition'])->whereNumber('child')->name('nutrition.child');
         Route::get('/nutrition-backup', [NutritionBackupController::class, 'nutritionBackup'])->name('nutrition.backup');
-        Route::get('/meal-plan', [MealPlanController::class, 'mealPlan'])->name('meal-plan');
         Route::get('/supplement', [SupplementController::class, 'index'])->name('supplement');
         Route::get('/child-profile', [ChildProfileController::class, 'userPanelShow'])->name('child-profile');
         Route::get('/child-profile/create', [ChildProfileController::class, 'create'])->name('child-profile.create');
+        Route::patch('/child-profile/{child}', [ChildProfileController::class, 'update'])->whereNumber('child')->name('child-profile.update');
         Route::get('/growth-signal', function () {
             $child = auth()->user()->children()->latest()->first();
             $plan = $child?->assessments()->latest()->first()?->dietPlan;
@@ -140,7 +139,7 @@ Route::middleware('auth')->group(function () {
     foreach ([
         '/change-password' => 'change-password', '/order' => 'order', '/personal-info' => 'personal-info',
         '/my-coupons' => 'my-coupons', '/subscription' => 'subscription', '/user-return' => 'user-return',
-        '/userdashboard' => 'userdashboard', '/nutrition' => 'nutrition.index', '/nutrition-backup' => 'nutrition.backup', '/meal-plan' => 'meal-plan',
+        '/userdashboard' => 'userdashboard', '/nutrition' => 'nutrition.index', '/nutrition-backup' => 'nutrition.backup',
         '/supplement' => 'supplement', '/child-profile' => 'child-profile', '/child-profile/create' => 'child-profile.create',
         '/growth-signal' => 'growth-signal', '/check-in' => 'check-in', '/wallet' => 'wallet',
         '/support-tickets' => 'user.support-tickets', '/user/reviews' => 'user.reviews.index',

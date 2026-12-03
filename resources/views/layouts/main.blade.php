@@ -183,48 +183,125 @@
             }
         }
 
-        /* Confirm Dialog */
+        /* Confirm & Alert Modals */
         .nb-confirm-overlay {
             position: fixed;
             inset: 0;
             z-index: 99998;
-            background: rgba(13, 0, 32, .55);
+            background: rgba(13, 0, 32, .56);
             backdrop-filter: blur(6px);
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: 16px;
             animation: nbFadeIn .2s ease
         }
 
         .nb-confirm-box {
+            position: relative;
             background: #fff;
-            border-radius: 20px;
-            padding: 28px 28px 22px;
-            max-width: 360px;
-            width: 90%;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, .22);
-            border: 2px solid #f0e8ff;
-            animation: nbPopUp .3s cubic-bezier(.34, 1.56, .64, 1)
+            border-radius: 24px;
+            padding: 28px 26px 24px;
+            max-width: 410px;
+            width: 100%;
+            box-shadow: 0 24px 64px rgba(26, 10, 62, .22);
+            border: 1.5px solid #ebe4f7;
+            animation: nbPopUp .28s cubic-bezier(.34, 1.56, .64, 1)
+        }
+
+        .nb-confirm-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 1.5px solid #ebe4f7;
+            background: #faf8ff;
+            color: #6b6b80;
+            font-size: 1.1rem;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all .18s ease
+        }
+
+        .nb-confirm-close:hover {
+            background: #efe7ff;
+            color: #1A0A3E
         }
 
         .nb-confirm-icon {
-            font-size: 2rem;
-            margin-bottom: 10px
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 14px;
+            font-size: 1.4rem;
+            background: #efe7ff;
+            color: #7C3AED
+        }
+
+        .nb-confirm-icon.nb-modal-info {
+            background: #efe7ff;
+            color: #7C3AED
+        }
+
+        .nb-confirm-icon.nb-modal-success {
+            background: #e7f8ef;
+            color: #15803d
+        }
+
+        .nb-confirm-icon.nb-modal-warning {
+            background: #fef3c7;
+            color: #b45309
+        }
+
+        .nb-confirm-icon.nb-modal-error,
+        .nb-confirm-icon.nb-modal-danger {
+            background: #ffe4ef;
+            color: #be185d
         }
 
         .nb-confirm-title {
-            font-family: 'Nunito', sans-serif;
-            font-weight: 900;
-            font-size: 1.05rem;
-            color: #1a0040;
-            margin-bottom: 6px
+            font-family: 'Fredoka One', cursive;
+            font-weight: 400;
+            font-size: 1.24rem;
+            color: #1A0A3E;
+            margin-bottom: 8px;
+            padding-right: 28px;
+            line-height: 1.25
         }
 
         .nb-confirm-msg {
-            font-size: .84rem;
-            color: #666;
-            margin-bottom: 20px;
-            line-height: 1.5
+            font-family: 'Nunito', sans-serif;
+            font-size: .92rem;
+            font-weight: 600;
+            color: #6b6b80;
+            margin-bottom: 22px;
+            line-height: 1.55;
+            white-space: pre-line
+        }
+
+        .nb-confirm-copy {
+            width: 100%;
+            min-height: 110px;
+            padding: 12px 14px;
+            margin-bottom: 18px;
+            border: 1.5px solid #ebe4f7;
+            border-radius: 14px;
+            background: #faf8ff;
+            color: #1A0A3E;
+            font-family: 'Nunito', sans-serif;
+            font-size: .85rem;
+            font-weight: 700;
+            line-height: 1.5;
+            resize: vertical;
+            outline: none
         }
 
         .nb-confirm-btns {
@@ -234,39 +311,50 @@
         }
 
         .nb-confirm-cancel {
-            border: 2px solid #e0e0e0;
+            border: 1.5px solid #ebe4f7;
             background: #fff;
-            border-radius: 10px;
-            padding: 9px 18px;
+            border-radius: 999px;
+            padding: 10px 20px;
             font-family: 'Nunito', sans-serif;
             font-weight: 800;
-            font-size: .85rem;
+            font-size: .86rem;
             cursor: pointer;
-            color: #666;
-            transition: all .2s
+            color: #6b6b80;
+            transition: all .18s ease
         }
 
         .nb-confirm-cancel:hover {
-            border-color: #ccc;
-            background: #f5f5f5
+            border-color: #d6c8f5;
+            background: #faf8ff;
+            color: #1A0A3E
         }
 
         .nb-confirm-ok {
             border: none;
-            background: linear-gradient(135deg, #ff4d4d, #c0392b);
-            border-radius: 10px;
-            padding: 9px 18px;
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            border-radius: 999px;
+            padding: 10px 22px;
             font-family: 'Nunito', sans-serif;
-            font-weight: 900;
-            font-size: .85rem;
+            font-weight: 800;
+            font-size: .86rem;
             cursor: pointer;
             color: #fff;
-            transition: all .2s
+            transition: all .18s ease;
+            box-shadow: 0 6px 16px rgba(220, 38, 38, .26)
         }
 
         .nb-confirm-ok:hover {
             transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(255, 77, 77, .4)
+            box-shadow: 0 8px 20px rgba(220, 38, 38, .34)
+        }
+
+        .nb-confirm-ok.nb-confirm-ok--primary {
+            background: linear-gradient(135deg, #FF4D8F, #7C3AED);
+            box-shadow: 0 8px 18px rgba(124, 58, 237, .28)
+        }
+
+        .nb-confirm-ok.nb-confirm-ok--primary:hover {
+            box-shadow: 0 10px 22px rgba(255, 77, 143, .34)
         }
 
         @keyframes nbFadeIn {
@@ -328,20 +416,146 @@
         @if (session('info'))
             nbToast(@json(session('info')), 'info');
         @endif
-        function nbConfirm(msg, onOk, opts = {}) {
+        function nbModalSvg(type) {
+            if (type === 'success') {
+                return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>';
+            }
+            if (type === 'warning') {
+                return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+            }
+            if (type === 'error' || type === 'danger') {
+                return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>';
+            }
+            return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
+        }
+
+        function nbAlert(msg, opts = {}) {
+            const type = opts.type || 'info';
+            const defaultTitles = {
+                info: 'Notice',
+                success: 'Done!',
+                warning: 'Please Check',
+                error: 'Something Went Wrong'
+            };
             const overlay = document.createElement('div');
             overlay.className = 'nb-confirm-overlay';
             overlay.innerHTML =
-                `<div class="nb-confirm-box"><div class="nb-confirm-icon">${opts.icon||'🗑️'}</div><div class="nb-confirm-title">${opts.title||'Are you sure?'}</div><div class="nb-confirm-msg">${msg}</div><div class="nb-confirm-btns"><button class="nb-confirm-cancel">Cancel</button><button class="nb-confirm-ok">${opts.okText||'Yes, Delete'}</button></div></div>`;
-            document.body.appendChild(overlay);
-            overlay.querySelector('.nb-confirm-cancel').onclick = () => overlay.remove();
-            overlay.querySelector('.nb-confirm-ok').onclick = () => {
+                `<div class="nb-confirm-box" role="dialog" aria-modal="true">` +
+                    `<button type="button" class="nb-confirm-close" aria-label="Close">&times;</button>` +
+                    `<div class="nb-confirm-icon nb-modal-${type}"></div>` +
+                    `<div class="nb-confirm-title"></div>` +
+                    `<div class="nb-confirm-msg"></div>` +
+                    `<div class="nb-confirm-btns"><button type="button" class="nb-confirm-ok nb-confirm-ok--primary"></button></div>` +
+                `</div>`;
+
+            const iconEl = overlay.querySelector('.nb-confirm-icon');
+            if (opts.icon) {
+                iconEl.textContent = opts.icon;
+            } else {
+                iconEl.innerHTML = nbModalSvg(type);
+            }
+            overlay.querySelector('.nb-confirm-title').textContent = opts.title || defaultTitles[type] || 'Notice';
+            overlay.querySelector('.nb-confirm-msg').textContent = msg || '';
+
+            const box = overlay.querySelector('.nb-confirm-box');
+            const btns = overlay.querySelector('.nb-confirm-btns');
+            if (opts.copyText) {
+                const ta = document.createElement('textarea');
+                ta.className = 'nb-confirm-copy';
+                ta.readOnly = true;
+                ta.value = opts.copyText;
+                box.insertBefore(ta, btns);
+                setTimeout(() => { ta.focus(); ta.select(); }, 30);
+            }
+
+            const okBtn = overlay.querySelector('.nb-confirm-ok');
+            okBtn.textContent = opts.okText || 'Got it';
+
+            function close() {
+                document.removeEventListener('keydown', onKey);
                 overlay.remove();
-                onOk();
+                if (typeof opts.onClose === 'function') opts.onClose();
+            }
+            function onKey(e) {
+                if (e.key === 'Escape') close();
+            }
+
+            overlay.querySelector('.nb-confirm-close').onclick = close;
+            okBtn.onclick = close;
+            overlay.addEventListener('click', e => {
+                if (e.target === overlay) close();
+            });
+            document.addEventListener('keydown', onKey);
+            document.body.appendChild(overlay);
+            if (!opts.copyText) okBtn.focus();
+        }
+
+        function nbConfirm(msg, onOk, opts = {}) {
+            const tone = opts.tone || 'danger';
+            const overlay = document.createElement('div');
+            overlay.className = 'nb-confirm-overlay';
+            overlay.innerHTML =
+                `<div class="nb-confirm-box" role="dialog" aria-modal="true">` +
+                    `<button type="button" class="nb-confirm-close" aria-label="Close">&times;</button>` +
+                    `<div class="nb-confirm-icon nb-modal-${tone}"></div>` +
+                    `<div class="nb-confirm-title"></div>` +
+                    `<div class="nb-confirm-msg"></div>` +
+                    `<div class="nb-confirm-btns"><button type="button" class="nb-confirm-cancel"></button><button type="button" class="nb-confirm-ok"></button></div>` +
+                `</div>`;
+
+            const iconEl = overlay.querySelector('.nb-confirm-icon');
+            if (opts.icon) {
+                iconEl.textContent = opts.icon;
+            } else {
+                iconEl.innerHTML = nbModalSvg(tone === 'primary' ? 'info' : 'warning');
+            }
+            overlay.querySelector('.nb-confirm-title').textContent = opts.title || 'Are you sure?';
+            overlay.querySelector('.nb-confirm-msg').textContent = msg || '';
+            overlay.querySelector('.nb-confirm-cancel').textContent = opts.cancelText || 'Cancel';
+
+            const okBtn = overlay.querySelector('.nb-confirm-ok');
+            okBtn.textContent = opts.okText || 'Yes, Delete';
+            if (tone === 'primary') {
+                okBtn.classList.add('nb-confirm-ok--primary');
+            }
+
+            function close() {
+                document.removeEventListener('keydown', onKey);
+                overlay.remove();
+            }
+            function onKey(e) {
+                if (e.key === 'Escape') {
+                    close();
+                    if (typeof opts.onCancel === 'function') opts.onCancel();
+                }
+            }
+
+            overlay.querySelector('.nb-confirm-close').onclick = () => {
+                close();
+                if (typeof opts.onCancel === 'function') opts.onCancel();
+            };
+            overlay.querySelector('.nb-confirm-cancel').onclick = () => {
+                close();
+                if (typeof opts.onCancel === 'function') opts.onCancel();
+            };
+            okBtn.onclick = () => {
+                close();
+                if (typeof onOk === 'function') onOk();
             };
             overlay.addEventListener('click', e => {
-                if (e.target === overlay) overlay.remove();
+                if (e.target === overlay) {
+                    close();
+                    if (typeof opts.onCancel === 'function') opts.onCancel();
+                }
             });
+            document.addEventListener('keydown', onKey);
+            document.body.appendChild(overlay);
+        }
+
+        function nbConfirmSubmit(form, msg, opts = {}) {
+            if (!form) return false;
+            nbConfirm(msg, () => form.submit(), opts);
+            return false;
         }
     </script>
     <div id="cur"></div>

@@ -105,6 +105,9 @@ class Product extends Model
         'banner_image',
         'faq_title',
         'faqs',
+        'ingredients_heading',
+        'ingredients_title',
+        'ingredients_subtitle',
     ];
 
     protected function casts(): array
@@ -184,12 +187,106 @@ class Product extends Model
 
     public function images(): HasMany
     {
-        return $this->hasMany(ProductImage::class)->orderBy('sort_order');
+        return $this->hasMany(ProductImage::class)
+            ->orderByDesc('is_primary')
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 
     public function primaryImage(): HasOne
     {
         return $this->hasOne(ProductImage::class)->where('is_primary', true);
+    }
+
+    /**
+     * Resolve a product image path (public asset or public storage) to a valid URL.
+     */
+    public static function resolveImageUrl(?string $path, ?string $fallback = null): ?string
+    {
+        $path = trim(str_replace('\\', '/', (string) $path));
+
+        if ($path !== '') {
+            if (\Illuminate\Support\Str::startsWith($path, ['http://', 'https://'])) {
+                return $path;
+            }
+
+            $normalized = ltrim($path, '/');
+
+            if (\Illuminate\Support\Str::startsWith($normalized, ['img/', 'assets/', 'product-details/'])) {
+                return asset($normalized);
+            }
+
+            if (\Illuminate\Support\Str::startsWith($normalized, 'storage/')) {
+                $normalized = substr($normalized, strlen('storage/'));
+            }
+
+            if ($normalized !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($normalized)) {
+                return route('storage.public', ['path' => $normalized]);
+            }
+        }
+
+        if ($fallback !== null && $fallback !== '') {
+            $fallbackNormalized = ltrim($fallback, '/');
+
+            return \Illuminate\Support\Str::startsWith($fallbackNormalized, ['http://', 'https://', 'img/', 'assets/'])
+                ? (\Illuminate\Support\Str::startsWith($fallbackNormalized, ['http://', 'https://']) ? $fallbackNormalized : asset($fallbackNormalized))
+                : asset('img/' . $fallbackNormalized);
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve the first candidate image path that resolves on disk or assets.
+     *
+     * @param  array<int, ?string>  $paths
+     */
+    public static function resolveFirstExistingImage(array $paths, ?string $fallback = null): ?string
+    {
+        foreach ($paths as $path) {
+            $url = self::resolveImageUrl($path);
+            if ($url !== null) {
+                return $url;
+            }
+        }
+
+        return self::resolveImageUrl(null, $fallback);
+    }
+
+    public function defaultCardImageUrl(?string $fallback = 'img/product2.png'): ?string
+    {
+        $candidates = array_merge(
+            [$this->card_image_path, $this->primaryImage?->image_path],
+            $this->images->pluck('image_path')->all()
+        );
+
+        return self::resolveFirstExistingImage($candidates, $fallback);
+    }
+
+    public function hoverCardImageUrl(?string $fallback = 'img/product2.png'): ?string
+    {
+        $secondaryImage = $this->images->where('id', '!=', $this->primaryImage?->id)->first();
+        $candidates = [
+            $this->card_hover_image_path,
+            $secondaryImage?->image_path,
+            $this->card_image_path,
+            $this->primaryImage?->image_path,
+        ];
+
+        $candidates = array_merge($candidates, $this->images->pluck('image_path')->all());
+
+        return self::resolveFirstExistingImage($candidates, $fallback);
+    }
+
+    public function adminThumbnailUrl(?string $fallback = 'assets/images/logo-icon.png'): ?string
+    {
+        $candidates = array_merge(
+            [$this->primaryImage?->image_path],
+            $this->images->pluck('image_path')->all(),
+            [$this->card_image_path, $this->card_hover_image_path]
+        );
+
+        return self::resolveFirstExistingImage($candidates, $fallback);
     }
 
     public function ingredients(): BelongsToMany

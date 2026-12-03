@@ -1472,7 +1472,7 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .panel-wallet .stats-grid {
@@ -1480,95 +1480,178 @@
 }
 
 .panel-userdashboard .stat-card {
-  background: var(--wh);
-  border: 2px solid var(--border);
-  border-radius: 18px;
-  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, #ffffff 0%, #faf8ff 100%);
+  border: 1.5px solid #ebe4f7;
+  border-radius: 20px;
+  padding: 18px 18px;
   display: flex;
   align-items: center;
   gap: 14px;
-  transition: .28s cubic-bezier(.34, 1.56, .64, 1);
+  box-shadow: 0 8px 24px rgba(26, 10, 62, 0.04);
+  transition: .26s cubic-bezier(.34, 1.56, .64, 1);
   animation: fadeUp .45s cubic-bezier(.34, 1.1, .64, 1) forwards;
   opacity: 0;
 }
 
+.panel-userdashboard .stat-card.is-orders {
+  background: linear-gradient(145deg, #ffffff 0%, #fff4f9 100%);
+  border-color: #f6dfec;
+}
+
+.panel-userdashboard .stat-card.is-completed {
+  background: linear-gradient(145deg, #ffffff 0%, #f1fdf7 100%);
+  border-color: #d4f3e2;
+}
+
+.panel-userdashboard .stat-card.is-pending {
+  background: linear-gradient(145deg, #ffffff 0%, #fffbef 100%);
+  border-color: #f7eab9;
+}
+
+.panel-userdashboard .stat-card.is-cancelled {
+  background: linear-gradient(145deg, #ffffff 0%, #fff5f6 100%);
+  border-color: #fbd8de;
+}
+
+.panel-userdashboard .stat-card.is-reviews {
+  background: linear-gradient(145deg, #ffffff 0%, #f6f1ff 100%);
+  border-color: #e4d8fb;
+}
+
 .panel-userdashboard .stat-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .08);
-  border-color: transparent
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px rgba(26, 10, 62, .08);
+  border-color: #d8c8f8;
 }
 
 .panel-userdashboard .sc-icon {
-  width: 50px;
-  height: 50px;
+  width: 48px;
+  height: 48px;
   border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.4rem;
+  font-size: 1.3rem;
   flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(26, 10, 62, 0.06);
 }
 
 .panel-userdashboard .sc-info .num {
   font-family: 'Fredoka One', cursive;
-  font-size: 1.9rem;
-  color: var(--dk);
-  line-height: 1
+  font-size: 1.85rem;
+  color: #1A0A3E;
+  line-height: 1;
 }
 
 .panel-userdashboard .sc-info .lbl {
-  font-size: .78rem;
-  color: var(--muted);
-  font-weight: 600;
-  margin-top: 3px
+  font-family: 'Nunito', sans-serif;
+  font-size: .8rem;
+  color: #6b6b80;
+  font-weight: 800;
+  margin-top: 5px;
 }
 
 
 .panel-userdashboard .qa-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
   margin-bottom: 22px;
 }
 
 .panel-userdashboard .qa-btn {
-  background: var(--wh);
-  border: 2px solid var(--border);
-  border-radius: 16px;
-  padding: 16px 10px;
+  background: #ffffff;
+  border: 1.5px solid #ebe4f7;
+  border-radius: 20px;
+  padding: 16px 18px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 14px;
   cursor: pointer;
-  transition: .28s cubic-bezier(.34, 1.56, .64, 1);
+  transition: .26s cubic-bezier(.34, 1.56, .64, 1);
   text-decoration: none;
+  box-shadow: 0 8px 24px rgba(26, 10, 62, 0.04);
   animation: fadeUp .5s .1s cubic-bezier(.34, 1.1, .64, 1) forwards;
   opacity: 0;
 }
 
+.panel-userdashboard .qa-btn.is-shop {
+  background: linear-gradient(135deg, #ffffff 0%, #fff4fa 100%);
+  border-color: #f5dfec;
+}
+
+.panel-userdashboard .qa-btn.is-track {
+  background: linear-gradient(135deg, #ffffff 0%, #f2fbff 100%);
+  border-color: #d6effa;
+}
+
+.panel-userdashboard .qa-btn.is-child {
+  background: linear-gradient(135deg, #ffffff 0%, #f5efff 100%);
+  border-color: #e4d8fb;
+}
+
 .panel-userdashboard .qa-btn:hover {
-  transform: translateY(-4px);
-  border-color: var(--pk);
-  box-shadow: 0 10px 26px rgba(255, 77, 143, .1)
+  transform: translateY(-3px);
+  border-color: #c4b5fd;
+  box-shadow: 0 14px 30px rgba(124, 58, 237, .1);
 }
 
 .panel-userdashboard .qi {
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(26, 10, 62, 0.06);
+}
+
+.panel-userdashboard .qa-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .panel-userdashboard .qa-btn span {
-  font-size: .74rem;
+  font-family: 'Fredoka One', cursive;
+  font-size: 1rem;
+  font-weight: 400;
+  color: #1A0A3E;
+  text-align: left;
+  line-height: 1.2;
+}
+
+.panel-userdashboard .qa-copy small {
+  font-family: 'Nunito', sans-serif;
+  font-size: .78rem;
   font-weight: 700;
-  color: var(--dk);
-  text-align: center;
-  line-height: 1.3
+  color: #6b6b80;
+  line-height: 1.3;
+}
+
+.panel-userdashboard .qa-arrow {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e7daf8;
+  color: #5B21B6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform .18s ease, background .18s ease;
+}
+
+.panel-userdashboard .qa-btn:hover .qa-arrow {
+  transform: translateX(2px);
+  background: #f5f0ff;
 }
 
 
@@ -1959,7 +2042,7 @@
 
 
   .panel-userdashboard .qa-grid {
-    grid-template-columns: repeat(2, 1fr)
+    grid-template-columns: 1fr
   }
 
 
@@ -1975,7 +2058,7 @@
   }
 
   .panel-userdashboard .qa-grid {
-    grid-template-columns: repeat(2, 1fr)
+    grid-template-columns: 1fr
   }
 
   .panel-userdashboard .bottom-grid {
@@ -2015,7 +2098,7 @@
   }
 
   .panel-userdashboard .qa-grid {
-    grid-template-columns: repeat(2, 1fr)
+    grid-template-columns: 1fr
   }
 
   .panel-userdashboard .main-nav {
@@ -9923,12 +10006,11 @@
   }
 }
 
-.panel-order .filter-tabs {
-  @media (max-width: 900px) {
-    .inner-topbar {
-      display: none !important;
-    }
+@media (max-width: 900px) {
+  .inner-topbar {
+    display: none !important;
   }
+}
 
   /* Order Panel Extended Responsive Fixes */
   @media (max-width: 900px) {
@@ -10002,57 +10084,61 @@
   /* ══════════════════════════════════════════════
    Supplement Schedule Page
    ══════════════════════════════════════════════ */
-  .nbPage {
-    padding: 30px;
-    background: var(--cr);
-    border-radius: 20px;
-    max-width: 1000px;
+  .panel-supplements .nbPageHead {
+    display: none;
+  }
+
+  .panel-supplements .nbPage {
+    padding: 0 32px 56px;
+    background: transparent;
+    border-radius: 0;
+    max-width: 100%;
     margin: 0 auto;
-  }
-
-  .nbPageHead {
-    margin-bottom: 24px;
-  }
-
-  .nbPageTitle {
-    font-family: 'Fredoka One', cursive;
-    font-size: 2rem;
-    color: var(--dk);
-    margin-bottom: 8px;
-  }
-
-  .nbPageMeta {
-    font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 0.9rem;
-    color: var(--muted);
-    font-weight: 500;
-  }
-
-  .nbMetaDot {
-    margin: 0 8px;
-    color: var(--border);
   }
 
   .nbCardGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 20px;
     margin-bottom: 30px;
+    align-items: stretch;
   }
 
   .nbCard {
     background: var(--wh);
-    border: 2px solid var(--border);
-    border-radius: 16px;
-    padding: 24px;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.03);
-    transition: transform 0.3s, box-shadow 0.3s, border-color 0.3s;
+    border: 1.5px solid var(--border);
+    border-radius: 20px;
+    padding: 22px;
+    box-shadow: 0 8px 26px rgba(28, 0, 72, 0.05);
+    transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+    display: flex;
+    flex-direction: column;
   }
 
   .nbCard:hover {
     transform: translateY(-4px);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 12px 30px rgba(28, 0, 72, 0.09);
     border-color: var(--pu);
+  }
+
+  .nbCardMedia {
+    height: 176px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #fbf7ff 0%, #fff4fa 100%);
+    border: 1px solid #f2ecfa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+
+  .nbCardMedia img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
   }
 
   .nbCardFull {
@@ -10094,17 +10180,24 @@
   }
 
   .nbCardName {
-    font-family: 'Nunito', sans-serif;
-    font-weight: 900;
-    font-size: 1.15rem;
+    font-family: 'Fredoka One', cursive;
+    font-weight: 400;
+    font-size: 1.18rem;
     color: var(--dk);
-    margin-bottom: 4px;
+    margin-bottom: 8px;
+    line-height: 1.25;
   }
 
   .nbCardWhen {
-    font-size: 0.85rem;
-    color: var(--muted);
-    margin-bottom: 8px;
+    display: inline-block;
+    align-self: flex-start;
+    background: var(--pul);
+    color: var(--pu);
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
   }
 
   .nbStatusPill {
@@ -10128,24 +10221,31 @@
   }
 
   .nbCardDivider {
-    height: 2px;
+    height: 1px;
     background: var(--border);
-    margin: 16px 0;
+    margin: 0 0 14px;
   }
 
   .nbCardDesc {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     color: var(--muted);
     line-height: 1.6;
     margin-bottom: 18px;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   .nbStatRow {
     display: flex;
     gap: 16px;
     background: var(--cr);
-    padding: 14px;
+    padding: 12px 14px;
     border-radius: 12px;
+    border: 1px solid var(--border);
+    margin-bottom: 16px;
   }
 
   .nbStatBox {
@@ -10161,31 +10261,38 @@
   }
 
   .nbStatLabel {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     color: var(--muted);
     text-transform: uppercase;
     letter-spacing: 0.5px;
   }
 
   .nbReorderBtn {
-    background: var(--pk);
+    margin-top: auto;
+    width: 100%;
+    background: linear-gradient(135deg, var(--pk), var(--pkd));
     color: var(--wh);
-    border: 2px solid var(--pk);
-    padding: 12px 28px;
+    border: none;
+    padding: 12px 20px;
     border-radius: 12px;
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-weight: 800;
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    transition: all 0.2s;
+    text-decoration: none;
+    box-shadow: 0 6px 18px rgba(255, 77, 143, 0.25);
+    transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s;
   }
 
   .nbReorderBtn:hover {
-    background: var(--pkd);
-    border-color: var(--pkd);
+    color: var(--wh);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px rgba(255, 77, 143, 0.34);
+    text-decoration: none;
   }
 
   .nbReorderArrow {
@@ -10233,13 +10340,15 @@
     opacity: 0.4;
   }
 
-  @media (max-width: 768px) {
-    .nbPage {
-      padding: 20px;
+  @media (max-width: 900px) {
+    .panel-supplements .nbPage {
+      padding: 0 22px 44px;
     }
+  }
 
-    .nbPageTitle {
-      font-size: 1.7rem;
+  @media (max-width: 768px) {
+    .panel-supplements .nbPage {
+      padding: 0 16px 40px;
     }
 
     .nbCardGrid {
@@ -10436,5 +10545,549 @@
 
   .ud-panel-content > .user-panel-page-hero .user-panel-page-hero__stat strong {
     font-size: 1.15rem;
+  }
+}
+
+/* Dashboard Bottom Promo Row (Rewards & Expert Corner) */
+.panel-userdashboard .ud-promo-grid {
+  display: grid;
+  grid-template-columns: minmax(290px, 1fr) minmax(0, 1.55fr);
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.panel-userdashboard .ud-promo-card {
+  border-radius: 22px;
+  padding: 20px 22px;
+  border: 1.5px solid #ebe4f7;
+  box-shadow: 0 10px 28px rgba(26, 10, 62, 0.05);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.panel-userdashboard .ud-promo-rewards {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  background: linear-gradient(135deg, #fffaf0 0%, #fff6e5 100%);
+  border-color: #f6e7c8;
+  text-decoration: none;
+}
+
+.panel-userdashboard .ud-promo-rewards:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(217, 119, 6, 0.11);
+  border-color: #f2d59b;
+}
+
+.panel-userdashboard .ud-rewards-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.panel-userdashboard .ud-rewards-coin-badge {
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+  background: #fff3d6;
+  border: 1px solid #f7dfa9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.panel-userdashboard .ud-rewards-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-userdashboard .ud-rewards-title {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #1A0A3E;
+  margin-bottom: 4px;
+}
+
+.panel-userdashboard .ud-rewards-balance {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.panel-userdashboard .ud-rewards-balance strong {
+  font-family: 'Fredoka One', cursive;
+  font-weight: 400;
+  font-size: 2rem;
+  line-height: 1;
+  color: #3B0764;
+}
+
+.panel-userdashboard .ud-rewards-balance span {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #6b6b80;
+}
+
+.panel-userdashboard .ud-rewards-arrow {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 1px solid #e6dcf7;
+  color: #5B21B6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.panel-userdashboard .ud-promo-rewards:hover .ud-rewards-arrow {
+  transform: translateX(2px);
+  background: #f5f0ff;
+}
+
+.panel-userdashboard .ud-rewards-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 13px;
+  background: rgba(254, 240, 205, 0.72);
+  color: #6f552b;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.panel-userdashboard .ud-promo-podcast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: linear-gradient(135deg, #ffffff 0%, #f5edff 100%);
+  border-color: #e6daf7;
+}
+
+.panel-userdashboard .ud-podcast-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-userdashboard .ud-podcast-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #5B21B6;
+  margin-bottom: 10px;
+}
+
+.panel-userdashboard .ud-podcast-eyebrow-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7C3AED;
+}
+
+.panel-userdashboard .ud-podcast-copy h3 {
+  margin: 0 0 6px;
+  font-family: 'Fredoka One', cursive;
+  font-weight: 400;
+  font-size: 1.32rem;
+  line-height: 1.25;
+  color: #4C1D95;
+}
+
+.panel-userdashboard .ud-podcast-copy p {
+  margin: 0 0 16px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #6b6b80;
+}
+
+.panel-userdashboard .ud-podcast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.panel-userdashboard .ud-podcast-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%);
+  color: #ffffff !important;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 8px 20px rgba(109, 40, 217, 0.24);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.panel-userdashboard .ud-podcast-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(109, 40, 217, 0.3);
+}
+
+.panel-userdashboard .ud-podcast-media {
+  position: relative;
+  width: 228px;
+  height: 132px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1.5px solid #e6daf7;
+  box-shadow: 0 10px 24px rgba(26, 10, 62, 0.1);
+  flex-shrink: 0;
+  display: block;
+}
+
+.panel-userdashboard .ud-podcast-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.panel-userdashboard .ud-podcast-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #5B21B6;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgba(26, 10, 62, 0.12);
+}
+
+.panel-userdashboard .ud-podcast-play {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.35);
+}
+
+@media (max-width: 1080px) {
+  .panel-userdashboard .ud-promo-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .panel-userdashboard .ud-promo-podcast {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .panel-userdashboard .ud-podcast-media {
+    width: 100%;
+    height: 170px;
+  }
+}
+
+/* Dashboard Diet & Subscriptions Overview Row */
+.panel-userdashboard .ud-wellness-sub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.panel-userdashboard .ud-overview-diet-card,
+.panel-userdashboard .ud-overview-sub-card {
+  border-radius: 22px;
+  padding: 22px 24px;
+  border: 1.5px solid #ebe4f7;
+  box-shadow: 0 10px 28px rgba(26, 10, 62, 0.05);
+}
+
+.panel-userdashboard .ud-overview-diet-card {
+  background: linear-gradient(135deg, #fff5fb 0%, #f7ebff 100%);
+  border-color: #eedcf7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.panel-userdashboard .ud-overview-diet-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-userdashboard .ud-overview-card-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel-userdashboard .ud-overview-card-head h3 {
+  margin: 0;
+  font-family: 'Fredoka One', cursive;
+  font-weight: 400;
+  font-size: 1.24rem;
+  color: #5B21B6;
+}
+
+.panel-userdashboard .ud-overview-card-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e7daf8;
+  color: #7C3AED;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.panel-userdashboard .ud-overview-card-icon.is-sub {
+  background: #f5f0ff;
+}
+
+.panel-userdashboard .ud-overview-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+
+.panel-userdashboard .ud-overview-plan-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e7daf6;
+  color: #1A0A3E;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.panel-userdashboard .ud-overview-status-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.panel-userdashboard .ud-overview-status-pill.is-active {
+  background: #e7f8ef;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.panel-userdashboard .ud-overview-status-pill.is-pending {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.panel-userdashboard .ud-overview-status-pill.is-choose {
+  background: #ffe4ef;
+  color: #be185d;
+  border: 1px solid #fbcfe8;
+}
+
+.panel-userdashboard .ud-overview-diet-desc {
+  margin: 0 0 16px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #4c4266;
+  line-height: 1.5;
+}
+
+.panel-userdashboard .ud-overview-diet-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%);
+  color: #ffffff !important;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 8px 20px rgba(109, 40, 217, 0.24);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.panel-userdashboard .ud-overview-diet-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(109, 40, 217, 0.3);
+}
+
+.panel-userdashboard .ud-overview-diet-visual {
+  width: 134px;
+  flex-shrink: 0;
+}
+
+.panel-userdashboard .ud-overview-diet-visual img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.panel-userdashboard .ud-overview-sub-card {
+  background: linear-gradient(135deg, #ffffff 0%, #f6f0ff 100%);
+  border-color: #e6daf7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.panel-userdashboard .ud-overview-sub-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-userdashboard .ud-overview-sub-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.panel-userdashboard .ud-overview-sub-badge.is-active {
+  background: #e7f8ef;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.panel-userdashboard .ud-overview-sub-badge.is-neutral {
+  background: #f3effb;
+  color: #5B21B6;
+  border: 1px solid #e4d8fa;
+}
+
+.panel-userdashboard .ud-overview-sub-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.panel-userdashboard .ud-overview-sub-thumb {
+  width: 78px;
+  height: 86px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #ebe4f7;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.panel-userdashboard .ud-overview-sub-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.panel-userdashboard .ud-overview-sub-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-userdashboard .ud-overview-sub-info strong {
+  display: block;
+  font-family: 'Nunito', sans-serif;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #1A0A3E;
+  margin-bottom: 5px;
+}
+
+.panel-userdashboard .ud-overview-sub-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #6b6b80;
+}
+
+.panel-userdashboard .ud-overview-sub-manage {
+  padding: 10px 20px;
+  border-radius: 12px;
+  border: 1.5px solid #c4b5fd;
+  background: #ffffff;
+  color: #5B21B6 !important;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+.panel-userdashboard .ud-overview-sub-manage:hover {
+  background: #f5f0ff;
+  border-color: #7C3AED;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 1080px) {
+  .panel-userdashboard .ud-wellness-sub-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .panel-userdashboard .ud-overview-diet-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .panel-userdashboard .ud-overview-diet-visual {
+    align-self: center;
+    width: 118px;
+  }
+
+  .panel-userdashboard .ud-overview-sub-body {
+    flex-wrap: wrap;
+  }
+
+  .panel-userdashboard .ud-overview-sub-manage {
+    width: 100%;
+    text-align: center;
   }
 }

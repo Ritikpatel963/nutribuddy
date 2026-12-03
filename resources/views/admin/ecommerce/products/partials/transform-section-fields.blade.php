@@ -1,24 +1,15 @@
 @php
     $transformProduct = $product ?? null;
-    $transformDefaults = [
-        ['image' => 'img/immune.png', 'title' => 'Stronger Immunity', 'description' => 'Kids fall sick less often. Parents report 60% fewer sick days in the first 3 months of consistent use.', 'week' => 'Visible by Week 3'],
-        ['image' => 'img/check-height.png', 'title' => 'Height & Growth Spurt', 'description' => 'Ashwagandha + Zinc work synergistically to support natural growth hormone function and bone density.', 'week' => 'Visible by Week 8'],
-        ['image' => 'img/energy-drink.png', 'title' => 'All-Day Energy', 'description' => 'No more afternoon crashes. Kids stay energetic and active through school, play, and evening activities.', 'week' => 'Visible by Week 2'],
-        ['image' => 'img/mental-health.png', 'title' => 'Better Mood & Calm', 'description' => 'Adaptogenic Ashwagandha reduces cortisol — kids feel less stressed, sleep better, and wake up happier.', 'week' => 'Visible by Week 4'],
-    ];
-    $descriptionDefault = $transformProduct
-        ? '90 days of ' . $transformProduct->name . ' — visible, measurable, life-changing results reported by thousands of parents.'
-        : '90 days of consistent use — visible, measurable, life-changing results reported by thousands of parents.';
-    $transformDescription = old('transform_description', $transformProduct?->transform_description ?: $descriptionDefault);
+    $transformDescription = old('transform_description', $transformProduct?->transform_description ?? '');
     $transformMainImage = old('transform_main_image', $transformProduct?->transform_main_image ?: '');
-    $transformBeforeImage = old('transform_before_image', $transformProduct?->transform_before_image ?: ($transformProduct?->transform_main_image ?: 'assets/brain/routine-before.png'));
-    $transformBeforeLabel = old('transform_before_label', $transformProduct?->transform_before_label ?: 'Before');
-    $transformBeforeSublabel = old('transform_before_sublabel', $transformProduct?->transform_before_sublabel ?: 'Getting started');
-    $transformAfterImage = old('transform_after_image', $transformProduct?->transform_after_image ?: 'assets/brain/routine-after.webp');
-    $transformAfterLabel = old('transform_after_label', $transformProduct?->transform_after_label ?: 'After');
-    $transformAfterSublabel = old('transform_after_sublabel', $transformProduct?->transform_after_sublabel ?: 'A shared little habit');
+    $transformBeforeImage = old('transform_before_image', $transformProduct?->transform_before_image ?? '');
+    $transformBeforeLabel = old('transform_before_label', $transformProduct?->transform_before_label ?? '');
+    $transformBeforeSublabel = old('transform_before_sublabel', $transformProduct?->transform_before_sublabel ?? '');
+    $transformAfterImage = old('transform_after_image', $transformProduct?->transform_after_image ?? '');
+    $transformAfterLabel = old('transform_after_label', $transformProduct?->transform_after_label ?? '');
+    $transformAfterSublabel = old('transform_after_sublabel', $transformProduct?->transform_after_sublabel ?? '');
     $savedTransformResults = $transformProduct?->transform_results;
-    $transformResults = old('transform_results', is_array($savedTransformResults) ? $savedTransformResults : $transformDefaults);
+    $transformResults = old('transform_results', is_array($savedTransformResults) ? $savedTransformResults : []);
     $transformImageUrl = function (?string $path, ?string $fallback = null): ?string {
         $path = trim((string) $path);
         if ($path !== '') {
@@ -70,7 +61,7 @@
                         </div>
                         <div class='mb-12 text-center bg-light p-2 rounded-2 border' style='min-height:160px; display:flex; align-items:center; justify-content:center;'>
                             @php
-                                $beforePreview = $transformImageUrl($transformBeforeImage, 'assets/brain/routine-before.png');
+                                $beforePreview = $transformImageUrl($transformBeforeImage);
                             @endphp
                             @if ($beforePreview)
                                 <img src='{{ $beforePreview }}' class='rounded object-fit-cover w-100' style='max-height:150px;' alt='Before Preview'>
@@ -105,7 +96,7 @@
                         </div>
                         <div class='mb-12 text-center bg-light p-2 rounded-2 border' style='min-height:160px; display:flex; align-items:center; justify-content:center;'>
                             @php
-                                $afterPreview = $transformImageUrl($transformAfterImage, 'assets/brain/routine-after.webp');
+                                $afterPreview = $transformImageUrl($transformAfterImage);
                             @endphp
                             @if ($afterPreview)
                                 <img src='{{ $afterPreview }}' class='rounded object-fit-cover w-100' style='max-height:150px;' alt='After Preview'>
@@ -143,7 +134,7 @@
             </div>
             <div class='p-16' data-transform-results>
                 @foreach ($transformResults as $index => $result)
-                    @include('admin.ecommerce.products.partials.transform-result-row', compact('index', 'result', 'transformImageUrl', 'transformDefaults'))
+                    @include('admin.ecommerce.products.partials.transform-result-row', compact('index', 'result', 'transformImageUrl'))
                 @endforeach
             </div>
         </div>

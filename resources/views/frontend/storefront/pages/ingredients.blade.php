@@ -34,17 +34,93 @@
 
         .ing-panel.active {
             display: grid !important;
+            grid-template-columns: 1fr 1fr;
+            gap: 28px;
+            align-items: center;
+        }
+
+        @media (max-width: 900px) {
+            .ing-panel.active {
+                grid-template-columns: 1fr !important;
+                gap: 24px !important;
+            }
+
+            .for-large-img {
+                padding: 28px 0 10px;
+            }
+
+            .ing-planet {
+                width: 220px !important;
+                height: 220px !important;
+                margin: 0 auto !important;
+            }
+
+            .ing-planet .image-big {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: 100% !important;
+                max-height: 100% !important;
+                object-fit: contain;
+            }
+
+            .ing-text {
+                text-align: center;
+            }
+
+            .ing-story {
+                margin-left: auto;
+                margin-right: auto;
+            }
+
+            .ing-powers {
+                justify-content: center;
+            }
         }
 
         @media (max-width: 640px) {
+            .ing-section {
+                padding-top: 88px !important;
+            }
+
+            .ing-header {
+                padding: 24px 5% 24px !important;
+            }
+
             .ing-tabs-wrapper {
-                margin: 0 3% 32px !important;
+                margin: 0 3% 28px !important;
                 gap: 8px !important;
+            }
+
+            .ing-tabs {
+                gap: 8px !important;
+            }
+
+            .itab {
+                padding: 9px 14px !important;
+                font-size: 0.78rem !important;
             }
 
             .ing-slider-btn {
                 width: 34px !important;
                 height: 34px !important;
+            }
+
+            .ing-panels {
+                padding: 0 5% 44px !important;
+            }
+
+            .ing-planet {
+                width: 200px !important;
+                height: 200px !important;
+            }
+
+            .ing-text .ing-num {
+                font-size: 3.4rem !important;
+                margin-bottom: -14px !important;
+            }
+
+            .ing-name {
+                font-size: 1.75rem !important;
             }
         }
     </style>
@@ -73,7 +149,7 @@
                 </svg>
             </button>
             <div class="ing-tabs"
-                style="margin: 0; flex: 1; min-width: 0; width: calc(100% - 104px); display: flex; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; gap: 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch;">
+                style="margin: 0; flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; gap: 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch;">
                 <button class="itab active" data-ing="0"> <img src="img/Algal.png" alt="" width="16" height="16">
                     Algal DHA</button>
                 <button class="itab" data-ing="1"> <img src="img/bb.png" alt="" width="16" height="16">Brahmi</button>
@@ -130,8 +206,7 @@
 
         <div class="ing-panels" style="position:relative;z-index:5;margin:0 auto;padding:0 5% 60px;">
             <!-- Algal DHA -->
-            <div class="ing-panel active" id="ing-panel-0"
-                style="display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center;">
+            <div class="ing-panel active" id="ing-panel-0">
                 <div class="for-large-img" style="display:flex;justify-content:center ">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#3A3108,#241B06);--pglow:rgba(255,214,0,.35)">
@@ -363,7 +438,8 @@
 
                     </div>
                 </div>
-            </div>\n
+            </div>
+
             <div class="ing-panel" id="ing-panel-7">
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
@@ -387,8 +463,9 @@
                         supports respiratory health, boosts immunity, and helps your child's body respond to stress and
                         seasonal changes.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Immunity Booster</div>\n <div class="ptag">Respiratory Health</div>\n <div
-                            class="ptag">Natural Adaptogen</div>
+                        <div class="ptag">Immunity Booster</div>
+                        <div class="ptag">Respiratory Health</div>
+                        <div class="ptag">Natural Adaptogen</div>
                     </div>
                 </div>
             </div>
@@ -416,8 +493,9 @@
                         fight off respiratory infections. Its natural sweetness makes it a favorite, while its powerful
                         antioxidants protect growing bodies.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Soothes Throat</div>\n <div class="ptag">Digestive Comfort</div>\n <div
-                            class="ptag">Antioxidant Support</div>
+                        <div class="ptag">Soothes Throat</div>
+                        <div class="ptag">Digestive Comfort</div>
+                        <div class="ptag">Antioxidant Support</div>
                     </div>
                 </div>
             </div>
@@ -503,8 +581,9 @@
                     <p class="ing-story">Sourced from the high Himalayas, Talispatra leaves are known to clear mucus, ease
                         breathing, and strengthen the respiratory tract against recurrent infections.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Clears Mucus</div>\n <div class="ptag">Strengthens Airways</div>\n <div
-                            class="ptag">Immune Support</div>
+                        <div class="ptag">Clears Mucus</div>
+                        <div class="ptag">Strengthens Airways</div>
+                        <div class="ptag">Immune Support</div>
                     </div>
                 </div>
             </div>
@@ -532,8 +611,9 @@
                         soothes upset tummies, reduces nausea, and helps the body absorb nutrients from other foods more
                         efficiently.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Happy Tummy</div>\n <div class="ptag">Reduces Nausea</div>\n <div class="ptag">
-                            Boosts Absorption</div>
+                        <div class="ptag">Happy Tummy</div>
+                        <div class="ptag">Reduces Nausea</div>
+                        <div class="ptag">Boosts Absorption</div>
                     </div>
                 </div>
             </div>
@@ -561,8 +641,9 @@
                         as a bio-enhancer — meaning it multiplies the effectiveness of every other nutrient your child
                         consumes.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Bio-Enhancer</div>\n <div class="ptag">Respiratory Support</div>\n <div
-                            class="ptag">Better Digestion</div>
+                        <div class="ptag">Bio-Enhancer</div>
+                        <div class="ptag">Respiratory Support</div>
+                        <div class="ptag">Better Digestion</div>
                     </div>
                 </div>
             </div>
@@ -590,8 +671,9 @@
                         supports thyroid function and protects your child's growing cells from oxidative stress and
                         environmental damage.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Cell Protection</div>\n <div class="ptag">Thyroid Health</div>\n <div
-                            class="ptag">Antioxidant Defense</div>
+                        <div class="ptag">Cell Protection</div>
+                        <div class="ptag">Thyroid Health</div>
+                        <div class="ptag">Antioxidant Defense</div>
                     </div>
                 </div>
             </div>
@@ -678,8 +760,9 @@
                     <p class="ing-story">Packed with Beta-Carotene (Vitamin A), Carrot Extract is nature's way of keeping
                         little eyes sharp and healthy. It also provides essential antioxidants for skin health.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Sharp Vision</div>\n <div class="ptag">Eye Health</div>\n <div class="ptag">Skin
-                            Protection</div>
+                        <div class="ptag">Sharp Vision</div>
+                        <div class="ptag">Eye Health</div>
+                        <div class="ptag">Skin Protection</div>
                     </div>
                 </div>
             </div>
@@ -706,8 +789,9 @@
                     <p class="ing-story">A vibrant super-fruit loaded with Vitamin C and iron-boosting properties.
                         Pomegranate promotes healthy blood flow and provides robust immune defense during active play.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Healthy Blood</div>\n <div class="ptag">Vibrant Energy</div>\n <div class="ptag">
-                            Immune Defense</div>
+                        <div class="ptag">Healthy Blood</div>
+                        <div class="ptag">Vibrant Energy</div>
+                        <div class="ptag">Immune Defense</div>
                     </div>
                 </div>
             </div>
@@ -734,8 +818,9 @@
                     <p class="ing-story">Rich in natural nitrates and iron, Beetroot increases oxygen flow in the blood. It
                         gives your child the healthy stamina they need for sports and endless physical activity.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Builds Stamina</div>\n <div class="ptag">Blood Health</div>\n <div class="ptag">
-                            Active Energy</div>
+                        <div class="ptag">Builds Stamina</div>
+                        <div class="ptag">Blood Health</div>
+                        <div class="ptag">Active Energy</div>
                     </div>
                 </div>
             </div>
@@ -762,8 +847,9 @@
                     <p class="ing-story">Beyond adding a delicious natural flavor, Raspberries are packed with Vitamin C,
                         fiber, and potent antioxidants that support a healthy gut and bright, glowing skin.</p>
                     <div class="ing-powers">
-                        <div class="ptag">Antioxidant Rich</div>\n <div class="ptag">Gut Health</div>\n <div class="ptag">
-                            Natural Flavor</div>
+                        <div class="ptag">Antioxidant Rich</div>
+                        <div class="ptag">Gut Health</div>
+                        <div class="ptag">Natural Flavor</div>
                     </div>
                 </div>
             </div>

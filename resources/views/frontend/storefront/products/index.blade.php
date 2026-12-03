@@ -180,11 +180,8 @@
                                     ($product->display_compare_price ?? 0));
                             $reviewCount = $product->reviews_count ?? 0;
                             $rating = (float) ($product->reviews_avg_rating ?? 0);
-                            $fallbackDefaultImage = $product->primaryImage ?: $product->images->first();
-                            $fallbackHoverImage =
-                                $product->images->where('id', '!=', $fallbackDefaultImage?->id)->first() ?: $fallbackDefaultImage;
-                            $defaultImagePath = $product->card_image_path ?: $fallbackDefaultImage?->image_path;
-                            $hoverImagePath = $product->card_hover_image_path ?: ($fallbackHoverImage?->image_path ?: $defaultImagePath);
+                            $defaultImageUrl = $product->defaultCardImageUrl('img/product2.png');
+                            $hoverImageUrl = $product->hoverCardImageUrl('img/product2.png');
                         @endphp
 
                         <div class="pc pc-{{ $catSlug }} plp-card {{ $selectedVariant ? 'has-variants' : 'no-variants' }}"
@@ -197,17 +194,10 @@
 
                             <div class="pc-head pc-head-{{ $catSlug }}">
                                 <a href="{{ route('product.show', $product->slug) }}" class="pc-emoji p-image">
-                                    @if ($defaultImagePath)
-                                        <img src="{{ asset('storage/' . $defaultImagePath) }}"
-                                            alt="{{ $product->name }}" class="default-img" loading="lazy" decoding="async">
-                                        <img src="{{ asset('storage/' . $hoverImagePath) }}"
-                                            alt="{{ $product->name }}" class="hover-img" loading="lazy" decoding="async">
-                                    @else
-                                        <img src="{{ asset('img/product2.png') }}"
-                                            alt="{{ $product->name }}" class="default-img" loading="lazy" decoding="async">
-                                        <img src="{{ asset('img/product2.png') }}"
-                                            alt="{{ $product->name }}" class="hover-img" loading="lazy" decoding="async">
-                                    @endif
+                                    <img src="{{ $defaultImageUrl }}"
+                                        alt="{{ $product->name }}" class="default-img" loading="lazy" decoding="async">
+                                    <img src="{{ $hoverImageUrl }}"
+                                        alt="{{ $product->name }}" class="hover-img" loading="lazy" decoding="async">
                                 </a>
                                 @if ($product->is_combo)
                                     <div class="pc-badge" style="background:#7c3aed;color:#fff;">{{ $product->combo_badge ?: 'Combo Pack' }}</div>

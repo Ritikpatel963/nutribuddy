@@ -696,10 +696,10 @@
                 e.preventDefault();
                 const selectedPlanInput = document.querySelector('input[name="pdpSubscriptionPlan"]:checked');
                 if (!selectedPlanInput) {
-                    if (typeof nbToast === 'function') {
+                    if (typeof nbAlert === 'function') {
+                        nbAlert('Please select a 2, 3, or 4-month subscription plan.', { title: 'Select Plan', type: 'warning' });
+                    } else if (typeof nbToast === 'function') {
                         nbToast('Please select a 2, 3, or 4-month subscription plan.', 'error');
-                    } else {
-                        alert('Please select a 2, 3, or 4-month subscription plan.');
                     }
                     return;
                 }
@@ -1498,7 +1498,11 @@ window.addEventListener("DOMContentLoaded", () => {
             } catch (err) {
                 input.value = currentQty;
                 pendingQty = currentQty;
-                alert(err.message || 'Unable to update quantity.');
+                if (typeof nbAlert === 'function') {
+                    nbAlert(err.message || 'Unable to update quantity.', { title: 'Update Failed', type: 'error' });
+                } else if (typeof nbToast === 'function') {
+                    nbToast(err.message || 'Unable to update quantity.', 'error');
+                }
             } finally {
                 setSaving(false);
             }
@@ -1637,7 +1641,11 @@ window.addEventListener("DOMContentLoaded", () => {
                     await apiRemoveItem(it.id);
                     await loadCart();
                 } catch (err) {
-                    alert(err.message || 'Unable to remove item.');
+                    if (typeof nbAlert === 'function') {
+                        nbAlert(err.message || 'Unable to remove item.', { title: 'Remove Failed', type: 'error' });
+                    } else if (typeof nbToast === 'function') {
+                        nbToast(err.message || 'Unable to remove item.', 'error');
+                    }
                     row.classList.remove('is-updating');
                 }
             });
@@ -1691,7 +1699,13 @@ window.addEventListener("DOMContentLoaded", () => {
     }
 
     function editSection(sec) {
-        if (sec === 'login') alert('Redirecting to login page…');
+        if (sec === 'login') {
+            if (typeof nbAlert === 'function') {
+                nbAlert('Redirecting to login page…', { title: 'Sign In', type: 'info' });
+            } else if (typeof nbToast === 'function') {
+                nbToast('Redirecting to login page…', 'info');
+            }
+        }
     }
 
     /* ══ ADDRESS ══ */
@@ -3202,7 +3216,11 @@ window.addEventListener("DOMContentLoaded", () => {
                 return;
             }
             if (!tokenState.success) {
-                alert(tokenState.message || 'Unable to prepare checkout. Please try again.');
+                if (typeof nbAlert === 'function') {
+                    nbAlert(tokenState.message || 'Unable to prepare checkout. Please try again.', { title: 'Checkout Notice', type: 'error' });
+                } else if (typeof nbToast === 'function') {
+                    nbToast(tokenState.message || 'Unable to prepare checkout. Please try again.', 'error');
+                }
                 return;
             }
         }

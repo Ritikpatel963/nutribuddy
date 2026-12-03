@@ -98,4 +98,12 @@ class BroadcastPageTest extends TestCase
         $this->assertStringContainsString('linear-gradient(110deg, #ff428e, #8a3df0)', $productCss);
         $this->assertStringContainsString('background: #64289b;', $productCss);
     }
+
+    public function test_navbar_contains_podcast_link_for_desktop_and_mobile(): void
+    {
+        $headerView = file_get_contents(resource_path('views/partials/header.blade.php'));
+
+        $this->assertIsString($headerView);
+        $this->assertSame(2, substr_count($headerView, '<a href="{{ route(\'broadcast\') }}">Podcast</a>'));
+    }
 }

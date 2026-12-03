@@ -1,38 +1,60 @@
 /* Nutrition Module CSS */
 
 .nutrition-container {
-    
-    color: var(--dk);
+    font-family: 'Nunito', sans-serif;
+    color: var(--dk2, #1A0A3E);
     max-width: 1200px;
     margin: 0 auto;
+}
+
+.panel-nutrition > .ud-main {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: auto;
+}
+
+.panel-nutrition > .ud-main > .page {
+    padding: 4px 32px 48px;
+    max-width: 100%;
+}
+
+.panel-nutrition .nutrition-container {
+    max-width: none;
 }
 
 /* Week Tabs (multi-week plans) */
 .nutri-week-tabs {
     display: flex;
     gap: 8px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
     overflow-x: auto;
     padding-bottom: 4px;
 }
 
 .nutri-week-tab {
-    padding: 8px 20px;
+    padding: 8px 18px;
     background: #fff;
-    border: 1.5px solid var(--border);
-    border-radius: 20px;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 999px;
+    font-family: 'Nunito', sans-serif;
     font-weight: 800;
     font-size: 0.85rem;
-    color: var(--muted);
+    color: var(--muted, #6b6b80);
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.2s;
+    transition: all 0.2s ease;
+}
+
+.nutri-week-tab:hover {
+    border-color: #d7c7f7;
+    color: var(--dk2, #1A0A3E);
 }
 
 .nutri-week-tab.active {
-    background: var(--pkl);
-    color: var(--pk);
-    border-color: var(--pk);
+    background: linear-gradient(135deg, rgba(255, 77, 143, 0.12), rgba(124, 58, 237, 0.12));
+    color: var(--pu, #7C3AED);
+    border-color: #c4b5fd;
 }
 
 /* Hide date chips belonging to non-active weeks */
@@ -51,75 +73,157 @@
 /* Date Selector */
 .nutri-date-selector {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #fff;
-    border-radius: var(--radius);
-    padding: 16px 24px;
-    margin-bottom: 24px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    align-items: stretch;
+    gap: 10px;
+    background: #f8f5ff;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 22px;
+    padding: 10px;
+    margin-bottom: 22px;
+    box-shadow: 0 8px 24px rgba(26, 10, 62, 0.04);
     overflow-x: auto;
+    scrollbar-width: none;
+}
+.nutri-date-selector::-webkit-scrollbar {
+    display: none;
 }
 
 .nutri-date-item {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 68px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 10px 16px;
+    justify-content: center;
+    padding: 12px 10px;
+    background: #ffffff;
+    border: 1.5px solid #ece6f8;
     border-radius: 16px;
     cursor: pointer;
-    transition: all 0.2s;
-    min-width: 60px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    color: var(--dk2, #1A0A3E);
+    box-shadow: 0 2px 6px rgba(26, 10, 62, 0.03);
+    user-select: none;
 }
 
 .nutri-date-item:hover {
-    background: var(--cr);
+    background: #ffffff;
+    border-color: #cbbaf5;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.1);
 }
 
 .nutri-date-item.active {
-    background: linear-gradient(135deg, var(--pk), var(--pu));
+    background: linear-gradient(135deg, var(--pk, #FF4D8F) 0%, var(--pu, #7C3AED) 100%);
+    border-color: transparent;
     color: #fff;
-    box-shadow: 0 8px 16px rgba(255, 77, 143, 0.2);
+    box-shadow: 0 10px 22px rgba(124, 58, 237, 0.26);
+    transform: translateY(-1px);
+}
+
+.nutri-date-item.active::after {
+    content: "";
+    width: 18px;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85);
+    margin-top: 5px;
 }
 
 .nutri-date-day {
-    font-size: 0.75rem;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.72rem;
     font-weight: 800;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     margin-bottom: 4px;
+    color: var(--muted, #6b6b80);
+}
+
+.nutri-date-item.active .nutri-date-day {
+    color: rgba(255, 255, 255, 0.92);
 }
 
 .nutri-date-num {
-    font-size: 1.2rem;
-    
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.28rem;
+    font-weight: 400;
+    line-height: 1.1;
 }
 
 /* Tabs */
 .nutri-tabs {
     display: flex;
-    gap: 12px;
-    margin-bottom: 24px;
+    gap: 10px;
+    margin-bottom: 20px;
     overflow: visible;
-    padding-bottom: 8px;
+    padding-bottom: 4px;
 }
 
 .nutri-tab {
-    padding: 12px 24px;
+    padding: 10px 20px;
     background: #fff;
-    border: 1.5px solid var(--border);
-    border-radius: 20px;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 999px;
+    font-family: 'Nunito', sans-serif;
     font-weight: 800;
-    font-size: 0.9rem;
-    color: var(--muted);
+    font-size: 0.88rem;
+    color: var(--muted, #6b6b80);
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.2s;
+    transition: all 0.2s ease;
+}
+
+.nutri-tab:hover {
+    border-color: #d7c7f7;
+    color: var(--dk2, #1A0A3E);
+    background: #faf8ff;
 }
 
 .nutri-tab.active {
-    background: var(--pkl);
-    color: var(--pk);
-    border-color: var(--pk);
+    background: linear-gradient(135deg, rgba(255, 77, 143, 0.12), rgba(124, 58, 237, 0.14));
+    color: var(--pu, #7C3AED);
+    border-color: #c4b5fd;
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.1);
+}
+
+.nutri-action-btn {
+    font-family: 'Nunito', sans-serif;
+    border: none;
+    border-radius: 999px;
+    padding: 9px 16px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #fff;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.nutri-action-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.03);
+}
+.nutri-action-btn--pdf {
+    background: linear-gradient(135deg, var(--pk, #FF4D8F), var(--pu, #7C3AED));
+    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.22);
+}
+.nutri-action-btn--shop {
+    background: #fff;
+    color: var(--dk2, #1A0A3E);
+    border: 1.5px solid #ebe4f7;
+    box-shadow: 0 4px 12px rgba(26, 10, 62, 0.05);
+}
+.nutri-action-btn--shop:hover {
+    border-color: #c4b5fd;
+    background: #faf8ff;
+}
+.nutri-action-btn--score {
+    background: #e7f8ef;
+    color: #15803d;
+    border: 1.5px solid #bbf7d0;
 }
 
 /* Tab Content */
@@ -135,11 +239,11 @@
 /* Cards */
 .nutri-card {
     background: #fff;
-    border-radius: var(--radius);
-    padding: 24px;
-    margin-bottom: 24px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-    border: 1.5px solid var(--border);
+    border-radius: 22px;
+    padding: 24px 26px;
+    margin-bottom: 20px;
+    box-shadow: 0 10px 28px rgba(26, 10, 62, 0.04);
+    border: 1.5px solid #ebe4f7;
 }
 
 .nutri-card-header {
@@ -150,9 +254,41 @@
 }
 
 .nutri-card-title {
-    
-    font-size: 1.2rem;
-    color: var(--dk);
+    font-family: 'Fredoka One', cursive;
+    font-weight: 400;
+    font-size: 1.24rem;
+    color: var(--dk2, #1A0A3E);
+}
+
+.nutri-target-notice {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #faf8ff;
+    border: 1px solid #ebe4f7;
+    color: var(--muted, #6b6b80);
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.84rem;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    margin-bottom: 16px;
+}
+
+.macro-bars--plain .macro-bar-item {
+    padding: 10px 0;
+    border-bottom: 1px dashed #ebe4f7;
+    gap: 0;
+}
+.macro-bars--plain .macro-bar-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+.macro-bars--plain .macro-bar-labels {
+    font-size: 0.92rem;
+}
+.macro-bars--plain .macro-val {
+    color: var(--dk2, #1A0A3E);
 }
 
 /* Calorie Summary */
@@ -182,7 +318,7 @@
 
 .cal-ring-bg {
     fill: none;
-    stroke: var(--border);
+    stroke: #ebe4f7;
     stroke-width: 8;
 }
 
@@ -205,13 +341,15 @@
 }
 
 .cal-ring-val {
-    
-    font-size: 1.5rem;
-    color: var(--dk);
+    font-family: 'Fredoka One', cursive;
+    font-weight: 400;
+    font-size: 1.55rem;
+    color: var(--dk2, #1A0A3E);
 }
 
 .cal-ring-lbl {
-    font-size: 0.75rem;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.76rem;
     color: var(--muted);
     font-weight: 700;
 }
@@ -219,7 +357,7 @@
 .macro-bars {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
 }
 
 .macro-bar-item {
@@ -231,23 +369,24 @@
 .macro-bar-labels {
     display: flex;
     justify-content: space-between;
-    font-size: 0.85rem;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.88rem;
     font-weight: 800;
 }
 
-.macro-name { color: var(--dk); }
-.macro-val { color: var(--muted); }
+.macro-name { color: var(--dk2, #1A0A3E); }
+.macro-val { color: var(--muted, #6b6b80); }
 
 .macro-track {
     height: 8px;
-    background: var(--border);
-    border-radius: 4px;
+    background: #ebe4f7;
+    border-radius: 999px;
     overflow: hidden;
 }
 
 .macro-fill {
     height: 100%;
-    border-radius: 4px;
+    border-radius: 999px;
     transition: width 0.5s ease;
 }
 .macro-fill.protein { background: var(--pu); }
@@ -257,40 +396,47 @@
 /* Meals */
 .meal-section {
     background: #fff;
-    border: 1.5px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 22px;
+    padding: 22px 24px;
     margin-bottom: 20px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.02);
+    box-shadow: 0 8px 24px rgba(26, 10, 62, 0.03);
 }
 
 .meal-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
+}
+
+.meal-section--empty .meal-header {
+    margin-bottom: 0;
 }
 
 .meal-info h3 {
-    
-    font-size: 1.1rem;
+    font-family: 'Fredoka One', cursive;
+    font-weight: 400;
+    color: var(--dk2, #1A0A3E);
+    font-size: 1.15rem;
     margin: 0 0 4px 0;
 }
 
 .meal-meta {
-    font-size: 0.8rem;
-    color: var(--muted);
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.86rem;
+    color: var(--muted, #6b6b80);
     font-weight: 700;
 }
 
 .meal-add-btn, .meal-swap-btn {
     padding: 8px 16px;
-    border-radius: 12px;
+    border-radius: 999px;
     background: var(--pkl);
     color: var(--pk);
     border: none;
-    font-weight: 700;
-    
+    font-family: 'Nunito', sans-serif;
+    font-weight: 800;
     cursor: pointer;
     transition: all 0.2s;
 }
@@ -557,129 +703,201 @@
    ============================== */
 
 .nutri-flow-bg { background-color: var(--bg, #fdfaf3); min-height: 100vh; }
+.panel-nutrition .ud-main.nutri-flow-bg {
+    background: transparent;
+    min-height: auto;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+}
+.panel-nutrition .nutri-flow-bg > .page {
+    padding: 4px 32px 48px;
+    max-width: 100%;
+}
 
 .flow-step { display: none; }
 .flow-step.active { display: block; }
 
 /* ---------- STEP 1 CARD ---------- */
 .nf-card {
-    background: #fff;
-    border: 2px solid var(--pu);
-    border-radius: 20px;
-    padding: 24px;
-    margin: 20px auto;
-    max-width: 600px;
-    box-shadow: 0 8px 24px rgba(132, 94, 194, 0.1);
+    background: #ffffff;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 24px;
+    padding: 32px 30px;
+    margin: 8px auto 32px;
+    max-width: 640px;
+    box-shadow: 0 12px 36px rgba(26, 10, 62, 0.06);
 }
 .panel-nutrition .nf-card-title {
-    font-family: 'Nunito', sans-serif;
-    font-size: 1.25rem;
-    font-weight: 500;
-    color: var(--dk);
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.48rem;
+    font-weight: 400;
+    color: var(--dk2, #1A0A3E);
     line-height: 1.3;
+    letter-spacing: 0.01em;
     margin-bottom: 6px;
 }
 .nf-card-sub {
-    font-size: 0.9rem;
-    color: var(--muted);
-    font-weight: 600;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.94rem;
+    color: var(--muted, #6b6b80);
+    font-weight: 700;
     margin-bottom: 24px;
 }
 .panel-nutrition .nf-section-title {
     font-family: 'Nunito', sans-serif;
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--dk);
-    margin-bottom: 16px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--pu, #7C3AED);
+    margin-bottom: 14px;
 }
 
 /* Progress bars */
 .nf-bar-card {
-    background: var(--bg, #fdfaf3);
-    border: 1.5px solid var(--border);
-    border-radius: 16px;
+    background: #faf8ff;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 18px;
     padding: 18px 20px;
     margin-bottom: 16px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.nf-bar-card:hover {
+    border-color: #d9cdf6;
+    box-shadow: 0 6px 18px rgba(124, 58, 237, 0.06);
 }
 .nf-bar-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
     margin-bottom: 14px;
 }
 .panel-nutrition .nf-bar-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
     font-family: 'Nunito', sans-serif;
-    font-weight: 500;
-    color: var(--dk);
-    font-size: 1rem;
+    font-weight: 800;
+    color: var(--dk2, #1A0A3E);
+    font-size: 1.02rem;
+}
+.nf-bar-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: #efe7ff;
+    color: var(--pu, #7C3AED);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.nf-bar-icon--weight {
+    background: #ffe8f2;
+    color: var(--pk, #FF4D8F);
 }
 .nf-badge {
-    background: var(--pkl, #e8f5d0);
-    color: var(--pk, #4d7c0f);
-    font-weight: 700;
+    font-family: 'Nunito', sans-serif;
+    background: #e7f8ef;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+    font-weight: 800;
     font-size: 0.78rem;
-    padding: 4px 12px;
-    border-radius: 20px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    line-height: 1.2;
+    white-space: nowrap;
 }
-.nf-bar-wrap { display: flex; flex-direction: column; gap: 8px; }
+.nf-badge-ok {
+    background: #e7f8ef;
+    color: #15803d;
+    border-color: #bbf7d0;
+}
+.nf-badge-low {
+    background: #fef3c7;
+    color: #b45309;
+    border-color: #fde68a;
+}
+.nf-badge-high {
+    background: #ffe4ef;
+    color: #be185d;
+    border-color: #fbcfe8;
+}
+.nf-bar-wrap { display: flex; flex-direction: column; gap: 10px; }
 .nf-bar-track {
     position: relative;
-    height: 12px;
-    border-radius: 8px;
-    background: linear-gradient(to right, var(--pu), #c8a8f0);
+    height: 10px;
+    border-radius: 999px;
+    background: #e9e2f8;
     overflow: visible;
+    margin: 4px 0;
 }
 .nf-bar-fill {
     height: 100%;
-    border-radius: 8px;
-    background: linear-gradient(to right, var(--gr, #9dc44d), #c8f06c);
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--pu, #7C3AED) 0%, var(--pk, #FF4D8F) 100%);
+    transition: width 0.35s ease;
 }
 .nf-bar-marker {
     position: absolute;
-    top: -5px;
-    width: 4px;
-    height: 22px;
-    background: var(--dk);
-    border-radius: 2px;
-    transform: translateX(-50%);
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    background: #ffffff;
+    border: 3.5px solid var(--pu, #7C3AED);
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.32);
+    transform: translate(-50%, -50%);
 }
 .nf-bar-labels {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
+    font-family: 'Nunito', sans-serif;
     font-size: 0.82rem;
-    color: var(--muted);
-    font-weight: 600;
+    color: var(--muted, #6b6b80);
+    font-weight: 700;
 }
 .panel-nutrition .nf-bar-current {
     font-family: 'Nunito', sans-serif;
-    font-weight: 500;
-    color: var(--dk);
-    font-size: 0.85rem;
+    font-weight: 800;
+    color: var(--dk2, #1A0A3E);
+    font-size: 0.84rem;
     text-align: center;
+    background: #ffffff;
+    border: 1px solid #e5dcf7;
+    padding: 3px 12px;
+    border-radius: 999px;
+    box-shadow: 0 1px 4px rgba(26, 10, 62, 0.05);
 }
 
 /* Primary button */
 .nf-btn-primary {
     display: block;
     width: 100%;
-    background: var(--pu);
+    background: linear-gradient(135deg, var(--pk, #FF4D8F) 0%, var(--pu, #7C3AED) 100%);
     color: #fff !important;
     text-align: center;
-    padding: 16px 20px;
-    border-radius: 50px;
+    font-family: 'Nunito', sans-serif;
+    padding: 15px 24px;
+    border-radius: 999px;
     font-weight: 800;
-    font-size: 1.1rem;
+    font-size: 1.04rem;
+    letter-spacing: 0.01em;
     margin-top: 24px;
     border: none;
     cursor: pointer;
-    transition: transform 0.2s, box-shadow 0.2s;
-    box-shadow: 0 4px 16px rgba(132, 94, 194, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    box-shadow: 0 10px 24px rgba(124, 58, 237, 0.28);
     text-decoration: none;
 }
 .nf-btn-primary:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(132, 94, 194, 0.45);
+    box-shadow: 0 14px 28px rgba(255, 77, 143, 0.34);
+    filter: brightness(1.02);
     color: #fff !important;
 }
 
@@ -697,20 +915,22 @@
     padding: 30px;
 }
 .nf-spinner {
-    width: 80px; height: 80px;
+    width: 78px; height: 78px;
     border-radius: 50%;
-    border: 6px solid var(--pkl, #e8f5d0);
-    border-top-color: var(--pu);
+    border: 5px solid #efe7ff;
+    border-top-color: var(--pu, #7C3AED);
+    border-right-color: var(--pk, #FF4D8F);
     animation: nf-spin 1s linear infinite;
-    margin-bottom: 30px;
+    margin-bottom: 28px;
 }
 @keyframes nf-spin { 100% { transform: rotate(360deg); } }
 .nf-loader-title {
-    font-size: 1.8rem;
-    font-weight: 800;
-    color: var(--dk);
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.75rem;
+    font-weight: 400;
+    color: var(--dk2, #1A0A3E);
     text-align: center;
-    margin-bottom: 30px;
+    margin-bottom: 28px;
     line-height: 1.3;
 }
 .nf-check-list {
@@ -724,18 +944,19 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--muted);
-    opacity: 0.4;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--muted, #6b6b80);
+    opacity: 0.42;
     transition: opacity 0.4s;
 }
-.nf-check-item.active { opacity: 1; color: var(--dk); }
+.nf-check-item.active { opacity: 1; color: var(--dk2, #1A0A3E); }
 .nf-check-icon {
-    width: 26px; height: 26px;
+    width: 28px; height: 28px;
     border-radius: 50%;
-    background: var(--pkl, #e8f5d0);
-    color: var(--pk, #4d7c0f);
+    background: #efe7ff;
+    color: var(--pu, #7C3AED);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -744,8 +965,8 @@
     flex-shrink: 0;
 }
 .nf-check-item.active .nf-check-icon {
-    background: var(--pu);
-    color: #fff;
+    background: #e7f8ef;
+    color: #15803d;
 }
 
 /* ---------- STEP 3 PLAN ---------- */
@@ -861,32 +1082,46 @@
 
 /* ---------- STEP 3 APPROVAL ---------- */
 .nf-approval-wrap {
-    max-width: 480px;
-    margin: 40px auto;
-    padding: 30px 24px;
+    max-width: 520px;
+    margin: 16px auto 32px;
+    padding: 36px 30px;
     text-align: center;
+    background: #ffffff;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 24px;
+    box-shadow: 0 12px 36px rgba(26, 10, 62, 0.06);
 }
 .nf-approval-icon {
-    font-size: 3.5rem;
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #efe7ff 0%, #ffe8f2 100%);
+    color: var(--pu, #7C3AED);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
     margin-bottom: 20px;
     animation: nf-pulse 2s ease-in-out infinite;
 }
 @keyframes nf-pulse {
     0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.12); }
+    50% { transform: scale(1.06); }
 }
 .nf-approval-title {
-    font-size: 1.6rem;
-    font-weight: 800;
-    color: var(--dk);
-    margin-bottom: 12px;
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.5rem;
+    font-weight: 400;
+    color: var(--dk2, #1A0A3E);
+    margin-bottom: 10px;
     line-height: 1.3;
 }
 .nf-approval-sub {
-    font-size: 0.95rem;
-    color: var(--muted);
-    font-weight: 600;
-    margin-bottom: 36px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.94rem;
+    color: var(--muted, #6b6b80);
+    font-weight: 700;
+    margin-bottom: 32px;
     line-height: 1.6;
 }
 .nf-approval-steps {
@@ -901,15 +1136,16 @@
     flex-direction: column;
     align-items: center;
     gap: 8px;
-    opacity: 0.4;
+    opacity: 0.45;
 }
 .nf-astep.done { opacity: 1; }
 .nf-astep.active { opacity: 1; }
 .nf-astep-dot {
-    width: 36px; height: 36px;
+    width: 38px; height: 38px;
     border-radius: 50%;
-    background: var(--border);
-    color: var(--muted);
+    background: #efedf6;
+    color: var(--muted, #6b6b80);
+    font-family: 'Nunito', sans-serif;
     font-weight: 800;
     font-size: 0.95rem;
     display: flex;
@@ -917,38 +1153,163 @@
     justify-content: center;
 }
 .nf-astep.done .nf-astep-dot {
-    background: var(--pkl, #e8f5d0);
-    color: var(--pk, #4d7c0f);
+    background: #e7f8ef;
+    color: #15803d;
 }
 .nf-astep.active .nf-astep-dot {
-    background: var(--pu);
+    background: var(--pu, #7C3AED);
     color: #fff;
-    box-shadow: 0 0 0 4px rgba(132, 94, 194, 0.2);
+    box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.18);
 }
 .nf-astep-label {
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--muted);
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--muted, #6b6b80);
     white-space: nowrap;
 }
 .nf-astep.done .nf-astep-label,
-.nf-astep.active .nf-astep-label { color: var(--dk); }
+.nf-astep.active .nf-astep-label { color: var(--dk2, #1A0A3E); }
 .nf-astep-line {
     flex: 1;
     min-width: 30px;
     height: 2px;
-    background: var(--border);
+    background: #e9e2f8;
     margin-bottom: 22px;
 }
 
+/* ---------- NUTRITION BACKUP ASSESSMENT & PENDING BANNER ---------- */
+.nutri-assessment-card {
+    background: #ffffff;
+    border: 1.5px solid #ebe4f7;
+    border-radius: 24px;
+    padding: 28px 28px 24px;
+    margin-top: 24px;
+    margin-bottom: 24px;
+    box-shadow: 0 12px 36px rgba(26, 10, 62, 0.05);
+}
+.nutri-assessment-head {
+    margin-bottom: 22px;
+}
+.nutri-assessment-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.42rem;
+    font-weight: 400;
+    color: var(--dk2, #1A0A3E);
+    line-height: 1.3;
+    margin: 0 0 6px;
+}
+.nutri-assessment-sub {
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.92rem;
+    color: var(--muted, #6b6b80);
+    font-weight: 700;
+    margin: 0;
+}
+.nutri-assessment-eyebrow {
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--pu, #7C3AED);
+    margin: 0 0 14px;
+}
+.nf-bar-icon--energy {
+    background: #fef3c7;
+    color: #d97706;
+}
+.nf-bar-fill--energy {
+    background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%);
+}
+.nutri-pending-banner {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 22px;
+    padding: 18px 22px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1.5px solid #fde68a;
+}
+.nutri-pending-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid #fde68a;
+    color: #d97706;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(217, 119, 6, 0.12);
+}
+.nutri-pending-copy {
+    flex: 1;
+    min-width: 0;
+}
+.nutri-pending-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 3px;
+}
+.nutri-pending-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: 1.08rem;
+    font-weight: 400;
+    color: #92400e;
+}
+.nutri-pending-pill {
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #b45309;
+    border: 1px solid #fcd34d;
+}
+.nutri-pending-desc {
+    margin: 0;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #78350f;
+    line-height: 1.45;
+}
+
 /* ---------- MOBILE ---------- */
+@media (max-width: 900px) {
+    .panel-nutrition .nutri-flow-bg > .page,
+    .panel-nutrition > .ud-main > .page { padding: 4px 22px 36px; }
+}
+@media (max-width: 600px) {
+    .panel-nutrition .nutri-flow-bg > .page,
+    .panel-nutrition > .ud-main > .page { padding: 4px 16px 32px; }
+    .nutri-date-selector { padding: 8px; gap: 6px; border-radius: 18px; }
+    .nutri-date-item { min-width: 56px; padding: 10px 6px; border-radius: 12px; }
+    .nutri-date-num { font-size: 1.12rem; }
+    .nf-card { padding: 22px 18px; margin: 4px auto 24px; border-radius: 20px; }
+    .nutri-assessment-card { padding: 20px 18px; border-radius: 20px; }
+    .nutri-assessment-title { font-size: 1.24rem; }
+    .nutri-pending-banner { flex-direction: column; align-items: flex-start; padding: 16px; }
+    .nutri-card { padding: 18px 16px; border-radius: 18px; }
+    .panel-nutrition .nf-card-title { font-size: 1.28rem; }
+    .nf-bar-card { padding: 16px; }
+    .nf-approval-wrap { padding: 26px 18px; margin: 4px auto 24px; }
+}
 @media (max-width: 480px) {
-    .nf-card { padding: 18px 16px; margin: 12px; }
     .nf-plan-wrap { padding: 12px; }
     .nf-plan-title { font-size: 1.6rem; }
     .nf-loader-title { font-size: 1.5rem; }
-    .nf-bar-current { display: none; }
-    .nf-btn-primary { font-size: 1rem; padding: 14px 16px; }
+    .nf-bar-labels { font-size: 0.75rem; }
+    .panel-nutrition .nf-bar-current { font-size: 0.75rem; padding: 2px 9px; }
+    .nf-btn-primary { font-size: 0.98rem; padding: 14px 18px; }
 }
 
 

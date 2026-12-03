@@ -32,15 +32,6 @@
                 ['value' => 'Rs. ' . number_format(((int) ($user?->coins_balance ?? 0)) / 10, 0), 'label' => 'Value'],
             ],
         ];
-    } elseif (request()->routeIs('meal-plan')) {
-        $hero = [
-            'title' => '7-Day Meal Plan',
-            'subtitle' => 'A personalized weekly food rhythm for your child.',
-            'stats' => [
-                ['value' => '7', 'label' => 'Days'],
-                ['value' => 'Active', 'label' => 'Plan'],
-            ],
-        ];
     } elseif (request()->routeIs('growth-signal')) {
         $hero = [
             'title' => 'Health Scores',

@@ -19,6 +19,9 @@ class ProductContentService
             }
 
             $updates['card_image_path'] = $request->file('card_image')->store('product-cards', 'public');
+        } elseif ($request->boolean('remove_card_image') && $product->card_image_path) {
+            Storage::disk('public')->delete($product->card_image_path);
+            $updates['card_image_path'] = null;
         }
 
         if ($request->hasFile('card_hover_image')) {
@@ -27,6 +30,9 @@ class ProductContentService
             }
 
             $updates['card_hover_image_path'] = $request->file('card_hover_image')->store('product-cards', 'public');
+        } elseif ($request->boolean('remove_card_hover_image') && $product->card_hover_image_path) {
+            Storage::disk('public')->delete($product->card_hover_image_path);
+            $updates['card_hover_image_path'] = null;
         }
 
         if ($updates) {
@@ -445,12 +451,12 @@ class ProductContentService
     public function saveBannerImageContent(Request $request, Product $product): void
     {
         $bannerImage = trim((string) $request->input('banner_image', '')) ?: null;
-        if ($request->input('delete_banner_image') == '1') {
-            $this->deleteTransformImage($product->banner_image);
-            $bannerImage = null;
-        } elseif ($request->hasFile('banner_image_file')) {
+        if ($request->hasFile('banner_image_file')) {
             $this->deleteTransformImage($product->banner_image);
             $bannerImage = $request->file('banner_image_file')->store('product-banner', 'public');
+        } elseif ($request->input('delete_banner_image') == '1') {
+            $this->deleteTransformImage($product->banner_image);
+            $bannerImage = null;
         }
 
         $product->forceFill([
