@@ -278,6 +278,7 @@
             <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
             <li><a href="{{ route('nutrition.index') }}">Nutrition</a></li>
             <li><a href="{{ route('supplement') }}">Supplement</a></li>
+            <li><a href="{{ route('subscription') }}">Diet Chart Subscription</a></li>
             <li><a href="{{ route('growth-signal') }}">Growth Signals</a></li>
             <li><a href="{{ route('check-in') }}">Quarterly Check-in</a></li>
             <li><a href="{{ route('order') }}">Order</a></li>
@@ -289,6 +290,7 @@
             <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
             <li><a href="{{ route('nutrition.index') }}">Nutrition</a></li>
             <li><a href="{{ route('supplement') }}">Supplement</a></li>
+            <li><a href="{{ route('subscription') }}">Diet Chart Subscription</a></li>
 
             {{-- HEALTH ASSESSMENT SECTION --}}
             <li class="mob-cat-title"
@@ -314,7 +316,6 @@
                 ACCOUNT</li>
             <li><a href="{{ route('personal-info') }}">Personal Info</a></li>
             <li><a href="{{ route('change-password') }}">Change Password</a></li>
-            <li><a href="{{ route('subscription') }}">Subscription</a></li>
             <li><a href="{{ route('my-coupons') }}">My Coupons</a></li>
 
             <li>

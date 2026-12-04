@@ -55,6 +55,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/subscriptions', function () {
             $user          = auth()->user();
             $subscriptions = $user->dietSubscriptions()->with('child', 'subscriptionPlan')->latest()->get();
+            $gatewayStatuses = \App\Models\Subscription::where('user_id', $user->id)
+                ->pluck('status', 'cashfree_subscription_id')
+                ->all();
 
             // Rule 5: find subscriptions where the child still needs to answer the questionnaire.
             $pendingQuestionnaires = $subscriptions
@@ -75,7 +78,7 @@ Route::middleware('auth')->group(function () {
                 ])
                 ->values();
 
-            return view('frontend.account.subscriptions', compact('subscriptions', 'pendingQuestionnaires'));
+            return view('frontend.account.subscriptions', compact('subscriptions', 'pendingQuestionnaires', 'gatewayStatuses'));
         })->name('subscription');
         Route::view('/returns', 'frontend.account.returns.show')->name('user-return');
         Route::get('/dashboard', [UserDashboardController::class, 'index'])->name('userdashboard');

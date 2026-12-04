@@ -22,45 +22,74 @@
             @endif
 
 
-            @php($activeSub = $subscriptions->first(fn($s) => in_array($s->status, ['active', 'paused'])))
-            <!-- CURRENT PLAN BANNER -->
-            <div class="current-plan">
-                @if ($activeSub)
+            @php
+                $manageableSubs = $subscriptions->filter(fn ($s) => in_array($s->status, ['active', 'paused'], true))->values();
+                $gatewayStatuses = $gatewayStatuses ?? [];
+                $activeSub = $manageableSubs->first();
+            @endphp
+            <!-- CURRENT PLAN BANNER(S) -->
+            @forelse ($manageableSubs as $subItem)
+                @php
+                    $gwStatus = strtoupper(str_replace(' ', '_', (string) ($gatewayStatuses[$subItem->razorpay_order_id] ?? '')));
+                    $isCustomerUpiPaused = $subItem->status === 'paused' && $gwStatus === 'CUSTOMER_PAUSED';
+                @endphp
+                <div class="current-plan" style="{{ ! $loop->last ? 'margin-bottom: 16px;' : '' }}">
                     <div class="cp-left">
-                        <div class="cp-badge" style="{{ $activeSub->status === 'paused' ? 'background:#fef3c7;color:#b45309;' : '' }}">
-                            {{ $activeSub->status === 'paused' ? '⏸️ Paused Plan' : '⚡ Active Plan' }}
+                        <div class="cp-badge" style="{{ $subItem->status === 'paused' ? 'background:#fef3c7;color:#b45309;' : '' }}">
+                            @if ($isCustomerUpiPaused)
+                                ⏸️ Paused via UPI App
+                            @elseif ($subItem->status === 'paused')
+                                ⏸️ Paused Plan
+                            @else
+                                ⚡ Active Plan
+                            @endif
                         </div>
-                        <div class="cp-name">{{ $activeSub->subscriptionPlan?->name ?? 'Diet Plan' }}</div>
+                        <div class="cp-name">
+                            {{ $subItem->subscriptionPlan?->name ?? 'Diet Plan' }}
+                            @if ($subItem->child)
+                                <span style="font-size: 0.82em; font-weight: 700; opacity: 0.85;">— {{ $subItem->child->name }}</span>
+                            @endif
+                        </div>
                         <div class="cp-desc">
-                            {{ $activeSub->child?->name ? "Unlocking personalized nutrition for " . $activeSub->child->name : "Personalized nutrition plan" }}
+                            {{ $subItem->child?->name ? "Unlocking personalized nutrition for " . $subItem->child->name : "Personalized nutrition plan" }}
                         </div>
                     </div>
                     <div class="cp-right">
-                        <div class="cp-price">₹{{ number_format($activeSub->amount_paid, 0) }}</div>
-                        <div class="cp-period">/cycle</div>
+                        <div class="cp-price">₹{{ number_format($subItem->amount_paid, 0) }}</div>
+                        <div class="cp-period">{{ (float) $subItem->amount_paid > 0 ? '/cycle' : 'Free' }}</div>
                         <div class="cp-renew">
-                            @if ($activeSub->status === 'paused')
-                                ⏸️ AutoPay Paused (Valid till {{ $activeSub->expires_at ? $activeSub->expires_at->format('M d, Y') : 'N/A' }})
+                            @if ($isCustomerUpiPaused)
+                                ⏸️ Paused in UPI App (Valid till {{ $subItem->expires_at ? $subItem->expires_at->format('M d, Y') : 'N/A' }})
+                            @elseif ($subItem->status === 'paused')
+                                ⏸️ AutoPay Paused (Valid till {{ $subItem->expires_at ? $subItem->expires_at->format('M d, Y') : 'N/A' }})
+                            @elseif ($subItem->expires_at)
+                                🔄 Renews on {{ $subItem->expires_at->format('M d, Y') }}
                             @else
-                                🔄 Renews on {{ $activeSub->expires_at ? $activeSub->expires_at->format('M d, Y') : 'N/A' }}
+                                Active
                             @endif
                         </div>
-                        <div class="d-flex gap-2 mt-2">
-                            @if ($activeSub->status === 'active')
-                                <button class="cp-manage-btn" style="background:#f59e0b;" onclick="handleSubAction('pause', {{ $activeSub->id }})">
+                        <div class="d-flex gap-2 mt-2 flex-wrap justify-content-end">
+                            @if ($subItem->status === 'active')
+                                <button class="cp-manage-btn" style="background:#f59e0b;" onclick="handleSubAction('pause', {{ $subItem->id }})">
                                     ⏸️ Pause Plan
                                 </button>
-                            @elseif ($activeSub->status === 'paused')
-                                <button class="cp-manage-btn" style="background:#10b981;" onclick="handleSubAction('resume', {{ $activeSub->id }})">
-                                    ▶️ Resume Plan
-                                </button>
+                            @elseif ($subItem->status === 'paused')
+                                @if ($isCustomerUpiPaused)
+                                    <span style="font-size:12px; color:#fef3c7; font-weight:700; align-self:center;">Resume inside your UPI app</span>
+                                @else
+                                    <button class="cp-manage-btn" style="background:#10b981;" onclick="handleSubAction('resume', {{ $subItem->id }})">
+                                        ▶️ Resume Plan
+                                    </button>
+                                @endif
                             @endif
-                            <button class="cp-manage-btn" style="background:#ef4444;" onclick="handleSubAction('cancel', {{ $activeSub->id }})">
+                            <button class="cp-manage-btn" style="background:#ef4444;" onclick="handleSubAction('cancel', {{ $subItem->id }})">
                                 ✖ Cancel
                             </button>
                         </div>
                     </div>
-                @else
+                </div>
+            @empty
+                <div class="current-plan">
                     <div class="cp-left">
                         <div class="cp-badge" style="background:#e5e7eb;color:#374151">No Active Plan</div>
                         <div class="cp-name">No Active Subscription</div>
@@ -71,8 +100,8 @@
                         <div class="cp-period">/month</div>
                         <div class="cp-renew">Inactive</div>
                     </div>
-                @endif
-            </div>
+                </div>
+            @endforelse
 
             <!-- BILLING TOGGLE -->
             <div class="billing-toggle">
@@ -293,7 +322,7 @@
                 </div>
                 <div class="cancel-body">
                     <div class="cancel-info">
-                        <p>Cancelling will stop AutoPay recurring charges immediately. You will retain full access until <strong>{{ $activeSub->expires_at ? $activeSub->expires_at->format('M d, Y') : 'the end of your billing cycle' }}</strong>.</p>
+                        <p>Cancelling <strong>{{ $activeSub->subscriptionPlan?->name ?? 'Diet Plan' }}</strong>@if($activeSub->child) ({{ $activeSub->child->name }})@endif will stop AutoPay recurring charges immediately. You will retain full access until <strong>{{ $activeSub->expires_at ? $activeSub->expires_at->format('M d, Y') : 'the end of your billing cycle' }}</strong>.</p>
                     </div>
                     <button class="cancel-btn" onclick="handleSubAction('cancel', {{ $activeSub->id }})">Cancel Subscription</button>
                 </div>

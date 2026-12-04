@@ -21,7 +21,7 @@
 </div>
 <div class="sidebar-nav-scroll" style="display:flex;flex:1;flex-direction:column;overflow-y:auto;">
     @php
-        $activeDietGroup = request()->routeIs('nutrition.index', 'supplement', 'child-profile', 'growth-signal', 'check-in');
+        $activeDietGroup = request()->routeIs('nutrition.index', 'supplement', 'child-profile', 'growth-signal', 'check-in', 'subscription');
         $activeAssessmentGroup = request()->routeIs('user.assessment.*');
         $activeOrdersGroup = request()->routeIs('userdashboard', 'wallet', 'order', 'user.orders.returns.*', 'user.invoices.*', 'user.product-subscriptions.*', 'user.reviews.*', 'user.support-tickets');
     @endphp
@@ -117,6 +117,12 @@
             </svg>
             Quarterly Check-in
         </a>
+        <a href="{{ route('subscription') }}" class="nav-item {{ request()->routeIs('subscription') ? 'active' : '' }}" onclick="setActive(this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+            </svg>
+            Diet Chart Subscription
+        </a>
 
         </div>
     </div>
@@ -187,12 +193,6 @@
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
             Change Password
-        </a>
-        <a href="{{ route('subscription') }}" class="nav-item {{ request()->routeIs('subscription') ? 'active' : '' }}" onclick="setActive(this)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-            </svg>
-            Subscription
         </a>
         <a href="{{ route('my-coupons') }}" class="nav-item {{ request()->routeIs('my-coupons') ? 'active' : '' }}" onclick="setActive(this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">

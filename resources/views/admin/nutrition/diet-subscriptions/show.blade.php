@@ -51,12 +51,22 @@
     }
 </style>
 
+@php
+    $subGatewayStatus = $subscription->razorpay_order_id
+        ? \App\Models\Subscription::where('cashfree_subscription_id', $subscription->razorpay_order_id)->value('status')
+        : null;
+    $normalizedGatewayStatus = strtoupper(str_replace(' ', '_', (string) $subGatewayStatus));
+    $isPausedByCustomerUpi = ($normalizedGatewayStatus === 'CUSTOMER_PAUSED');
+    $isPausedByUserWeb = ! $isPausedByCustomerUpi && strtolower((string) ($subscription->paused_by ?? '')) === 'user';
+    $isPausedByCustomer = $isPausedByCustomerUpi || $isPausedByUserWeb;
+@endphp
+
 <div class="nb-subscription-detail">
     <div class="nb-detail-header">
         <div>
             <p class="mb-0">Subscription #{{ $subscription->id }} · {{ $planName }}</p>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             @if ($subscription->status === 'active')
                 <form action="{{ route('admin.nutrition.diet-subscriptions.pause', $subscription->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to pause this subscription? AutoPay recurring debits will be paused.');">
                     @csrf
@@ -71,12 +81,22 @@
                     </button>
                 </form>
             @elseif ($subscription->status === 'paused')
-                <form action="{{ route('admin.nutrition.diet-subscriptions.resume', $subscription->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to resume this subscription? AutoPay will be reactivated.');">
-                    @csrf
-                    <button type="submit" class="btn btn-success d-inline-flex align-items-center gap-1">
-                        <iconify-icon icon="solar:play-circle-linear"></iconify-icon> Resume AutoPay
-                    </button>
-                </form>
+                @if ($isPausedByCustomerUpi)
+                    <span class="badge bg-warning-focus text-warning-main fs-6 px-12 py-6" title="Paused via UPI app; NPCI/RBI rules require customer resume in their payment app">
+                        Paused by Customer (UPI App Only)
+                    </span>
+                @elseif ($isPausedByUserWeb)
+                    <span class="badge bg-warning-focus text-warning-main fs-6 px-12 py-6" title="Paused by the customer from User Panel; only the customer can resume this subscription">
+                        Paused by Customer (Customer Only Can Resume)
+                    </span>
+                @else
+                    <form action="{{ route('admin.nutrition.diet-subscriptions.resume', $subscription->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to resume AutoPay for this admin-paused subscription?');">
+                        @csrf
+                        <button type="submit" class="btn btn-success d-inline-flex align-items-center gap-1">
+                            <iconify-icon icon="solar:play-circle-linear"></iconify-icon> Resume AutoPay
+                        </button>
+                    </form>
+                @endif
                 <form action="{{ route('admin.nutrition.diet-subscriptions.cancel', $subscription->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to cancel this subscription? AutoPay recurring mandate will be cancelled permanently.');">
                     @csrf
                     <button type="submit" class="btn btn-danger d-inline-flex align-items-center gap-1">
@@ -108,12 +128,10 @@
                 <div class="nb-summary-label">Subscription status</div>
                 <div class="nb-summary-value">
                     <span class="badge bg-{{ $statusClasses[strtolower((string) $subscription->status)] ?? 'secondary' }}-focus text-{{ $statusClasses[strtolower((string) $subscription->status)] ?? 'secondary' }}-main">{{ ucfirst((string) $subscription->status) }}</span>
-                    @php
-                        $subGatewayStatus = \App\Models\Subscription::where('cashfree_subscription_id', $subscription->razorpay_order_id)->value('status');
-                        $normalizedGatewayStatus = strtoupper(str_replace(' ', '_', (string) $subGatewayStatus));
-                    @endphp
-                    @if ($normalizedGatewayStatus === 'CUSTOMER_PAUSED')
+                    @if ($isPausedByCustomerUpi)
                         <div class="text-warning small mt-1" style="font-size: 11px; font-weight: 600;"><iconify-icon icon="solar:info-circle-linear"></iconify-icon> Paused by customer via UPI app</div>
+                    @elseif ($isPausedByUserWeb)
+                        <div class="text-warning small mt-1" style="font-size: 11px; font-weight: 600;"><iconify-icon icon="solar:info-circle-linear"></iconify-icon> Paused by customer from User Panel</div>
                     @elseif ($normalizedGatewayStatus === 'CUSTOMER_CANCELLED')
                         <div class="text-danger small mt-1" style="font-size: 11px; font-weight: 600;"><iconify-icon icon="solar:info-circle-linear"></iconify-icon> Cancelled by customer via UPI app</div>
                     @endif

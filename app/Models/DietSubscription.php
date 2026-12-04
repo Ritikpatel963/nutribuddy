@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use App\Models\Nutrition\Child;
 
 class DietSubscription extends Model
@@ -18,6 +19,7 @@ class DietSubscription extends Model
         'subscription_plan_id',
         'model',
         'status',
+        'paused_by',
         'payment_status',
         'razorpay_order_id',
         'razorpay_payment_id',
@@ -81,5 +83,14 @@ class DietSubscription extends Model
     public function nutritionLead(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(NutritionLead::class);
+    }
+
+    public static function supportsPausedByColumn(): bool
+    {
+        try {
+            return Schema::hasColumn((new static())->getTable(), 'paused_by');
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }

@@ -391,6 +391,9 @@ class SubscriptionApiController extends Controller
 
                     if ($newStatus === 'ACTIVE') {
                         $updateData = ['status' => 'active'];
+                        if (DietSubscription::supportsPausedByColumn()) {
+                            $updateData['paused_by'] = null;
+                        }
                         if ($dietSub && $dietSub->payment_status !== 'paid') {
                             $updateData['payment_status'] = 'paid';
                             $updateData['razorpay_payment_id'] = $subDetails['cf_subscription_id'] ?? null;
@@ -401,11 +404,19 @@ class SubscriptionApiController extends Controller
                         }
                     } elseif (in_array($newStatus, ['PAUSED', 'CUSTOMER_PAUSED'], true)) {
                         if ($dietSub) {
-                            $dietSub->update(['status' => 'paused']);
+                            $updateData = ['status' => 'paused'];
+                            if (DietSubscription::supportsPausedByColumn() && $newStatus === 'CUSTOMER_PAUSED') {
+                                $updateData['paused_by'] = 'user';
+                            }
+                            $dietSub->update($updateData);
                         }
                     } elseif (in_array($newStatus, ['CANCELLED', 'CUSTOMER_CANCELLED', 'EXPIRED', 'COMPLETED'], true)) {
                         if ($dietSub) {
-                            $dietSub->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+                            $updateData = ['status' => 'cancelled', 'cancelled_at' => now()];
+                            if (DietSubscription::supportsPausedByColumn()) {
+                                $updateData['paused_by'] = null;
+                            }
+                            $dietSub->update($updateData);
                         }
                     }
                     break;
@@ -495,80 +506,7 @@ class SubscriptionApiController extends Controller
      */
     public function cancel(Request $request): JsonResponse
     {
-        $user = $request->user();
-        if (! $user) {
-            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
-        }
-
-        $subParam = $request->input('subscription_id');
-
-        $subscription = Subscription::where('user_id', $user->id)
-            ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('cashfree_subscription_id', $subParam)))
-            ->whereIn('status', ['ACTIVE', 'INITIALIZED', 'PAUSED'])
-            ->latest()
-            ->first();
-
-        $dietSub = DietSubscription::where('user_id', $user->id)
-            ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('razorpay_order_id', $subParam)))
-            ->whereIn('status', ['active', 'paused'])
-            ->latest()
-            ->first();
-
-        $subId = $subscription?->cashfree_subscription_id ?? $dietSub?->razorpay_order_id;
-
-        if (! $subscription && ! $dietSub) {
-            return response()->json(['success' => false, 'message' => 'No active or paused subscription found to cancel.'], 404);
-        }
-
-        try {
-            if ($subId && str_starts_with($subId, 'sub_')) {
-                try {
-                    $this->cashfree->manageSubscription($subId, 'CANCEL');
-                } catch (\Throwable $cfEx) {
-                    Log::warning('Cashfree cancel call warning: ' . $cfEx->getMessage());
-                }
-            }
-
-            $subscription?->update([
-                'cancel_at_period_end' => true,
-                'cancelled_at' => now(),
-                'status' => 'CANCELLED',
-            ]);
-
-            if (! $dietSub) {
-                $dietSub = DietSubscription::where('user_id', $user->id)
-                    ->where('status', 'active')
-                    ->latest()
-                    ->first();
-            }
-
-            if ($dietSub) {
-                $dietSub->update([
-                    'status' => 'cancelled',
-                    'cancelled_at' => now(),
-                ]);
-            }
-
-            if ($dietSub && $user->email) {
-                Mail::to($user->email)->queue(new DietSubscriptionCancelledCustomerMail($dietSub));
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Subscription cancelled successfully.',
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('Cancel subscription failed', [
-                'user_id' => $user->id,
-                'subscription_id' => $subId,
-                'error' => $e->getMessage(),
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to cancel subscription: ' . $e->getMessage(),
-            ], 500);
-        }
+        return $this->handleLifecycleAction($request, 'cancel');
     }
 
     /**
@@ -577,59 +515,7 @@ class SubscriptionApiController extends Controller
      */
     public function pause(Request $request): JsonResponse
     {
-        $user = $request->user();
-        if (! $user) {
-            return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
-        }
-
-        $subParam = $request->input('subscription_id');
-
-        $subscription = Subscription::where('user_id', $user->id)
-            ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('cashfree_subscription_id', $subParam)))
-            ->whereIn('status', ['ACTIVE', 'INITIALIZED'])
-            ->latest()
-            ->first();
-
-        $dietSub = DietSubscription::where('user_id', $user->id)
-            ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('razorpay_order_id', $subParam)))
-            ->where('status', 'active')
-            ->latest()
-            ->first();
-
-        $subId = $subscription?->cashfree_subscription_id ?? $dietSub?->razorpay_order_id;
-
-        if (! $subscription && ! $dietSub) {
-            return response()->json(['success' => false, 'message' => 'No active subscription found to pause.'], 404);
-        }
-
-        try {
-            if ($subId && str_starts_with($subId, 'sub_')) {
-                try {
-                    $this->cashfree->manageSubscription($subId, 'PAUSE');
-                } catch (\Throwable $cfEx) {
-                    Log::warning('Cashfree pause call warning: ' . $cfEx->getMessage());
-                }
-            }
-
-            $subscription?->update(['status' => 'PAUSED']);
-            $dietSub?->update(['status' => 'paused']);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Subscription paused successfully.',
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('Pause subscription failed', [
-                'user_id' => $user->id,
-                'subscription_id' => $subId,
-                'error' => $e->getMessage(),
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to pause subscription: ' . $e->getMessage(),
-            ], 500);
-        }
+        return $this->handleLifecycleAction($request, 'pause');
     }
 
     /**
@@ -638,59 +524,100 @@ class SubscriptionApiController extends Controller
      */
     public function resume(Request $request): JsonResponse
     {
+        return $this->handleLifecycleAction($request, 'resume');
+    }
+
+    private function handleLifecycleAction(Request $request, string $action): JsonResponse
+    {
         $user = $request->user();
         if (! $user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        $subParam = $request->input('subscription_id');
+        [$dietStatuses, $gwStatuses, $notFoundMessage, $successMessage] = match ($action) {
+            'pause'  => [['active'], ['ACTIVE', 'INITIALIZED'], 'No active subscription found to pause.', 'Subscription paused successfully.'],
+            'resume' => [['paused'], ['PAUSED', 'CUSTOMER_PAUSED'], 'No paused subscription found to resume.', 'Subscription resumed successfully.'],
+            'cancel' => [['active', 'paused'], ['ACTIVE', 'INITIALIZED', 'PAUSED', 'CUSTOMER_PAUSED'], 'No active or paused subscription found to cancel.', 'Subscription cancelled successfully.'],
+        };
 
-        $subscription = Subscription::where('user_id', $user->id)
-            ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('cashfree_subscription_id', $subParam)))
-            ->where('status', 'PAUSED')
-            ->latest()
-            ->first();
-
-        $dietSub = DietSubscription::where('user_id', $user->id)
-            ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('razorpay_order_id', $subParam)))
-            ->where('status', 'paused')
-            ->latest()
-            ->first();
-
-        $subId = $subscription?->cashfree_subscription_id ?? $dietSub?->razorpay_order_id;
+        [$subscription, $dietSub] = $this->resolveUserSubscriptionPair(
+            (int) $user->id,
+            $request->input('subscription_id'),
+            $dietStatuses,
+            $gwStatuses
+        );
 
         if (! $subscription && ! $dietSub) {
-            return response()->json(['success' => false, 'message' => 'No paused subscription found to resume.'], 404);
+            return response()->json(['success' => false, 'message' => $notFoundMessage], 404);
         }
 
         try {
-            if ($subId && str_starts_with($subId, 'sub_')) {
-                try {
-                    $this->cashfree->manageSubscription($subId, 'RESUME');
-                } catch (\Throwable $cfEx) {
-                    Log::warning('Cashfree resume call warning: ' . $cfEx->getMessage());
-                }
-            }
+            $this->cashfree->transitionDietSubscription($subscription, $dietSub, $action, 'user');
 
-            $subscription?->update(['status' => 'ACTIVE']);
-            $dietSub?->update(['status' => 'active']);
+            if ($action === 'cancel' && $dietSub && $user->email) {
+                Mail::to($user->email)->queue(new DietSubscriptionCancelledCustomerMail($dietSub));
+            }
 
             return response()->json([
                 'success' => true,
-                'message' => 'Subscription resumed successfully.',
+                'message' => $successMessage,
             ]);
         } catch (\Throwable $e) {
-            Log::error('Resume subscription failed', [
-                'user_id' => $user->id,
-                'subscription_id' => $subId,
-                'error' => $e->getMessage(),
+            Log::error("User {$action} subscription failed", [
+                'user_id'         => $user->id,
+                'subscription_id' => $subscription?->cashfree_subscription_id ?? $dietSub?->razorpay_order_id ?? $dietSub?->id,
+                'error'           => $e->getMessage(),
             ]);
 
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to resume subscription: ' . $e->getMessage(),
-            ], 500);
+                'message' => $e->getMessage(),
+            ], 422);
         }
+    }
+
+    /**
+     * Resolve paired DietSubscription and Subscription rows without letting ID
+     * mismatches across the two tables drop synchronization.
+     *
+     * @return array{0: ?Subscription, 1: ?DietSubscription}
+     */
+    private function resolveUserSubscriptionPair(
+        int $userId,
+        mixed $subParam,
+        array $dietStatuses,
+        array $gwStatuses
+    ): array {
+        $dietSub = DietSubscription::where('user_id', $userId)
+            ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('razorpay_order_id', $subParam)))
+            ->whereIn('status', $dietStatuses)
+            ->latest()
+            ->first();
+
+        $subscription = null;
+        if ($dietSub?->razorpay_order_id) {
+            $subscription = Subscription::where('user_id', $userId)
+                ->where('cashfree_subscription_id', $dietSub->razorpay_order_id)
+                ->first();
+        }
+
+        if (! $subscription && ! $dietSub) {
+            $subscription = Subscription::where('user_id', $userId)
+                ->when($subParam, fn ($q) => $q->where(fn ($sq) => $sq->where('id', $subParam)->orWhere('cashfree_subscription_id', $subParam)))
+                ->whereIn('status', $gwStatuses)
+                ->latest()
+                ->first();
+
+            if ($subscription?->cashfree_subscription_id) {
+                $dietSub = DietSubscription::where('user_id', $userId)
+                    ->where('razorpay_order_id', $subscription->cashfree_subscription_id)
+                    ->whereIn('status', $dietStatuses)
+                    ->latest()
+                    ->first();
+            }
+        }
+
+        return [$subscription, $dietSub];
     }
 
     /**
