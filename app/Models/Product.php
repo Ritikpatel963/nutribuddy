@@ -253,6 +253,30 @@ class Product extends Model
         return self::resolveImageUrl(null, $fallback);
     }
 
+    public function fallbackSupplementImagePath(): string
+    {
+        $productLower = strtolower((string) ($this->name . ' ' . $this->slug));
+
+        if (str_contains($productLower, 'kadha')) {
+            return 'img/newwkadha.png';
+        }
+        if (str_contains($productLower, 'brain')) {
+            return 'img/productt-red.png';
+        }
+        if (str_contains($productLower, 'immunit') || str_contains($productLower, 'multivitamin')) {
+            return 'img/productt.png';
+        }
+
+        return 'img/product2.png';
+    }
+
+    public function supplementCardImageUrl(): string
+    {
+        $fallbackRel = $this->fallbackSupplementImagePath();
+
+        return $this->defaultCardImageUrl($fallbackRel) ?? asset($fallbackRel);
+    }
+
     public function defaultCardImageUrl(?string $fallback = 'img/product2.png'): ?string
     {
         $candidates = array_merge(

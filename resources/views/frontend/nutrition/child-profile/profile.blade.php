@@ -168,7 +168,8 @@
             <div class="cp-routine-list">
               @foreach($routineSupplements as $sup)
                 @php
-                  $supImgUrl = $sup->defaultCardImageUrl('img/product2.png') ?? asset('img/product2.png');
+                  $supFallbackUrl = asset($sup->fallbackSupplementImagePath());
+                  $supImgUrl = $sup->supplementCardImageUrl();
                   $supFlavour = $sup->recommended_flavour ?? null;
                   $supDosage = $sup->recommended_dosage ?? $sup->dosage;
                   $supRoutine = $sup->recommended_routine ?? $sup->routine;
@@ -191,7 +192,8 @@
                   </label>
                   <a href="{{ route('product.show', $sup->slug) }}" class="cp-routine-link">
                     <span class="cp-routine-thumb">
-                      <img src="{{ $supImgUrl }}" alt="{{ $sup->name }}">
+                      <img src="{{ $supImgUrl }}" alt="{{ $sup->name }}"
+                        onerror="this.onerror=null;this.src='{{ $supFallbackUrl }}';">
                     </span>
                     <span class="cp-routine-copy">
                       <strong>{{ $sup->name }}</strong>

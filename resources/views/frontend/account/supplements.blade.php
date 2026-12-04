@@ -10,16 +10,8 @@
     <div class="nbCardGrid">
       @forelse($products as $product)
         @php
-          $productLower = strtolower((string) ($product->name . ' ' . $product->slug));
-          $fallbackRel = str_contains($productLower, 'kadha')
-            ? 'img/newwkadha.png'
-            : (str_contains($productLower, 'brain')
-              ? 'img/productt-red.png'
-              : (str_contains($productLower, 'immunit') || str_contains($productLower, 'multivitamin')
-                ? 'img/productt.png'
-                : 'img/product2.png'));
-          $fallbackUrl = asset($fallbackRel);
-          $imgUrl = $product->defaultCardImageUrl($fallbackRel) ?? $fallbackUrl;
+          $fallbackUrl = asset($product->fallbackSupplementImagePath());
+          $imgUrl = $product->supplementCardImageUrl();
           $cleanDescription = \Illuminate\Support\Str::limit(
             trim(preg_replace('/\s+/', ' ', strip_tags((string) ($product->short_description ?: $product->description))) ?? ''),
             145

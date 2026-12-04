@@ -11,9 +11,11 @@
         'paused' => 'warning',
         'pending' => 'warning',
         'expired' => 'danger',
-        'cancelled' => 'secondary',
+        'cancelled' => 'danger',
         'suspended' => 'secondary',
     ];
+    $statusKey = strtolower((string) $subscription->status);
+    $statusTone = $statusClasses[$statusKey] ?? 'secondary';
     $paymentClasses = ['paid' => 'success', 'pending' => 'warning', 'failed' => 'danger', 'refunded' => 'secondary'];
 @endphp
 
@@ -104,7 +106,7 @@
                     </button>
                 </form>
             @else
-                <span class="badge bg-secondary-focus text-secondary-main fs-6 px-12 py-6">Subscription {{ ucfirst($subscription->status) }}</span>
+                <span class="badge bg-{{ $statusTone }}-focus text-{{ $statusTone }}-main rounded-pill fs-6 px-14 py-8 fw-semibold">Subscription {{ ucfirst((string) $subscription->status) }}</span>
             @endif
 
             @if ($subscription->razorpay_order_id && str_starts_with($subscription->razorpay_order_id, 'sub_'))
@@ -127,7 +129,7 @@
             <div class="card nb-summary-card"><div class="card-body p-20">
                 <div class="nb-summary-label">Subscription status</div>
                 <div class="nb-summary-value">
-                    <span class="badge bg-{{ $statusClasses[strtolower((string) $subscription->status)] ?? 'secondary' }}-focus text-{{ $statusClasses[strtolower((string) $subscription->status)] ?? 'secondary' }}-main">{{ ucfirst((string) $subscription->status) }}</span>
+                    <span class="badge bg-{{ $statusTone }}-focus text-{{ $statusTone }}-main rounded-pill px-14 py-6 fw-semibold">{{ ucfirst((string) $subscription->status) }}</span>
                     @if ($isPausedByCustomerUpi)
                         <div class="text-warning small mt-1" style="font-size: 11px; font-weight: 600;"><iconify-icon icon="solar:info-circle-linear"></iconify-icon> Paused by customer via UPI app</div>
                     @elseif ($isPausedByUserWeb)

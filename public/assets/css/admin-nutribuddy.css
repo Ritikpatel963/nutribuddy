@@ -675,8 +675,17 @@ body.admin-nb-theme {
 .bg-success-focus,
 .bg-warning-focus,
 .bg-info-focus,
-.bg-danger-focus {
+.bg-danger-focus,
+.bg-secondary-focus {
     border-radius: 999px !important;
+}
+
+.bg-secondary-focus {
+    background-color: #f1f5f9 !important;
+}
+
+.text-secondary-main {
+    color: #475569 !important;
 }
 
 .apexcharts-tooltip,
