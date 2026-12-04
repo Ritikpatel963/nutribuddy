@@ -7,7 +7,6 @@ use App\Http\Requests\Frontend\CreateChildProfileRequest;
 use App\Models\DietSubscription;
 use App\Models\Nutrition\Child;
 use App\Models\Nutrition\DietPlan;
-use App\Models\Product;
 use App\Services\Nutrition\ChildProfileService;
 use App\Services\Nutrition\DietChartDisplayService;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +27,7 @@ class ChildProfileController extends Controller
         'Met'             => [3, 'met', 'Met'],
     ];
 
-    public function userPanelShow(Request $request)
+    public function userPanelShow(Request $request, DietChartDisplayService $chartDisplay)
     {
         $children = $request->user()->children()->latest()->get();
         $selectedChildId = $request->integer('child_id');
@@ -66,15 +65,7 @@ class ChildProfileController extends Controller
         $subscription = DietSubscription::with('subscriptionPlan')
             ->where('child_id', $child->id)->where('payment_status', 'paid')->latest()->first();
 
-        $supplementIds = $dietPlan?->plan_data['supplement_product_ids'] ?? [];
-        $routineSupplements = ! empty($supplementIds)
-            ? Product::with(['primaryImage', 'images'])
-                ->where('is_active', true)
-                ->whereIn('id', $supplementIds)
-                ->latest()
-                ->take(3)
-                ->get()
-            : collect();
+        $routineSupplements = $chartDisplay->resolveRecommendedSupplements($dietPlan);
 
         return view(
             'frontend.nutrition.child-profile.profile',

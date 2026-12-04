@@ -75,7 +75,10 @@ class NutritionLeadReviewService
             'clinicalFlags' => $clinicalFlags,
             'hasUnavailableMeals' => $foodsByMeal->contains(fn ($eligibleFoods) => $eligibleFoods->isEmpty()),
             'products' => $dietPlan
-                ? Product::where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                ? Product::with('variants')
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get()
                 : collect(),
         ];
     }
@@ -171,7 +174,7 @@ class NutritionLeadReviewService
 
             $planData = $dietPlan->plan_data ?? [];
             if (array_key_exists('supplement_product_ids', $data)) {
-                $planData['supplement_product_ids'] = $data['supplement_product_ids'] ?? [];
+                $planData = $this->applySupplementRecommendations($planData, $data);
             }
 
             $dietPlan->update([
@@ -183,17 +186,63 @@ class NutritionLeadReviewService
         return true;
     }
 
-    /** @param array{supplement_product_ids?: array<int, int>} $data */
+    /** @param array{supplement_product_ids?: array<int, int>, supplement_recommendations?: array<int|string, array<string, mixed>>} $data */
     public function updateRecommendedProducts(DietPlan $dietPlan, array $data): void
     {
         DB::transaction(function () use ($dietPlan, $data): void {
-            $dietPlan->update([
-                ...$this->pendingReviewAttributes(),
-                'plan_data' => array_merge($dietPlan->plan_data ?? [], [
-                    'supplement_product_ids' => $data['supplement_product_ids'] ?? [],
-                ]),
-            ]);
+            $planData = $this->applySupplementRecommendations($dietPlan->plan_data ?? [], $data);
+            $attributes = $dietPlan->review_status === 'approved'
+                ? ['plan_data' => $planData]
+                : [...$this->pendingReviewAttributes(), 'plan_data' => $planData];
+
+            $dietPlan->update($attributes);
         });
+    }
+
+    /**
+     * Persist selected supplement IDs and per-child flavour, dosage, timing, and nutrition notes.
+     *
+     * @param array<string, mixed> $planData
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function applySupplementRecommendations(array $planData, array $data): array
+    {
+        $selectedIds = collect($data['supplement_product_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        $rawOverrides = is_array($data['supplement_recommendations'] ?? null)
+            ? $data['supplement_recommendations']
+            : [];
+
+        $recommendations = [];
+        foreach ($selectedIds as $id) {
+            $entry = is_array($rawOverrides[$id] ?? ($rawOverrides[(string) $id] ?? null))
+                ? ($rawOverrides[$id] ?? $rawOverrides[(string) $id])
+                : [];
+            $flavour = trim((string) ($entry['flavour'] ?? ''));
+            $dosage  = trim((string) ($entry['dosage'] ?? ''));
+            $routine = trim((string) ($entry['routine'] ?? ''));
+            $note    = trim((string) ($entry['note'] ?? ''));
+
+            if ($flavour !== '' || $dosage !== '' || $routine !== '' || $note !== '') {
+                $recommendations[$id] = array_filter([
+                    'flavour' => $flavour,
+                    'dosage'  => $dosage,
+                    'routine' => $routine,
+                    'note'    => $note,
+                ], fn ($v) => $v !== '');
+            }
+        }
+
+        $planData['supplement_product_ids']     = $selectedIds;
+        $planData['supplement_recommendations'] = $recommendations;
+
+        return $planData;
     }
 
     /** @param array{review_notes?: string|null} $data */

@@ -66,9 +66,11 @@ class DietChartDisplayController extends Controller
 
             $clinicalTips = $this->chartDisplay->getClinicalTips($assessment, $nutrientGaps);
 
+            $weekLock = $this->chartDisplay->getWeekLockState($dietPlan);
+            $maxUnlockedWeek = $weekLock['max_unlocked_week'];
             $planSlug = \App\Support\PlanAccess::slugForChild($child) ?? $assessment->model_level ?? 'basic';
             $shoppingList = $this->chartDisplay->getWeeklyShoppingList($dietPlan);
-            $shoppingListsData = $this->chartDisplay->getShoppingListsData($dietPlan, $formattedPlan);
+            $shoppingListsData = $this->chartDisplay->getShoppingListsData($dietPlan, $formattedPlan, $maxUnlockedWeek);
             $healthScore  = $this->chartDisplay->calculateHealthScore($assessment, $nutrientGaps);
 
             return view('child-profile.diet-chart-display', [
@@ -86,6 +88,8 @@ class DietChartDisplayController extends Controller
                 'shoppingList'      => $shoppingList,
                 'shoppingListsData' => $shoppingListsData,
                 'healthScore'       => $healthScore,
+                'weekLock'          => $weekLock,
+                'maxUnlockedWeek'   => $maxUnlockedWeek,
             ]);
 
         } catch (AuthorizationException $e) {

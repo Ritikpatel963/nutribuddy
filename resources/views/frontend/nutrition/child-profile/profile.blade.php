@@ -143,21 +143,38 @@
         <div class="cp-routine-list">
           @foreach($routineSupplements as $sup)
             @php
-                $supImgUrl = $sup->defaultCardImageUrl('img/product2.png');
+                $supImgUrl = $sup->defaultCardImageUrl('img/product2.png') ?? asset('img/product2.png');
+                $supFlavour = $sup->recommended_flavour ?? null;
+                $supDosage  = $sup->recommended_dosage ?? $sup->dosage;
+                $supRoutine = $sup->recommended_routine ?? $sup->routine;
+                $supNote    = $sup->recommended_note ?? null;
+                $supMeta    = implode(' · ', array_filter([
+                    $supRoutine,
+                    $supDosage,
+                    $supFlavour ? 'Flavour: ' . $supFlavour : null,
+                ]));
             @endphp
-            <label class="cp-routine-item">
-              <input type="checkbox" class="cp-routine-checkbox" onchange="updateRoutineProgress()">
-              <span class="cp-routine-check" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              </span>
-              <span class="cp-routine-thumb">
-                <img src="{{ $supImgUrl }}" alt="{{ $sup->name }}">
-              </span>
-              <span class="cp-routine-copy">
-                <strong>{{ $sup->name }}</strong>
-                <small>{{ $sup->dosage ? $sup->dosage : 'Daily routine · Follow label directions' }}</small>
-              </span>
-            </label>
+            <div class="cp-routine-item">
+              <label class="cp-routine-check-wrap" title="Mark completed">
+                <input type="checkbox" class="cp-routine-checkbox" onchange="updateRoutineProgress()">
+                <span class="cp-routine-check" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              </label>
+              <a href="{{ route('product.show', $sup->slug) }}" class="cp-routine-link">
+                <span class="cp-routine-thumb">
+                  <img src="{{ $supImgUrl }}" alt="{{ $sup->name }}">
+                </span>
+                <span class="cp-routine-copy">
+                  <strong>{{ $sup->name }}</strong>
+                  <small>{{ $supMeta ?: 'Daily routine · Follow label directions' }}</small>
+                  @if($supNote)
+                    <small class="cp-routine-note">{{ $supNote }}</small>
+                  @endif
+                </span>
+                <span class="cp-routine-arrow" aria-hidden="true">&rarr;</span>
+              </a>
+            </div>
           @endforeach
         </div>
       @else
@@ -224,7 +241,7 @@
           @if($dietPlan)
             <div class="ir">
               <span class="ik">Meal Plan</span>
-              <a class="cp-inline-action" href="{{ route('child.diet-chart.show', $child->id) }}">View Full Diet Chart &rarr;</a>
+              <a class="cp-inline-action" href="{{ route('nutrition.index', ['child_id' => $child->id]) }}">View Full Diet Chart &rarr;</a>
             </div>
             <div class="ir">
               <span class="ik">Diet Chart PDF</span>

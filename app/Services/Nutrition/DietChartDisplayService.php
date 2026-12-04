@@ -30,19 +30,78 @@ class DietChartDisplayService
      * Date comes from plan_data['schedule']['start_date'] when present (new plans),
      * or from $dietPlan->created_at for old 7-day plans.
      */
-    public function formatPlan(DietPlan $dietPlan, ChildAssessment $assessment): array
+    /**
+     * Resolve schedule start date, total days, and total week count for a DietPlan.
+     *
+     * @return array{start_date: Carbon, total_days: int, total_weeks: int}
+     */
+    public function resolveScheduleBounds(DietPlan $dietPlan): array
     {
         $planData = $this->decodePlanData($dietPlan);
         $schedule = $planData['schedule'] ?? null;
 
         if ($schedule && isset($schedule['start_date']) && isset($schedule['days'])) {
-            $startDate = Carbon::parse($schedule['start_date']);
-            $totalDays = (int) $schedule['days'];
+            $startDate = Carbon::parse($schedule['start_date'])->startOfDay();
+            $totalDays = max(1, (int) $schedule['days']);
         } else {
             // Old 7-day plan: derive start from the plan's creation date, clamp to 7 days.
             $startDate = Carbon::parse($dietPlan->created_at)->startOfDay();
             $totalDays = 7;
         }
+
+        $totalWeeks = intdiv($totalDays - 1, 7) + 1;
+
+        return [
+            'start_date'  => $startDate,
+            'total_days'  => $totalDays,
+            'total_weeks' => $totalWeeks,
+        ];
+    }
+
+    /**
+     * Compute calendar-based sequential week unlock state for a DietPlan.
+     * Week 1 is unlocked from start_date (and even before start_date if generated early);
+     * Week N unlocks on start_date + (N - 1) * 7 days and stays unlocked thereafter.
+     *
+     * @return array{
+     *     start_date: Carbon,
+     *     total_days: int,
+     *     total_weeks: int,
+     *     max_unlocked_week: int,
+     *     week_unlock_dates: array<int, Carbon>
+     * }
+     */
+    public function getWeekLockState(DietPlan $dietPlan, ?Carbon $asOf = null): array
+    {
+        $bounds = $this->resolveScheduleBounds($dietPlan);
+        $startDate = $bounds['start_date'];
+        $totalWeeks = $bounds['total_weeks'];
+
+        $today = ($asOf ?? Carbon::today())->copy()->startOfDay();
+        $elapsedDays = (int) $startDate->diffInDays($today, false);
+        $unlockedWeek = intdiv(max(0, $elapsedDays), 7) + 1;
+        $maxUnlockedWeek = min($totalWeeks, max(1, $unlockedWeek));
+
+        $weekUnlockDates = [];
+        for ($w = 1; $w <= $totalWeeks; $w++) {
+            $weekUnlockDates[$w] = $startDate->copy()->addDays(($w - 1) * 7);
+        }
+
+        return [
+            'start_date'        => $startDate,
+            'total_days'        => $bounds['total_days'],
+            'total_weeks'       => $totalWeeks,
+            'max_unlocked_week' => $maxUnlockedWeek,
+            'week_unlock_dates' => $weekUnlockDates,
+        ];
+    }
+
+    public function formatPlan(DietPlan $dietPlan, ChildAssessment $assessment): array
+    {
+        $planData  = $this->decodePlanData($dietPlan);
+        $bounds    = $this->resolveScheduleBounds($dietPlan);
+        $startDate = $bounds['start_date'];
+        $totalDays = $bounds['total_days'];
 
         $meals = $dietPlan->meals()
             ->with(['items.food'])
@@ -469,7 +528,7 @@ class DietChartDisplayService
     /**
      * Consolidate ingredients into grocery categories dynamically by day, week, or full plan.
      */
-    public function getShoppingList(DietPlan $dietPlan, ?int $dayIndex = null, ?int $week = null): array
+    public function getShoppingList(DietPlan $dietPlan, ?int $dayIndex = null, ?int $week = null, ?int $maxWeek = null): array
     {
         $meals = $dietPlan->meals()->with('items.food')->orderBy('sort_order')->get();
         $assessment = $dietPlan->assessment;
@@ -490,14 +549,23 @@ class DietChartDisplayService
             'Spices, Oils & Other' => [],
         ];
 
+        $maxDayAllowed = $maxWeek !== null ? ($maxWeek * 7 - 1) : null;
+
         foreach ($meals as $mealIndex => $meal) {
             $dayIdx = $meal->day_index ?? intdiv($mealIndex, $slotsPerDay);
+
+            if ($maxDayAllowed !== null && $dayIdx > $maxDayAllowed) {
+                continue;
+            }
 
             if ($dayIndex !== null && $dayIdx !== $dayIndex) {
                 continue;
             }
 
             if ($week !== null && $dayIndex === null) {
+                if ($maxWeek !== null && $week > $maxWeek) {
+                    continue;
+                }
                 $startDay = ($week - 1) * 7;
                 $endDay = $startDay + 6;
                 if ($dayIdx < $startDay || $dayIdx > $endDay) {
@@ -549,32 +617,44 @@ class DietChartDisplayService
     }
 
     /**
-     * Returns categorized shopping lists mapped by day, by week, and full plan.
+     * Returns categorized shopping lists mapped by day, by week, and unlocked/full plan.
      */
-    public function getShoppingListsData(DietPlan $dietPlan, array $planDays): array
+    public function getShoppingListsData(DietPlan $dietPlan, array $planDays, ?int $maxUnlockedWeek = null): array
     {
+        $visibleDays = $maxUnlockedWeek !== null
+            ? array_values(array_filter($planDays, fn ($d) => ($d['week'] ?? 1) <= $maxUnlockedWeek))
+            : $planDays;
+
         $byDay = [];
-        foreach ($planDays as $d) {
+        foreach ($visibleDays as $d) {
             $idx = $d['index'];
             $label = ($d['label'] ?? 'Day') . ', ' . Carbon::parse($d['date'])->format('d M');
             $byDay[$idx] = [
                 'label'      => $label,
-                'categories' => $this->getShoppingList($dietPlan, $idx, null),
+                'categories' => $this->getShoppingList($dietPlan, $idx, null, $maxUnlockedWeek),
             ];
         }
 
         $byWeek = [];
-        $totalWeeks = !empty($planDays) ? max(array_column($planDays, 'week')) : 1;
+        $totalWeeks = !empty($visibleDays) ? max(array_column($visibleDays, 'week')) : 1;
+        if ($maxUnlockedWeek !== null) {
+            $totalWeeks = min($totalWeeks, $maxUnlockedWeek);
+        }
         for ($w = 1; $w <= $totalWeeks; $w++) {
             $byWeek[$w] = [
                 'label'      => "Week {$w}",
-                'categories' => $this->getShoppingList($dietPlan, null, $w),
+                'categories' => $this->getShoppingList($dietPlan, null, $w, $maxUnlockedWeek),
             ];
         }
 
+        $isPartialUnlock = $maxUnlockedWeek !== null && count($visibleDays) < count($planDays);
+        $fullLabel = $isPartialUnlock
+            ? 'Unlocked Plan (' . count($visibleDays) . ' of ' . count($planDays) . ' Days)'
+            : 'Full Plan (' . count($visibleDays) . ' Days)';
+
         $full = [
-            'label'      => 'Full Plan (' . count($planDays) . ' Days)',
-            'categories' => $this->getShoppingList($dietPlan, null, null),
+            'label'      => $fullLabel,
+            'categories' => $this->getShoppingList($dietPlan, null, null, $maxUnlockedWeek),
         ];
 
         return [
@@ -637,5 +717,61 @@ class DietChartDisplayService
                 'Lifestyle & Activity'     => ['score' => $lifeScore, 'max' => 15],
             ],
         ];
+    }
+
+    /**
+     * Load active supplement products recommended on a DietPlan with child-specific overrides.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Product>
+     */
+    public function resolveRecommendedSupplements(?DietPlan $dietPlan): \Illuminate\Support\Collection
+    {
+        if (! $dietPlan) {
+            return collect();
+        }
+
+        $planData = $this->decodePlanData($dietPlan);
+        $ids = collect($planData['supplement_product_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        $overrides = is_array($planData['supplement_recommendations'] ?? null)
+            ? $planData['supplement_recommendations']
+            : [];
+
+        $products = \App\Models\Product::with(['primaryImage', 'images', 'variants.inventory', 'taxRate'])
+            ->where('is_active', true)
+            ->whereIn('id', $ids->all())
+            ->get()
+            ->keyBy('id');
+
+        return $ids->map(function (int $id) use ($products, $overrides) {
+            $product = $products->get($id);
+            if (! $product) {
+                return null;
+            }
+            $custom = is_array($overrides[$id] ?? ($overrides[(string) $id] ?? null))
+                ? ($overrides[$id] ?? $overrides[(string) $id])
+                : [];
+
+            $defaultFlavour = $product->availableFlavours()[0] ?? null;
+            $flavour = trim((string) ($custom['flavour'] ?? '')) ?: $defaultFlavour;
+            $dosage  = trim((string) ($custom['dosage'] ?? '')) ?: ($product->dosage ?: null);
+            $routine = trim((string) ($custom['routine'] ?? '')) ?: ($product->routine ?: null);
+            $note    = trim((string) ($custom['note'] ?? '')) ?: null;
+
+            $product->setAttribute('recommended_flavour', $flavour);
+            $product->setAttribute('recommended_dosage', $dosage);
+            $product->setAttribute('recommended_routine', $routine);
+            $product->setAttribute('recommended_note', $note);
+
+            return $product;
+        })->filter()->values();
     }
 }

@@ -38,6 +38,10 @@ class DietChartDownloadController extends Controller
             $nutrientGaps = DietChartDisplayService::summarizeGaps($rawGaps);
             $clinicalTips = $this->chartDisplay->getClinicalTips($assessment, $nutrientGaps);
 
+            $weekLock = $this->chartDisplay->getWeekLockState($dietPlan);
+            $maxUnlockedWeek = $weekLock['max_unlocked_week'];
+            $weekUnlockDates = $weekLock['week_unlock_dates'];
+
             $dayIndexParam = $request->has('day_index') && $request->query('day_index') !== ''
                 ? (int) $request->query('day_index')
                 : null;
@@ -49,6 +53,16 @@ class DietChartDownloadController extends Controller
 
             if ($dayIndexParam !== null) {
                 $matchedDay = collect($formattedPlan)->firstWhere('index', $dayIndexParam);
+                $requestedWeek = $matchedDay
+                    ? (int) ($matchedDay['week'] ?? (intdiv($dayIndexParam, 7) + 1))
+                    : (intdiv(max(0, $dayIndexParam), 7) + 1);
+                if ($requestedWeek > $maxUnlockedWeek) {
+                    $unlockLabel = isset($weekUnlockDates[$requestedWeek])
+                        ? $weekUnlockDates[$requestedWeek]->format('d M Y')
+                        : 'its scheduled date';
+
+                    return redirect()->back()->with('error', "Week {$requestedWeek} is locked until {$unlockLabel}.");
+                }
                 if ($matchedDay) {
                     $formattedPlan = [$matchedDay];
                     $dayLabel = preg_replace('/[^A-Za-z0-9_-]/', '', str_replace(' ', '-', $matchedDay['label'] ?? 'Day'));
@@ -56,13 +70,25 @@ class DietChartDownloadController extends Controller
                     $downloadTitle .= "-Day-" . ($dayIndexParam + 1) . "-{$dayLabel}-{$dateStr}";
                 }
             } elseif ($weekParam !== null) {
+                if ($weekParam > $maxUnlockedWeek) {
+                    $unlockLabel = isset($weekUnlockDates[$weekParam])
+                        ? $weekUnlockDates[$weekParam]->format('d M Y')
+                        : 'its scheduled date';
+
+                    return redirect()->back()->with('error', "Week {$weekParam} is locked until {$unlockLabel}.");
+                }
                 $filtered = array_values(array_filter($formattedPlan, fn ($d) => ($d['week'] ?? 1) === $weekParam));
                 if (! empty($filtered)) {
                     $formattedPlan = $filtered;
                     $downloadTitle .= "-Week-{$weekParam}";
                 }
             } else {
-                $downloadTitle .= "-Full-Plan";
+                $formattedPlan = array_values(array_filter($formattedPlan, fn ($d) => ($d['week'] ?? 1) <= $maxUnlockedWeek));
+                if ($maxUnlockedWeek < $weekLock['total_weeks']) {
+                    $downloadTitle .= $maxUnlockedWeek === 1 ? '-Week-1' : "-Week-1-to-{$maxUnlockedWeek}";
+                } else {
+                    $downloadTitle .= '-Full-Plan';
+                }
             }
 
             $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.diet-chart', [
