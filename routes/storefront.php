@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Frontend\Checkout\CheckoutController as FrontendCheckoutController;
 use App\Http\Controllers\Frontend\Storefront\BlogController;
+use App\Http\Controllers\Frontend\Storefront\BroadcastController;
 use App\Http\Controllers\Frontend\Storefront\ContactController as FrontendContactController;
 use App\Http\Controllers\Frontend\Storefront\HomeController;
 use App\Http\Controllers\Frontend\Storefront\NewsletterSubscriberController as FrontendNewsletterSubscriberController;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::view('/about', 'frontend.storefront.pages.about-us')->name('about');
 Route::view('/ingredients', 'frontend.storefront.pages.ingredients')->name('ingredients');
-Route::view('/broadcast', 'frontend.storefront.pages.broadcast')->name('broadcast');
+Route::get('/broadcast', [BroadcastController::class, 'index'])->name('broadcast');
 Route::get('/product', [ProductController::class, 'index'])->name('product');
 Route::get('/product/{slug}', [ProductController::class, 'show'])->name('product.show');
 Route::get('/diet-chart', function () {

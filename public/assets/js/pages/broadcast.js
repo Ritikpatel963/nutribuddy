@@ -61,12 +61,14 @@
         filterAttr,
         categoryAttr,
         viewAllSelector,
-        gridSelector
+        gridSelector,
+        emptyNoticeSelector
     }) => {
         const filterButtons = Array.from(document.querySelectorAll(filterSelector));
         const cards = Array.from(document.querySelectorAll(cardSelector));
         const viewAllButton = viewAllSelector ? document.querySelector(viewAllSelector) : null;
         const grid = gridSelector ? document.querySelector(gridSelector) : null;
+        const emptyNotice = emptyNoticeSelector ? document.querySelector(emptyNoticeSelector) : null;
 
         if (!cards.length) {
             return;
@@ -79,10 +81,19 @@
                 button.setAttribute('aria-selected', String(active));
             });
 
+            let visibleCount = 0;
             cards.forEach((card) => {
                 const categories = (card.dataset[categoryAttr] || '').split(/\s+/).filter(Boolean);
-                card.hidden = category !== 'all' && !categories.includes(category);
+                const matches = category === 'all' || categories.includes(category);
+                card.hidden = !matches;
+                if (matches) {
+                    visibleCount += 1;
+                }
             });
+
+            if (emptyNotice) {
+                emptyNotice.hidden = visibleCount > 0;
+            }
         };
 
         filterButtons.forEach((button) => {
@@ -106,7 +117,9 @@
         cardSelector: '[data-nb-short-card]',
         filterAttr: 'nbShortsFilter',
         categoryAttr: 'nbShortCategories',
-        gridSelector: '[data-nb-shorts-grid]'
+        viewAllSelector: '[data-nb-shorts-view-all]',
+        gridSelector: '[data-nb-shorts-grid]',
+        emptyNoticeSelector: '[data-nb-shorts-empty]'
     });
 
     initTopicFilter({

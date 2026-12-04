@@ -1,5 +1,5 @@
 @extends('layouts.main')
-@section('title', 'Podcast — NutriBuddy')
+@section('title', 'Podcast - NutriBuddy')
 
 @push('styles')
     <link rel="stylesheet"
@@ -25,6 +25,7 @@
 @section('content')
     @include('frontend.storefront.home.sections.hero', ['onlyFirstBanner' => true])
 
+    @if ($latestPodcastEpisode)
     <section class="nb-episode-section" aria-labelledby="nbEpisodeHeading">
         <div class="nb-episode-container">
             <header class="nb-episode-header">
@@ -42,74 +43,91 @@
                 <p class="nb-episode-sub">A must-watch conversation for every parent!</p>
             </header>
 
+            @php($episode = $latestPodcastEpisode)
             <article class="nb-episode-card">
-                <div class="nb-episode-media">
-                    <div class="nb-episode-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/2N7gqene98I?rel=0"
-                            title="Is Your Child Really a Picky Eater? — NutriBuddy Podcast with Dr. Seema Jani"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
+                @if ($episode->embed_url)
+                    <div class="nb-episode-media">
+                        <div class="nb-episode-video-wrap">
+                            <iframe src="{{ $episode->embed_url }}" @if ($episode->title) title="{{ $episode->title }}" @endif
+                                loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                allowfullscreen></iframe>
+                        </div>
                     </div>
-                </div>
+                @endif
 
                 <div class="nb-episode-content">
-                    <div class="nb-episode-tags">
-                        <span class="nb-episode-tag nb-episode-tag--purple">Child Health</span>
-                        <span class="nb-episode-tag nb-episode-tag--pink">Immunity</span>
-                    </div>
-
-                    <h3 class="nb-episode-title">Is Your Child Really a Picky Eater?</h3>
-
-                    <p class="nb-episode-desc">
-                        Understand why kids refuse certain foods and what actually works to build better food habits.
-                    </p>
-
-                    <div class="nb-episode-meta">
-                        <div class="nb-episode-person">
-                            <div class="nb-episode-avatar">
-                                <img src="{{ asset('img/pediatrician.png') }}" alt="Dr. Seema Jani" loading="lazy">
-                            </div>
-                            <div class="nb-episode-person-info">
-                                <strong>Dr. Seema Jani</strong>
-                                <span>Pediatrician</span>
-                            </div>
+                    @if ($episode->tag_list)
+                        <div class="nb-episode-tags">
+                            @foreach ($episode->tag_list as $tagIndex => $tag)
+                                <span class="nb-episode-tag {{ $tagIndex % 2 === 0 ? 'nb-episode-tag--purple' : 'nb-episode-tag--pink' }}">{{ $tag }}</span>
+                            @endforeach
                         </div>
+                    @endif
 
-                        <div class="nb-episode-person">
-                            <div class="nb-episode-host-icon" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                                    <line x1="12" y1="19" x2="12" y2="22" />
-                                </svg>
-                            </div>
-                            <div class="nb-episode-person-info">
-                                <span class="nb-episode-host-label">Hosted by</span>
-                                <strong>Khushali Dodiya</strong>
-                            </div>
+                    @if ($episode->title)
+                        <h3 class="nb-episode-title">{{ $episode->title }}</h3>
+                    @endif
+
+                    @if ($episode->description)
+                        <p class="nb-episode-desc">{{ $episode->description }}</p>
+                    @endif
+
+                    @if ($episode->expert_name || $episode->expert_designation || $episode->expert_image_url || $episode->host_name)
+                        <div class="nb-episode-meta">
+                            @if ($episode->expert_name || $episode->expert_designation || $episode->expert_image_url)
+                                <div class="nb-episode-person">
+                                    @if ($episode->expert_image_url)
+                                        <div class="nb-episode-avatar">
+                                            <img src="{{ $episode->expert_image_url }}" @if ($episode->expert_name) alt="{{ $episode->expert_name }}" @endif loading="lazy">
+                                        </div>
+                                    @endif
+                                    @if ($episode->expert_name || $episode->expert_designation)
+                                        <div class="nb-episode-person-info">
+                                            @if ($episode->expert_name)<strong>{{ $episode->expert_name }}</strong>@endif
+                                            @if ($episode->expert_designation)<span>{{ $episode->expert_designation }}</span>@endif
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
+
+                            @if ($episode->host_name)
+                                <div class="nb-episode-person">
+                                    <div class="nb-episode-host-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                                            <line x1="12" y1="19" x2="12" y2="22" />
+                                        </svg>
+                                    </div>
+                                    <div class="nb-episode-person-info">
+                                        <span class="nb-episode-host-label">{{ $episode->host_label ?: 'Hosted by' }}</span>
+                                        <strong>{{ $episode->host_name }}</strong>
+                                    </div>
+                                </div>
+                            @endif
                         </div>
-                    </div>
+                    @endif
                 </div>
             </article>
 
-            <div class="nb-episode-actions">
-                <a href="https://www.youtube.com/watch?v=2N7gqene98I" target="_blank" rel="noopener noreferrer"
-                    class="nb-episode-cta">
-                    <span class="nb-episode-cta-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor">
-                            <path d="M8 5.14v14l11-7-11-7z" />
-                        </svg>
-                    </span>
-                    <span>Watch Full Episode</span>
-                    <span aria-hidden="true">→</span>
-                </a>
-            </div>
+            @if ($episode->youtube_id)
+                <div class="nb-episode-actions">
+                    <a href="{{ $episode->youtube_url }}" target="_blank" rel="noopener noreferrer" class="nb-episode-cta">
+                        <span class="nb-episode-cta-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor">
+                                <path d="M8 5.14v14l11-7-11-7z" />
+                            </svg>
+                        </span>
+                        <span>Watch Full Episode</span>
+                        <span aria-hidden="true">&rarr;</span>
+                    </a>
+                </div>
+            @endif
         </div>
     </section>
+    @endif
 
     <section class="nb-topics-section" aria-labelledby="nbTopicsHeading">
         <div class="nb-topics-container">
@@ -285,7 +303,7 @@
                             If You Want Us to Discuss or Ask Any Question with an Expert,
                             <span class="nb-ask-highlight">Let Us Know!</span>
                         </h3>
-                        <p class="nb-ask-sub">We’ll try to cover it in our next podcast.</p>
+                        <p class="nb-ask-sub">We'll try to cover it in our next podcast.</p>
                     </div>
                 </div>
 
@@ -314,9 +332,9 @@
                         <select name="child_age" class="nb-ask-input nb-ask-select"
                             aria-label="Child's Age (Optional)">
                             <option value="">Child's Age (Optional)</option>
-                            <option value="1-3 years">1–3 Years</option>
-                            <option value="4-6 years">4–6 Years</option>
-                            <option value="7-10 years">7–10 Years</option>
+                            <option value="1-3 years">1-3 Years</option>
+                            <option value="4-6 years">4-6 Years</option>
+                            <option value="7-10 years">7-10 Years</option>
                             <option value="11+ years">11+ Years</option>
                         </select>
                         <span class="nb-ask-select-chevron" aria-hidden="true">
@@ -342,7 +360,7 @@
 
                     <button type="submit" class="nb-ask-submit">
                         <span>Submit Question</span>
-                        <span aria-hidden="true">→</span>
+                        <span aria-hidden="true">&rarr;</span>
                     </button>
                 </form>
 
@@ -351,6 +369,7 @@
         </div>
     </section>
 
+    @if ($podcastEpisodes->isNotEmpty())
     <section class="nb-library-section" aria-labelledby="nbLibraryHeading">
         <div class="nb-library-container">
             <header class="nb-library-header">
@@ -371,142 +390,78 @@
             </header>
 
             <div class="nb-library-grid" data-nb-library-grid>
-                <article class="nb-library-card" data-nb-library-card
-                    data-nb-episode-categories="all food-habits immunity">
-                    <div class="nb-library-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/2N7gqene98I?rel=0"
-                            title="Is Your Child Really a Picky Eater? — Dr. Seema Jani"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
-                    </div>
-                    <div class="nb-library-card-body">
-                        <span class="nb-library-card-tag">Food Habits</span>
-                        <h3 class="nb-library-card-title">Is Your Child Really a Picky Eater?</h3>
-                        <div class="nb-library-card-meta">
-                            <div class="nb-library-speaker">
-                                <div class="nb-library-avatar">
-                                    <img src="{{ asset('img/pediatrician.png') }}" alt="Dr. Seema Jani" loading="lazy">
-                                </div>
-                                <div class="nb-library-speaker-info">
-                                    <strong>Dr. Seema Jani</strong>
-                                    <span>Pediatrician</span>
-                                </div>
+                @foreach ($podcastEpisodes as $episode)
+                    <article class="nb-library-card" data-nb-library-card
+                        data-nb-episode-categories="all @foreach ($episode->tag_list as $tag) {{ \Illuminate\Support\Str::slug($tag) }} @endforeach">
+                        @if ($episode->embed_url)
+                            <div class="nb-library-video-wrap">
+                                <iframe src="{{ $episode->embed_url }}" @if ($episode->title) title="{{ $episode->title }}" @endif
+                                    loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                    allowfullscreen></iframe>
                             </div>
-                            <div class="nb-library-host">
-                                <span class="nb-library-host-icon" aria-hidden="true">
-                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                                        <line x1="12" y1="19" x2="12" y2="22" />
-                                    </svg>
-                                </span>
-                                <div class="nb-library-host-info">
-                                    <span>Posted by</span>
-                                    <strong>Khushali Dodiya</strong>
+                        @endif
+                        <div class="nb-library-card-body">
+                            @if ($episode->tag_list)
+                                <div class="nb-library-card-tags">
+                                    @foreach ($episode->tag_list as $tag)
+                                        <span class="nb-library-card-tag">{{ $tag }}</span>
+                                    @endforeach
                                 </div>
-                            </div>
+                            @endif
+                            @if ($episode->title)
+                                <h3 class="nb-library-card-title">{{ $episode->title }}</h3>
+                            @endif
+                            @if ($episode->expert_name || $episode->expert_designation || $episode->expert_image_url || $episode->host_name)
+                                <div class="nb-library-card-meta">
+                                    @if ($episode->expert_name || $episode->expert_designation || $episode->expert_image_url)
+                                        <div class="nb-library-speaker">
+                                            @if ($episode->expert_image_url)
+                                                <div class="nb-library-avatar">
+                                                    <img src="{{ $episode->expert_image_url }}" @if ($episode->expert_name) alt="{{ $episode->expert_name }}" @endif loading="lazy">
+                                                </div>
+                                            @endif
+                                            @if ($episode->expert_name || $episode->expert_designation)
+                                                <div class="nb-library-speaker-info">
+                                                    @if ($episode->expert_name)<strong>{{ $episode->expert_name }}</strong>@endif
+                                                    @if ($episode->expert_designation)<span>{{ $episode->expert_designation }}</span>@endif
+                                                </div>
+                                            @endif
+                                        </div>
+                                    @endif
+                                    @if ($episode->host_name)
+                                        <div class="nb-library-host">
+                                            <span class="nb-library-host-icon" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+                                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                                                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                                                    <line x1="12" y1="19" x2="12" y2="22" />
+                                                </svg>
+                                            </span>
+                                            <div class="nb-library-host-info">
+                                                <span>{{ $episode->host_label ?: 'Hosted by' }}</span>
+                                                <strong>{{ $episode->host_name }}</strong>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
                         </div>
-                    </div>
-                </article>
-
-                <article class="nb-library-card" data-nb-library-card
-                    data-nb-episode-categories="all food-habits brain-learning">
-                    <div class="nb-library-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/H326D6aLYTQ?rel=0"
-                            title="The Perfect Plate Pressure: Is It Helping or Hurting? — Dr. Ankita Kothari"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
-                    </div>
-                    <div class="nb-library-card-body">
-                        <span class="nb-library-card-tag">Nutrition</span>
-                        <h3 class="nb-library-card-title">The Perfect Plate Pressure: Is It Helping or Hurting?</h3>
-                        <div class="nb-library-card-meta">
-                            <div class="nb-library-speaker">
-                                <div class="nb-library-avatar">
-                                    <img src="{{ asset('img/pediatrician.png') }}" alt="Dr. Ankita Kothari" loading="lazy">
-                                </div>
-                                <div class="nb-library-speaker-info">
-                                    <strong>Dr. Ankita Kothari</strong>
-                                    <span>Dietitian &amp; Child Nutrition Expert</span>
-                                </div>
-                            </div>
-                            <div class="nb-library-host">
-                                <span class="nb-library-host-icon" aria-hidden="true">
-                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                                        <line x1="12" y1="19" x2="12" y2="22" />
-                                    </svg>
-                                </span>
-                                <div class="nb-library-host-info">
-                                    <span>Posted by</span>
-                                    <strong>Khushali Dodiya</strong>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </article>
-
-                <article class="nb-library-card" data-nb-library-card
-                    data-nb-episode-categories="all parenting growth-wellness immunity">
-                    <div class="nb-library-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/2N7gqene98I?rel=0"
-                            title="Phone While Eating? 3 Effects on Your Child — Seema Jani"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
-                    </div>
-                    <div class="nb-library-card-body">
-                        <span class="nb-library-card-tag">Parenting</span>
-                        <h3 class="nb-library-card-title">Phone While Eating? 3 Effects on Your Child</h3>
-                        <div class="nb-library-card-meta">
-                            <div class="nb-library-speaker">
-                                <div class="nb-library-avatar">
-                                    <img src="{{ asset('img/pediatrician.png') }}" alt="Seema Jani" loading="lazy">
-                                </div>
-                                <div class="nb-library-speaker-info">
-                                    <strong>Seema Jani</strong>
-                                    <span>Child Development Specialist</span>
-                                </div>
-                            </div>
-                            <div class="nb-library-host">
-                                <span class="nb-library-host-icon" aria-hidden="true">
-                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                                        <line x1="12" y1="19" x2="12" y2="22" />
-                                    </svg>
-                                </span>
-                                <div class="nb-library-host-info">
-                                    <span>Posted by</span>
-                                    <strong>Khushali Dodiya</strong>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </article>
+                    </article>
+                @endforeach
             </div>
-
             <div class="nb-library-actions">
                 <button type="button" class="nb-library-view-all" data-nb-library-view-all>
                     <span>View All Episodes</span>
-                    <span aria-hidden="true">›</span>
+                    <span aria-hidden="true">&rsaquo;</span>
                 </button>
             </div>
         </div>
     </section>
+    @endif
 
+    @if ($podcastShorts->isNotEmpty())
     <section class="nb-shorts-section" aria-labelledby="nbShortsHeading">
         <div class="nb-shorts-container">
             <header class="nb-shorts-header">
@@ -526,132 +481,104 @@
                 </p>
             </header>
 
-            <div class="nb-shorts-filters" role="tablist" aria-label="Filter NutriBuddy shorts by topic">
-                <button type="button" class="nb-shorts-filter is-active" data-nb-shorts-filter="all"
-                    role="tab" aria-selected="true">
-                    <span>All Shorts</span>
-                </button>
-                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="immunity"
-                    role="tab" aria-selected="false">
-                    <span class="nb-shorts-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                            <path d="M12 8v6M9 11h6" />
-                        </svg>
-                    </span>
-                    <span>Immunity</span>
-                </button>
-                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="brain-learning"
-                    role="tab" aria-selected="false">
-                    <span class="nb-shorts-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04Z" />
-                            <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04Z" />
-                        </svg>
-                    </span>
-                    <span>Brain &amp; Learning</span>
-                </button>
-                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="food-habits"
-                    role="tab" aria-selected="false">
-                    <span class="nb-shorts-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M4 12h16a8 8 0 0 1-16 0z" />
-                            <path d="M8 12 6.5 7.5M12 12V6M16 12l1.5-4.5" />
-                        </svg>
-                    </span>
-                    <span>Food Habits</span>
-                </button>
-                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="parenting"
-                    role="tab" aria-selected="false">
-                    <span class="nb-shorts-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-                        </svg>
-                    </span>
-                    <span>Parenting</span>
-                </button>
-                <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="growth-wellness"
-                    role="tab" aria-selected="false">
-                    <span class="nb-shorts-filter-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M7 20h10" />
-                            <path d="M12 20v-9" />
-                            <path d="M12 11c0-4.4 3.6-7 8-7 0 4.4-2.6 8-7 8" />
-                            <path d="M12 11c0-4.4-3.6-7-8-7 0 4.4 2.6 8 7 8" />
-                        </svg>
-                    </span>
-                    <span>Growth &amp; Wellness</span>
-                </button>
-            </div>
+            @if ($shortCategories->isNotEmpty())
+                <div class="nb-shorts-filters" role="tablist" aria-label="Filter NutriBuddy shorts by topic">
+                    <button type="button" class="nb-shorts-filter is-active" data-nb-shorts-filter="all"
+                        role="tab" aria-selected="true">
+                        <span>All Shorts</span>
+                    </button>
+                    @foreach ($shortCategories as $category)
+                        <button type="button" class="nb-shorts-filter" data-nb-shorts-filter="{{ $category->slug }}"
+                            role="tab" aria-selected="false">
+                            <span class="nb-shorts-filter-icon" aria-hidden="true">
+                                @switch($category->icon_key)
+                                    @case('shield')
+                                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                            <path d="M12 8v6M9 11h6" />
+                                        </svg>
+                                        @break
+                                    @case('brain')
+                                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04Z" />
+                                            <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04Z" />
+                                        </svg>
+                                        @break
+                                    @case('bowl')
+                                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M4 12h16a8 8 0 0 1-16 0z" />
+                                            <path d="M8 12 6.5 7.5M12 12V6M16 12l1.5-4.5" />
+                                        </svg>
+                                        @break
+                                    @case('heart')
+                                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                                        </svg>
+                                        @break
+                                    @case('sprout')
+                                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M7 20h10" />
+                                            <path d="M12 20v-9" />
+                                            <path d="M12 11c0-4.4 3.6-7 8-7 0 4.4-2.6 8-7 8" />
+                                            <path d="M12 11c0-4.4-3.6-7-8-7 0 4.4 2.6 8 7 8" />
+                                        </svg>
+                                        @break
+                                    @case('sparkles')
+                                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
+                                            <path d="M5 17l.9 2.1L8 20l-2.1.9L5 23l-.9-2.1L2 20l2.1-.9L5 17z" />
+                                        </svg>
+                                        @break
+                                    @default
+                                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                                            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="12" cy="12" r="9" />
+                                            <polygon points="10 8 16 12 10 16 10 8" />
+                                        </svg>
+                                @endswitch
+                            </span>
+                            <span>{{ $category->name }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            @endif
 
             <div class="nb-shorts-grid" data-nb-shorts-grid>
-                <article class="nb-short-card" data-nb-short-card
-                    data-nb-short-categories="all food-habits immunity">
-                    <div class="nb-short-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/2N7gqene98I?rel=0"
-                            title="NutriBuddy Short 1"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
-                    </div>
-                </article>
-
-                <article class="nb-short-card" data-nb-short-card
-                    data-nb-short-categories="all brain-learning growth-wellness">
-                    <div class="nb-short-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/2N7gqene98I?rel=0"
-                            title="NutriBuddy Short 2"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
-                    </div>
-                </article>
-
-                <article class="nb-short-card" data-nb-short-card
-                    data-nb-short-categories="all parenting food-habits">
-                    <div class="nb-short-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/H326D6aLYTQ?rel=0"
-                            title="NutriBuddy Short 3"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
-                    </div>
-                </article>
-
-                <article class="nb-short-card" data-nb-short-card
-                    data-nb-short-categories="all immunity parenting growth-wellness">
-                    <div class="nb-short-video-wrap">
-                        <iframe
-                            src="https://www.youtube.com/embed/H326D6aLYTQ?rel=0"
-                            title="NutriBuddy Short 4"
-                            loading="lazy"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowfullscreen></iframe>
-                    </div>
-                </article>
+                @foreach ($podcastShorts as $short)
+                    <article class="nb-short-card" data-nb-short-card
+                        data-nb-short-categories="all @foreach ($short->categories as $category) {{ $category->slug }} @endforeach">
+                        @if ($short->embed_url)
+                            <div class="nb-short-video-wrap">
+                                <iframe
+                                    src="{{ $short->embed_url }}?rel=0"
+                                    @if ($short->title) title="{{ $short->title }}" @endif
+                                    loading="lazy"
+                                    referrerpolicy="strict-origin-when-cross-origin"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                    allowfullscreen></iframe>
+                            </div>
+                        @endif
+                    </article>
+                @endforeach
             </div>
 
+            <p class="nb-shorts-empty" data-nb-shorts-empty hidden>No shorts available in this category yet.</p>
+
             <div class="nb-shorts-actions">
-                <a href="https://www.youtube.com/watch?v=2N7gqene98I" target="_blank" rel="noopener noreferrer"
-                    class="nb-shorts-view-all">
+                <button type="button" class="nb-shorts-view-all" data-nb-shorts-view-all>
                     <span>View All Shorts</span>
-                    <span aria-hidden="true">›</span>
-                </a>
+                    <span aria-hidden="true">&rsaquo;</span>
+                </button>
             </div>
         </div>
     </section>
+    @endif
 
     <section class="nb-experts-section" aria-labelledby="nbExpertsHeading">
         <div class="nb-experts-container">
@@ -689,7 +616,7 @@
                         <span>Pediatrician</span>
                     </span>
                     <blockquote class="nb-expert-quote">
-                        “A healthy routine often supports a child more than quick fixes.”
+                        "A healthy routine often supports a child more than quick fixes."
                     </blockquote>
                 </article>
 
@@ -709,7 +636,7 @@
                         <span>Pediatric Nutritionist</span>
                     </span>
                     <blockquote class="nb-expert-quote">
-                        “Nutrition is not about perfection. It is about consistency and balance.”
+                        "Nutrition is not about perfection. It is about consistency and balance."
                     </blockquote>
                 </article>
 
@@ -731,7 +658,7 @@
                         <span>Child Development Expert</span>
                     </span>
                     <blockquote class="nb-expert-quote">
-                        “Children grow best when care, patience and habits work together.”
+                        "Children grow best when care, patience and habits work together."
                     </blockquote>
                 </article>
             </div>
@@ -747,7 +674,7 @@
                 </h2>
                 <p class="nb-guest-desc">
                     Are you a pediatrician, nutritionist, parent expert or someone with valuable insights for parents?
-                    We’d love to have you on our show.
+                    We'd love to have you on our show.
                 </p>
 
                 <div class="nb-guest-benefits">
@@ -805,13 +732,13 @@
                     </div>
 
                     <textarea name="topic" rows="4" class="nb-guest-textarea" required
-                        placeholder="Tell us about the topic you’d like to discuss *"
+                        placeholder="Tell us about the topic you'd like to discuss *"
                         aria-label="Tell us about the topic you'd like to discuss" maxlength="1000"></textarea>
 
                     <div class="nb-guest-submit-wrap">
                         <button type="submit" class="nb-guest-submit">
                             <span>Apply to Be a Guest</span>
-                            <span aria-hidden="true">→</span>
+                            <span aria-hidden="true">&rarr;</span>
                         </button>
                     </div>
 

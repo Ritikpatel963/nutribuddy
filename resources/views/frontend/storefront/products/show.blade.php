@@ -666,63 +666,57 @@
                 </div>
             </fieldset>
 
-            <section class="pdp-reference-features" aria-label="Product features">
-                <div class="pdp-reference-feature">
-                    <span class="pdp-reference-feature-icon">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z" />
-                            <path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97" />
-                            <path d="m2 22 20-20" />
-                        </svg>
-                    </span>
-                    <span>No Added<br>Colours</span>
-                </div>
-                <div class="pdp-reference-feature">
-                    <span class="pdp-reference-feature-icon">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="m2 2 20 20" />
-                            <path d="M10 7v10.9" />
-                            <path d="M14 6.1V17" />
-                            <path d="M16 7V3a1 1 0 0 1 1.707-.707 2.5 2.5 0 0 0 2.152.717 1 1 0 0 1 1.131 1.131 2.5 2.5 0 0 0 .717 2.152A1 1 0 0 1 21 8h-4" />
-                            <path d="M16.536 7.465a5 5 0 0 0-7.072 0l-2 2a5 5 0 0 0 0 7.07 5 5 0 0 0 7.072 0l2-2a5 5 0 0 0 0-7.07" />
-                            <path d="M8 17v4a1 1 0 0 1-1.707.707 2.5 2.5 0 0 0-2.152-.717 1 1 0 0 1-1.131-1.131 2.5 2.5 0 0 0-.717-2.152A1 1 0 0 1 3 16h4" />
-                        </svg>
-                    </span>
-                    <span>No Refined<br>Sugar</span>
-                </div>
-                <div class="pdp-reference-feature">
-                    <span class="pdp-reference-feature-icon">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" />
-                            <path d="M6.453 15h11.094" />
-                            <path d="M8.5 2h7" />
-                            <path d="m2 22 20-20" />
-                        </svg>
-                    </span>
-                    <span>No<br>Preservatives</span>
-                </div>
-                <div class="pdp-reference-feature">
-                    <span class="pdp-reference-feature-icon">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
-                            <path d="M12 3.27V12" />
-                            <path d="m3.3 7 8.7 5 8.7-5" />
-                            <path d="M12 22V12" />
-                            <path d="m2 22 20-20" />
-                        </svg>
-                    </span>
-                    <span>No<br>Gelatin</span>
-                </div>
-                <div class="pdp-reference-feature">
-                    <span class="pdp-reference-feature-icon">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8c0 5.5-4.78 10-10 10Z" />
-                            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-                        </svg>
-                    </span>
-                    <span>100%<br>Vegetarian</span>
-                </div>
-            </section>
+            @php
+                $rawProductTags = $product->tags;
+                if (is_string($rawProductTags)) {
+                    $rawProductTags = array_map(function ($item) {
+                        preg_match('/^([\x{1F300}-\x{1F9FF}\x{2600}-\x{26FF}\x{2700}-\x{27BF}])?\s*(.*)$/u', trim((string) $item), $m);
+                        return ['icon' => $m[1] ?? '', 'text' => $m[2] ?? trim((string) $item)];
+                    }, array_filter(array_map('trim', explode(',', $rawProductTags))));
+                }
+
+                $pdpFeatures = collect(is_array($rawProductTags) ? $rawProductTags : [])
+                    ->map(function ($tag) {
+                        if (is_string($tag)) {
+                            return ['icon' => '', 'text' => trim($tag)];
+                        }
+                        if (! is_array($tag)) {
+                            return null;
+                        }
+
+                        return [
+                            'icon' => trim((string) ($tag['icon'] ?? '')),
+                            'text' => trim((string) ($tag['text'] ?? '')),
+                        ];
+                    })
+                    ->filter(fn ($tag) => is_array($tag) && $tag['text'] !== '')
+                    ->values();
+            @endphp
+
+            @if ($pdpFeatures->isNotEmpty())
+                <section class="pdp-reference-features" aria-label="Product features">
+                    @foreach ($pdpFeatures as $featureTag)
+                        @php
+                            $featureIconUrl = \App\Models\Product::resolveImageUrl($featureTag['icon']);
+                        @endphp
+                        <div class="pdp-reference-feature">
+                            <span class="pdp-reference-feature-icon">
+                                @if ($featureIconUrl)
+                                    <img src="{{ $featureIconUrl }}" alt="{{ $featureTag['text'] }}" class="pdp-reference-feature-img" loading="lazy">
+                                @elseif ($featureTag['icon'] !== '')
+                                    <span class="pdp-reference-feature-emoji" aria-hidden="true">{{ $featureTag['icon'] }}</span>
+                                @else
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8c0 5.5-4.78 10-10 10Z" />
+                                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                                    </svg>
+                                @endif
+                            </span>
+                            <span>{{ $featureTag['text'] }}</span>
+                        </div>
+                    @endforeach
+                </section>
+            @endif
             <!-- Quick Specs: Pack Size & Age -->
             <!-- <div class="pdp-specs-row" style="display:flex;gap:20px;margin: 20px 0;padding:15px;background:#f9f9f9;border-radius:12px;border:1px solid #eee;">
                                                     <div class="spec-item">

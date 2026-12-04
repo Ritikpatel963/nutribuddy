@@ -17,7 +17,7 @@
         height: 100%;
         max-height: 100%;
         max-width: 100%;
-        object-fit: contain;
+        object-fit: cover;
         object-position: center;
         width: 100%;
     }
@@ -32,7 +32,7 @@
         height: 100% !important;
         max-height: 100% !important;
         max-width: 100% !important;
-        object-fit: contain !important;
+        object-fit: cover !important;
         object-position: center !important;
         width: 100% !important;
         pointer-events: none;
@@ -80,7 +80,7 @@
             height: 100% !important;
             max-height: 100% !important;
             max-width: 100% !important;
-            object-fit: contain !important;
+            object-fit: cover !important;
             object-position: center !important;
             width: 100% !important;
         }
@@ -2100,7 +2100,7 @@
         height: 100%;
         max-width: 100%;
         max-height: 100%;
-        object-fit: contain !important;
+        object-fit: cover !important;
         object-position: center;
     }
 
@@ -2127,7 +2127,7 @@
     .pdp-hero .pdp-gallery .thumb img {
         width: 100%;
         height: 100%;
-        object-fit: contain;
+        object-fit: cover;
     }
 
     .pdp-hero .pdp-gallery .thumb.active,
@@ -3791,6 +3791,18 @@
         stroke-width: 1.8;
     }
 
+    .pdp-reference-feature-icon .pdp-reference-feature-img {
+        width: 52px;
+        height: 52px;
+        object-fit: contain;
+        display: block;
+    }
+
+    .pdp-reference-feature-icon .pdp-reference-feature-emoji {
+        font-size: 36px;
+        line-height: 1;
+    }
+
     @media (max-width: 767px) {
         .pdp-reference-features {
             grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -3815,6 +3827,15 @@
         .pdp-reference-feature-icon svg {
             width: 22px;
             height: 22px;
+        }
+
+        .pdp-reference-feature-icon .pdp-reference-feature-img {
+            width: 24px;
+            height: 24px;
+        }
+
+        .pdp-reference-feature-icon .pdp-reference-feature-emoji {
+            font-size: 18px;
         }
     }
 

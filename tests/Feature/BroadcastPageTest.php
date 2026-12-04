@@ -2,12 +2,87 @@
 
 namespace Tests\Feature;
 
+use App\Models\PodcastEpisode;
+use App\Models\PodcastShort;
+use App\Models\PodcastShortCategory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class BroadcastPageTest extends TestCase
 {
+    use RefreshDatabase;
+
+    public function test_broadcast_page_does_not_render_mojibake_in_static_copy(): void
+    {
+        $response = $this->get(route('broadcast'));
+
+        $response->assertOk();
+        $this->assertStringContainsString('https://www.youtube-nocookie.com', (string) $response->headers->get('Content-Security-Policy'));
+        $response->assertSee('Podcast - NutriBuddy', false);
+        $response->assertSee("We'll try to cover it in our next podcast.", false);
+        $response->assertSee('1-3 Years', false);
+
+        foreach (['â€™', 'â€“', 'â€œ', 'â€', 'Ã¢', '�'] as $artifact) {
+            $this->assertStringNotContainsString($artifact, $response->getContent());
+        }
+    }
+
     public function test_broadcast_page_renders_only_the_first_home_banner(): void
     {
+        PodcastEpisode::create([
+            'youtube_url' => 'https://www.youtube.com/watch?v=2N7gqene98I',
+            'tags' => 'Child Health, Immunity',
+            'title' => 'Is Your Child Really a Picky Eater?',
+            'description' => 'Understand why kids refuse certain foods and what actually works to build better food habits.',
+            'expert_name' => 'Dr. Seema Jani',
+            'expert_designation' => 'Pediatrician',
+            'host_label' => 'Hosted by',
+            'host_name' => 'Khushali Dodiya',
+            'status' => true,
+        ]);
+        PodcastEpisode::create([
+            'youtube_url' => 'https://www.youtube.com/watch?v=H326D6aLYTQ',
+            'tags' => 'Nutrition',
+            'title' => 'The Perfect Plate Pressure: Is It Helping or Hurting?',
+            'expert_name' => 'Dr. Ankita Kothari',
+            'expert_designation' => 'Dietitian & Child Nutrition Expert',
+            'host_label' => 'Posted by',
+            'host_name' => 'Khushali Dodiya',
+            'sort_order' => 1,
+            'status' => true,
+        ]);
+
+        $immunityCategory = PodcastShortCategory::create([
+            'name' => 'Immunity',
+            'slug' => 'immunity',
+            'icon_key' => 'shield',
+            'sort_order' => 1,
+            'status' => true,
+        ]);
+        $brainCategory = PodcastShortCategory::create([
+            'name' => 'Brain & Learning',
+            'slug' => 'brain-learning',
+            'icon_key' => 'brain',
+            'sort_order' => 2,
+            'status' => true,
+        ]);
+
+        $shortOne = PodcastShort::create([
+            'title' => 'Decoding Packaged Food Labels',
+            'youtube_url' => 'https://www.youtube.com/shorts/short000001',
+            'sort_order' => 1,
+            'status' => true,
+        ]);
+        $shortOne->categories()->sync([$immunityCategory->id]);
+
+        $shortTwo = PodcastShort::create([
+            'title' => 'Are You Making Your Child Overeat?',
+            'youtube_url' => 'https://youtu.be/short000002',
+            'sort_order' => 2,
+            'status' => true,
+        ]);
+        $shortTwo->categories()->sync([$brainCategory->id]);
+
         $response = $this->get(route('broadcast'));
         $html = $response->getContent();
 
@@ -33,9 +108,9 @@ class BroadcastPageTest extends TestCase
         $response->assertSee('Is Your Child Really a Picky Eater?', false);
         $response->assertSee('Dr. Seema Jani', false);
         $response->assertSee('Khushali Dodiya', false);
-        $response->assertSee('https://www.youtube.com/embed/2N7gqene98I?rel=0', false);
-        $response->assertSee('https://www.youtube.com/embed/H326D6aLYTQ?rel=0', false);
-        $this->assertSame(8, substr_count($html, '<iframe'));
+        $response->assertSee('https://www.youtube-nocookie.com/embed/H326D6aLYTQ', false);
+        $response->assertSee('https://www.youtube-nocookie.com/embed/2N7gqene98I', false);
+        $this->assertSame(5, substr_count($html, '<iframe'));
         $response->assertSee('assets/js/pages/broadcast.js', false);
         $response->assertSee('nb-topics-section', false);
         $response->assertSee('PODCAST TOPICS', false);
@@ -49,12 +124,16 @@ class BroadcastPageTest extends TestCase
         $response->assertSee('PODCAST LIBRARY', false);
         $response->assertSee('Conversations <span class="nb-library-heading-accent">Worth Your Time</span>', false);
         $response->assertSee('The Perfect Plate Pressure: Is It Helping or Hurting?', false);
-        $response->assertSee('Phone While Eating? 3 Effects on Your Child', false);
+        $response->assertSee('The Perfect Plate Pressure: Is It Helping or Hurting?', false);
         $response->assertSee('Dr. Ankita Kothari', false);
         $response->assertSee('data-nb-library-view-all', false);
         $response->assertSee('nb-shorts-section', false);
         $response->assertSee('NUTRI BUDDY SHORTS', false);
         $response->assertSee('Quick Answers to Everyday <span class="nb-shorts-heading-accent">Parenting Questions</span>', false);
+        $response->assertSee('data-nb-shorts-filter="immunity"', false);
+        $response->assertSee('data-nb-shorts-filter="brain-learning"', false);
+        $response->assertSee('https://www.youtube-nocookie.com/embed/short000001', false);
+        $response->assertSee('https://www.youtube-nocookie.com/embed/short000002', false);
         $response->assertDontSee('nb-short-caption', false);
         $response->assertSee('View All Shorts', false);
         $response->assertSee('nb-experts-section', false);
