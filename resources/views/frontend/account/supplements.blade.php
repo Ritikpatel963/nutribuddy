@@ -7,9 +7,6 @@
   <div class="nbCardGrid">
     @forelse($products as $product)
       @php
-        $rawImagePath = $product->card_image_path
-          ?: $product->primaryImage?->image_path
-          ?: $product->images->first()?->image_path;
         $productLower = strtolower((string) ($product->name . ' ' . $product->slug));
         $fallbackRel = str_contains($productLower, 'kadha')
           ? 'img/newwkadha.png'
@@ -19,23 +16,15 @@
               ? 'img/productt.png'
               : 'img/product2.png'));
         $fallbackUrl = asset($fallbackRel);
-        if (is_string($rawImagePath) && $rawImagePath !== '') {
-          if (\Illuminate\Support\Str::startsWith($rawImagePath, ['http://', 'https://'])) {
-            $imgUrl = $rawImagePath;
-          } elseif (file_exists(public_path(ltrim($rawImagePath, '/')))) {
-            $imgUrl = asset(ltrim($rawImagePath, '/'));
-          } elseif (\Illuminate\Support\Facades\Storage::disk('public')->exists($rawImagePath)) {
-            $imgUrl = asset('storage/' . ltrim($rawImagePath, '/'));
-          } else {
-            $imgUrl = $fallbackUrl;
-          }
-        } else {
-          $imgUrl = $fallbackUrl;
-        }
+        $imgUrl = $product->defaultCardImageUrl($fallbackRel) ?? $fallbackUrl;
         $cleanDescription = \Illuminate\Support\Str::limit(
           trim(preg_replace('/\s+/', ' ', strip_tags((string) ($product->short_description ?: $product->description))) ?? ''),
           145
         );
+        $flavour = $product->recommended_flavour ?? null;
+        $dosage  = $product->recommended_dosage ?? $product->dosage;
+        $routine = $product->recommended_routine ?? $product->routine;
+        $note    = $product->recommended_note ?? null;
       @endphp
       <article class="nbCard">
         <div class="nbCardMedia">
@@ -45,15 +34,28 @@
                onerror="this.onerror=null;this.src='{{ $fallbackUrl }}';">
         </div>
         <div class="nbCardName">{{ $product->name }}</div>
-        <div class="nbCardWhen">{{ $product->routine ?: 'Use as directed by your nutritionist' }}</div>
+        <div class="nbCardWhen">{{ $routine ?: 'Use as directed by your nutritionist' }}</div>
         <div class="nbCardDivider"></div>
         <p class="nbCardDesc">{{ $cleanDescription }}</p>
-        @if($product->dosage)
+        @if($note)
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:.82rem;color:#166534;font-weight:600;">
+            Nutrition Note: {{ $note }}
+          </div>
+        @endif
+        @if($flavour || $dosage)
           <div class="nbStatRow">
-            <div class="nbStatBox">
-              <div class="nbStatVal">{{ $product->dosage }}</div>
-              <div class="nbStatLabel">Dosage</div>
-            </div>
+            @if($flavour)
+              <div class="nbStatBox">
+                <div class="nbStatVal">{{ $flavour }}</div>
+                <div class="nbStatLabel">Flavour</div>
+              </div>
+            @endif
+            @if($dosage)
+              <div class="nbStatBox">
+                <div class="nbStatVal">{{ $dosage }}</div>
+                <div class="nbStatLabel">Dosage</div>
+              </div>
+            @endif
           </div>
         @endif
         <a class="nbReorderBtn" href="{{ route('product.show', $product->slug) }}">View product <span class="nbReorderArrow">→</span></a>

@@ -36,13 +36,7 @@ class NutritionPageService
         $questionnairePending = false;
         $questionnaireUrl     = null;
         if ($child) {
-            $subscription = DietSubscription::where('user_id', $userId)
-                ->where('child_id', $child->id)
-                ->usable()
-                ->with('subscriptionPlan')
-                ->get()
-                ->sortByDesc(fn ($s) => PlanAccess::rank($s->subscriptionPlan?->slug))
-                ->first();
+            $subscription = $this->activeSubscriptionFor($userId, $child);
 
             if ($subscription) {
                 $planSlug = $subscription->subscriptionPlan?->slug;
@@ -187,6 +181,76 @@ class NutritionPageService
     }
 
     /**
+     * Resolve the highest-ranked usable subscription for a user/child pair.
+     */
+    public function activeSubscriptionFor(int $userId, ?Child $child = null): ?DietSubscription
+    {
+        $query = DietSubscription::where('user_id', $userId)
+            ->usable()
+            ->with('subscriptionPlan');
+
+        if ($child) {
+            $forChild = (clone $query)
+                ->where('child_id', $child->id)
+                ->get()
+                ->sortByDesc(fn ($s) => PlanAccess::rank($s->subscriptionPlan?->slug))
+                ->first();
+
+            if ($forChild) {
+                return $forChild;
+            }
+
+            return (clone $query)
+                ->whereNull('child_id')
+                ->get()
+                ->sortByDesc(fn ($s) => PlanAccess::rank($s->subscriptionPlan?->slug))
+                ->first();
+        }
+
+        return $query->get()
+            ->sortByDesc(fn ($s) => PlanAccess::rank($s->subscriptionPlan?->slug))
+            ->first();
+    }
+
+    /**
+     * Build the subscription & questionnaire gate context for the pre-chart nutrition view.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildSubscriptionGateState(
+        int $userId,
+        ?Child $child,
+        ?ChildAssessment $assessment,
+        ?DietPlan $latestPlan
+    ): array {
+        $activeSubscription    = $this->activeSubscriptionFor($userId, $child);
+        $hasUsableSubscription = $activeSubscription !== null;
+        $activePlanSlug        = $activeSubscription?->subscriptionPlan?->slug;
+        $questionnairePending  = false;
+        $questionnaireUrl      = null;
+
+        if ($activeSubscription) {
+            if (! $assessment || ! PlanAccess::assessmentCoversPlan($assessment->model_level, $activePlanSlug)) {
+                $questionnairePending = true;
+                $questionnaireUrl     = $child
+                    ? route('frontend.nutrition.questionnaire.child', $child->id) . '?plan=' . urlencode((string) $activePlanSlug)
+                    : route('frontend.nutrition.questionnaire') . ($activePlanSlug ? '?plan=' . urlencode((string) $activePlanSlug) : '');
+            }
+        }
+
+        $reviewPending = (bool) ($latestPlan && $latestPlan->review_status !== 'approved');
+
+        return compact(
+            'activeSubscription',
+            'hasUsableSubscription',
+            'activePlanSlug',
+            'questionnairePending',
+            'questionnaireUrl',
+            'reviewPending'
+        );
+    }
+
+    /**
      * Build the existing nutrition page view data for the requested user's child.
      *
      * @return array{child: ?Child, assessment: mixed, dietPlan: ?DietPlan, viewData: array<string, mixed>}
@@ -199,12 +263,25 @@ class NutritionPageService
             : $childQuery->latest()->first();
 
         if (! $child) {
-            return ['child' => null, 'assessment' => null, 'dietPlan' => null, 'viewData' => []];
+            return [
+                'child' => null,
+                'assessment' => null,
+                'dietPlan' => null,
+                'viewData' => $this->buildSubscriptionGateState($userId, null, null, null),
+            ];
         }
 
         $assessment = $child->assessments()->latest()->first();
         if (! $assessment) {
-            return ['child' => $child, 'assessment' => null, 'dietPlan' => null, 'viewData' => ['child' => $child]];
+            return [
+                'child' => $child,
+                'assessment' => null,
+                'dietPlan' => null,
+                'viewData' => array_merge(
+                    ['child' => $child],
+                    $this->buildSubscriptionGateState($userId, $child, null, null)
+                ),
+            ];
         }
 
         if (! $assessment->initial_weight_kg) {
@@ -270,7 +347,11 @@ class NutritionPageService
         // or ring. The whole $todayTarget is null only when there is no source
         // for this child at all.
 
-        $viewData = compact('child', 'assessment', 'latestPlan', 'todayTarget');
+        $gateState = $this->buildSubscriptionGateState($userId, $child, $assessment, $latestPlan);
+        $viewData = array_merge(
+            compact('child', 'assessment', 'latestPlan', 'todayTarget'),
+            $gateState
+        );
         if (! $dietPlan) {
             return ['child' => $child, 'assessment' => $assessment, 'dietPlan' => null, 'viewData' => $viewData];
         }
@@ -297,9 +378,11 @@ class NutritionPageService
             ->pluck('food_id')
             ->toArray();
 
+        $weekLock = $this->chartDisplay->getWeekLockState($dietPlan);
+        $maxUnlockedWeek = $weekLock['max_unlocked_week'];
         $planSlug = \App\Support\PlanAccess::slugForChild($child) ?? $assessment->model_level ?? 'basic';
         $shoppingList = $this->chartDisplay->getWeeklyShoppingList($dietPlan);
-        $shoppingListsData = $this->chartDisplay->getShoppingListsData($dietPlan, $planDays);
+        $shoppingListsData = $this->chartDisplay->getShoppingListsData($dietPlan, $planDays, $maxUnlockedWeek);
         $planData = is_string($dietPlan->plan_data) ? json_decode($dietPlan->plan_data, true) : ($dietPlan->plan_data ?? []);
         $rawGaps = $planData['nutrient_gaps'] ?? ($planData['daily_gaps'] ?? []);
         $nutrientGaps = DietChartDisplayService::summarizeGaps($rawGaps);
@@ -320,7 +403,9 @@ class NutritionPageService
                 'planSlug',
                 'shoppingList',
                 'shoppingListsData',
-                'healthScore'
+                'healthScore',
+                'weekLock',
+                'maxUnlockedWeek'
             ),
         ];
     }

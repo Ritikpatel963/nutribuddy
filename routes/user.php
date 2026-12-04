@@ -81,6 +81,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/dashboard', [UserDashboardController::class, 'index'])->name('userdashboard');
         Route::get('/nutrition', [NutritionController::class, 'nutrition'])->name('nutrition.index');
         Route::get('/nutrition/child/{child}', [NutritionController::class, 'nutrition'])->whereNumber('child')->name('nutrition.child');
+        Route::post('/nutrition/generate', [NutritionController::class, 'generate'])->name('nutrition.generate');
         Route::get('/nutrition-backup', [NutritionBackupController::class, 'nutritionBackup'])->name('nutrition.backup');
         Route::get('/supplement', [SupplementController::class, 'index'])->name('supplement');
         Route::get('/child-profile', [ChildProfileController::class, 'userPanelShow'])->name('child-profile');

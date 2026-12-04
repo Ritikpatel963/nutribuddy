@@ -1948,7 +1948,6 @@ select {
   border-radius: 16px;
   background: #faf8ff;
   border: 1.5px solid #ebe4f7;
-  cursor: pointer;
   transition: all 0.18s ease;
   margin: 0;
 }
@@ -1956,6 +1955,42 @@ select {
 .cp-routine-item:hover {
   border-color: #c4b5fd;
   background: #f5f0ff;
+}
+
+.cp-routine-check-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.cp-routine-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.cp-routine-arrow {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #7C3AED;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.cp-routine-link:hover .cp-routine-arrow {
+  transform: translateX(3px);
+}
+
+.cp-routine-note {
+  color: #166534 !important;
 }
 
 .cp-routine-checkbox {

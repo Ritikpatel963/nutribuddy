@@ -275,9 +275,9 @@
                 style="font-family:'Fredoka One',cursive;font-size:.7rem;color:var(--pk);padding:10px 6%;letter-spacing:1px;text-transform:uppercase;">
                 MAIN</li>
             <li><a href="{{ route('userdashboard') }}">Overview</a></li>
+            <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
             <li><a href="{{ route('nutrition.index') }}">Nutrition</a></li>
             <li><a href="{{ route('supplement') }}">Supplement</a></li>
-            <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
             <li><a href="{{ route('growth-signal') }}">Growth Signals</a></li>
             <li><a href="{{ route('check-in') }}">Quarterly Check-in</a></li>
             <li><a href="{{ route('order') }}">Order</a></li>
@@ -286,9 +286,9 @@
             <li class="mob-cat-title"
                 style="font-family:'Fredoka One',cursive;font-size:.7rem;color:var(--pk);padding:10px 6%;letter-spacing:1px;text-transform:uppercase;margin-top:12px;">
                 DIET CHART</li>
+            <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
             <li><a href="{{ route('nutrition.index') }}">Nutrition</a></li>
             <li><a href="{{ route('supplement') }}">Supplement</a></li>
-            <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
 
             {{-- HEALTH ASSESSMENT SECTION --}}
             <li class="mob-cat-title"

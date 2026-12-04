@@ -79,6 +79,13 @@
             <svg class="nav-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="nav-group-links" id="sidebarDietLinks" @if(!$activeDietGroup) hidden @endif>
+          <a href="{{ route('child-profile') }}" class="nav-item {{ request()->routeIs('child-profile') ? 'active' : '' }}" onclick="setActive(this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+            </svg>
+         Child Profile
+        </a>
           <a href="{{ route('nutrition.index') }}" class="nav-item {{ request()->routeIs('nutrition.index') ? 'active' : '' }}" onclick="setActive(this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
@@ -93,13 +100,6 @@
                 <circle cx="12" cy="7" r="4" />
             </svg>
          Supplement
-        </a>
-          <a href="{{ route('child-profile') }}" class="nav-item {{ request()->routeIs('child-profile') ? 'active' : '' }}" onclick="setActive(this)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-            </svg>
-         Child Profile
         </a>
         <a href="{{ route('growth-signal') }}" class="nav-item {{ request()->routeIs('growth-signal') ? 'active' : '' }}" onclick="setActive(this)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -118,6 +118,7 @@
             Quarterly Check-in
         </a>
 
+        </div>
     </div>
 
     <div class="nav-section nav-group">

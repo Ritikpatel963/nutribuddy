@@ -3,21 +3,24 @@
 namespace App\Http\Controllers\Frontend\Storefront;
 
 use App\Http\Controllers\Controller;
-use App\Models\Product;
+use App\Models\Nutrition\DietPlan;
+use App\Services\Nutrition\DietChartDisplayService;
 use Illuminate\View\View;
 
 class SupplementController extends Controller
 {
-    public function index(): View
+    public function index(DietChartDisplayService $chartDisplay): View
     {
         $child = request()->user()->children()->latest()->first();
-        $plan = $child?->assessments()->latest()->first()?->dietPlan;
-        $ids = $plan?->plan_data['supplement_product_ids'] ?? [];
-        $products = Product::with(['primaryImage', 'images'])
-            ->where('is_active', true)
-            ->when($ids, fn ($query) => $query->whereIn('id', $ids))
-            ->latest()
-            ->get();
+        $plan = $child
+            ? DietPlan::whereHas('assessment', fn ($q) => $q->where('child_id', $child->id))
+                ->where('status', 'active')
+                ->where('review_status', 'approved')
+                ->latest()
+                ->first()
+            : null;
+
+        $products = $chartDisplay->resolveRecommendedSupplements($plan);
 
         return view('frontend.account.supplements', compact('child', 'products'));
     }

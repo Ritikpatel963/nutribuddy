@@ -149,34 +149,145 @@
                         @endif
                     </div>
                 @else
-                    @php($recommendedProductIds = $dietPlan->plan_data['supplement_product_ids'] ?? [])
-                    <details class="recommended-products">
+                    <?php
+                        $recommendedProductIds = array_map('intval', $dietPlan->plan_data['supplement_product_ids'] ?? []);
+                        $recommendedDetails    = is_array($dietPlan->plan_data['supplement_recommendations'] ?? null)
+                            ? $dietPlan->plan_data['supplement_recommendations']
+                            : [];
+                    ?>
+                    <details class="recommended-products" @if(!empty($recommendedProductIds)) open @endif>
                         <summary class="recommended-products-summary">
                             <span class="recommended-products-icon" aria-hidden="true"><i class="ri-capsule-line"></i></span>
                             <span class="recommended-products-title">
                                 <strong id="recommended-products-heading">Recommended supplements</strong>
-                                <small>Manage products shown in the family’s supplement section</small>
+                                <small>Select product, flavour, dosage, timing &amp; nutrition note for {{ $lead->child?->name ?? 'this child' }}</small>
                             </span>
-                            <span class="recommended-products-count">{{ count($recommendedProductIds) }} selected</span>
+                            <span class="recommended-products-count" id="recommendedProductsCount">{{ count($recommendedProductIds) }} selected</span>
                             <i class="ri-arrow-down-s-line recommended-products-chevron" aria-hidden="true"></i>
                         </summary>
                         <div class="recommended-products-content">
-                            <form method="POST" action="{{ route('admin.nutrition.lead-queue.products', [$lead, $dietPlan]) }}">
+                            <form method="POST" action="{{ route('admin.nutrition.lead-queue.products', [$lead, $dietPlan]) }}" style="width:100%;">
                                 @csrf
                                 @method('PATCH')
-                                <label for="recommendedProducts">Choose products</label>
-                                <select class="form-select" id="recommendedProducts" name="supplement_product_ids[]" multiple aria-describedby="recommended-products-help">
-                                    @foreach ($products as $product)
-                                        <option value="{{ $product->id }}" @selected(in_array($product->id, $recommendedProductIds))>
-                                            {{ $product->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                <small id="recommended-products-help">Use Ctrl (Windows) or Command (Mac) to select multiple products.</small>
-                                <button class="btn btn-outline-primary btn-sm" type="submit"><i class="ri-save-line me-1" aria-hidden="true"></i>Save recommendations</button>
+                                <div class="product-picker-toolbar">
+                                    <input type="search"
+                                           id="supplementProductSearch"
+                                           class="form-control form-control-sm product-picker-search"
+                                           placeholder="Search active product by name...">
+                                    <button class="btn btn-primary btn-sm" type="submit">
+                                        <i class="ri-save-line me-1" aria-hidden="true"></i>Save recommendations
+                                    </button>
+                                </div>
+
+                                <div class="product-picker-grid" id="supplementProductGrid">
+                                    @forelse ($products as $product)
+                                        <?php
+                                            $isSelected    = in_array((int) $product->id, $recommendedProductIds, true);
+                                            $savedDetail   = $recommendedDetails[$product->id] ?? ($recommendedDetails[(string) $product->id] ?? []);
+                                            $flavours      = $product->availableFlavours();
+                                            $customFlavour = old("supplement_recommendations.{$product->id}.flavour", $savedDetail['flavour'] ?? ($flavours[0] ?? ''));
+                                            $customDosage  = old("supplement_recommendations.{$product->id}.dosage", $savedDetail['dosage'] ?? $product->dosage ?? '');
+                                            $customRoutine = old("supplement_recommendations.{$product->id}.routine", $savedDetail['routine'] ?? $product->routine ?? '');
+                                            $customNote    = old("supplement_recommendations.{$product->id}.note", $savedDetail['note'] ?? '');
+                                        ?>
+                                        <div class="product-picker-card {{ $isSelected ? 'is-selected' : '' }}" data-product-name="{{ strtolower($product->name) }}">
+                                            <label class="product-picker-main">
+                                                <input type="checkbox"
+                                                       class="product-picker-check"
+                                                       name="supplement_product_ids[]"
+                                                       value="{{ $product->id }}"
+                                                       @checked($isSelected)>
+                                                <span class="product-picker-info">
+                                                    <span class="product-picker-name">{{ $product->name }}</span>
+                                                    <span class="product-picker-meta">
+                                                        @if(!empty($flavours)) Flavour: {{ implode(', ', $flavours) }} @else Active product @endif
+                                                        @if($product->dosage) · {{ $product->dosage }} @endif
+                                                    </span>
+                                                </span>
+                                            </label>
+                                            <div class="product-override-fields">
+                                                <div>
+                                                    <label class="form-label mb-1" style="font-size:.72rem;">Flavour</label>
+                                                    @if(count($flavours) > 1)
+                                                        <select class="form-select form-select-sm" name="supplement_recommendations[{{ $product->id }}][flavour]">
+                                                            <option value="">Select flavour</option>
+                                                            @foreach($flavours as $fl)
+                                                                <option value="{{ $fl }}" @selected($customFlavour === $fl)>{{ $fl }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    @else
+                                                        <input type="text"
+                                                               class="form-control form-control-sm"
+                                                               name="supplement_recommendations[{{ $product->id }}][flavour]"
+                                                               value="{{ $customFlavour }}"
+                                                               placeholder="e.g. Red Grape / Mango">
+                                                    @endif
+                                                </div>
+                                                <div>
+                                                    <label class="form-label mb-1" style="font-size:.72rem;">Dosage</label>
+                                                    <input type="text"
+                                                           class="form-control form-control-sm"
+                                                           name="supplement_recommendations[{{ $product->id }}][dosage]"
+                                                           value="{{ $customDosage }}"
+                                                           placeholder="e.g. 1 Gummy daily">
+                                                </div>
+                                                <div>
+                                                    <label class="form-label mb-1" style="font-size:.72rem;">Timing</label>
+                                                    <input type="text"
+                                                           class="form-control form-control-sm"
+                                                           name="supplement_recommendations[{{ $product->id }}][routine]"
+                                                           value="{{ $customRoutine }}"
+                                                           placeholder="e.g. Morning after breakfast">
+                                                </div>
+                                                <div>
+                                                    <label class="form-label mb-1" style="font-size:.72rem;">Nutrition Note</label>
+                                                    <input type="text"
+                                                           class="form-control form-control-sm"
+                                                           name="supplement_recommendations[{{ $product->id }}][note]"
+                                                           value="{{ $customNote }}"
+                                                           placeholder="e.g. Supports immunity &amp; iron">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @empty
+                                        <p class="text-secondary mb-0">No active products available in catalog.</p>
+                                    @endforelse
+                                </div>
                             </form>
                         </div>
                     </details>
+                    <script>
+                    (function () {
+                        var grid = document.getElementById('supplementProductGrid');
+                        var search = document.getElementById('supplementProductSearch');
+                        var countEl = document.getElementById('recommendedProductsCount');
+                        if (!grid) return;
+
+                        function syncCount() {
+                            if (!countEl) return;
+                            var checked = grid.querySelectorAll('.product-picker-check:checked').length;
+                            countEl.textContent = checked + ' selected';
+                        }
+
+                        grid.addEventListener('change', function (e) {
+                            var cb = e.target.closest('.product-picker-check');
+                            if (!cb) return;
+                            var card = cb.closest('.product-picker-card');
+                            if (card) card.classList.toggle('is-selected', cb.checked);
+                            syncCount();
+                        });
+
+                        if (search) {
+                            search.addEventListener('input', function () {
+                                var q = search.value.trim().toLowerCase();
+                                grid.querySelectorAll('.product-picker-card').forEach(function (card) {
+                                    var name = card.dataset.productName || '';
+                                    card.style.display = (!q || name.indexOf(q) !== -1) ? '' : 'none';
+                                });
+                            });
+                        }
+                    })();
+                    </script>
 
                     <form method="POST" action="{{ route('admin.nutrition.lead-queue.update', [$lead, $dietPlan]) }}">
                         @csrf

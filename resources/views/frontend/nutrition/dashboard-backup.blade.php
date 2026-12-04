@@ -39,7 +39,14 @@
                     }
                 }
 
-                // Determine active week and active day index.
+                // Resolve sequential calendar-based week lock state (Week N unlocks on start_date + (N - 1) * 7 days)
+                $resolvedWeekLock = $weekLock ?? (isset($dietPlan) && $dietPlan
+                    ? app(\App\Services\Nutrition\DietChartDisplayService::class)->getWeekLockState($dietPlan)
+                    : null);
+                $maxUnlockedWeek = (int) ($maxUnlockedWeek ?? ($resolvedWeekLock['max_unlocked_week'] ?? max(1, count($weekGroups))));
+                $weekUnlockDates = $resolvedWeekLock['week_unlock_dates'] ?? [];
+
+                // Determine active week and active day index, clamped to unlocked weeks.
                 $today          = Carbon::today();
                 $activeWeekNo   = 1;
                 $activeDayIndex = 0;
@@ -47,19 +54,27 @@
                 if ($planStartDate) {
                     $diffDays = (int) $planStartDate->diffInDays($today, false);
                     if ($diffDays >= 0 && $diffDays < $planTotalDays) {
-                        // Today is within the plan.
                         $activeDayIndex = $diffDays;
                         $activeWeekNo   = intdiv($diffDays, 7) + 1;
                     }
-                    // else: outside plan → default to week 1, day 0 (already set).
                 }
+                if ($activeWeekNo > $maxUnlockedWeek) {
+                    $activeWeekNo   = $maxUnlockedWeek;
+                    $activeDayIndex = max(0, ($activeWeekNo - 1) * 7);
+                }
+
+                // Only unlocked weeks' days are exposed in Food View, Nutri View, and Daily Calories.
+                $unlockedPlanDays = array_values(array_filter(
+                    $planDays ?? [],
+                    fn ($pd) => ((int) ($pd['week'] ?? 1)) <= $maxUnlockedWeek
+                ));
 
                 // $planDays comes from NutritionPageService via DietChartDisplayService::formatPlan().
                 // It is a flat list of day objects, one per plan day, keyed by numeric index:
                 //   [0 => ['index'=>0,'label'=>'Monday','date'=>'…','week'=>1,'meals'=>[…]], …]
-                // We index it by the 'index' field for O(1) lookup.
+                // We index unlocked days by the 'index' field for O(1) lookup.
                 $planDaysIndexed = [];
-                foreach (($planDays ?? []) as $pd) {
+                foreach ($unlockedPlanDays as $pd) {
                     $planDaysIndexed[$pd['index']] = $pd;
                 }
 
@@ -71,19 +86,31 @@
             @if(!$isBasicPlan && count($weekGroups) > 1)
             <div class="nutri-week-tabs" id="weekTabBar">
                 @foreach($weekGroups as $wn => $wdays)
+                    @php
+                        $isWeekLocked = $wn > $maxUnlockedWeek;
+                        $unlockDate   = $weekUnlockDates[$wn] ?? ($planStartDate ? $planStartDate->copy()->addDays(($wn - 1) * 7) : null);
+                    @endphp
                     <button type="button"
-                            class="nutri-week-tab {{ $wn === $activeWeekNo ? 'active' : '' }}"
-                            data-week="{{ $wn }}">
-                        Week {{ $wn }}
+                            class="nutri-week-tab {{ $wn === $activeWeekNo ? 'active' : '' }}{{ $isWeekLocked ? ' locked' : '' }}"
+                            data-week="{{ $wn }}"
+                            @if($isWeekLocked)
+                                data-locked="1"
+                                data-unlock-date="{{ $unlockDate?->format('d M Y') }}"
+                                aria-disabled="true"
+                                title="Unlocks on {{ $unlockDate?->format('d M Y') }}"
+                            @endif>
+                        {{ $isWeekLocked ? '🔒 ' : '' }}Week {{ $wn }}@if($isWeekLocked && $unlockDate) <span class="nutri-week-unlock">({{ $unlockDate->format('d M') }})</span>@endif
                     </button>
                 @endforeach
             </div>
+            <div id="weekLockNotice" class="nutri-week-lock-notice" style="display:none;" role="status" aria-live="polite"></div>
             @endif
 
-            {{-- Date chips — one per day in the active week --}}
+            {{-- Date chips — rendered only for unlocked weeks --}}
             @if($planStartDate)
             <div class="nutri-date-selector" id="dateSelectorBar">
                 @foreach($weekGroups as $wn => $wdays)
+                    @continue($wn > $maxUnlockedWeek)
                     @foreach($wdays as $wd)
                         <div class="nutri-date-item
                                     {{ $wd['index'] === $activeDayIndex ? 'active' : '' }}
@@ -135,9 +162,16 @@
                                     <span id="pdfActiveWeekLabel" style="font-size:11px; color:#666; margin-top:2px;">Week {{ $activeWeekNo ?? 1 }}</span>
                                 </a>
                                 @endif
+                                @php $hasLockedWeeks = $maxUnlockedWeek < max(1, count($weekGroups ?? [])); @endphp
                                 <a href="{{ route('child.diet-chart.download-pdf', ['child' => $child->id, 'scope' => 'all']) }}" style="display:flex; flex-direction:column; padding:10px 16px; text-decoration:none; color:#333; transition:background 0.15s;" onmouseover="this.style.background='#F3E8FF'" onmouseout="this.style.background='white'">
-                                    <span style="font-weight:700; font-size:13px; color:#2E7D32;">📑 Download Complete Plan</span>
-                                    <span style="font-size:11px; color:#666; margin-top:2px;">All {{ count($planDays ?? []) }} Days (Full Chart)</span>
+                                    <span style="font-weight:700; font-size:13px; color:#2E7D32;">📑 {{ $hasLockedWeeks ? 'Download Unlocked Plan' : 'Download Complete Plan' }}</span>
+                                    <span style="font-size:11px; color:#666; margin-top:2px;">
+                                        @if($hasLockedWeeks)
+                                            {{ count($unlockedPlanDays ?? []) }} of {{ count($planDays ?? []) }} Days (Weeks 1{{ $maxUnlockedWeek > 1 ? '–' . $maxUnlockedWeek : '' }})
+                                        @else
+                                            All {{ count($planDays ?? []) }} Days (Full Chart)
+                                        @endif
+                                    </span>
                                 </a>
                             </div>
                         </div>
@@ -359,7 +393,7 @@
 
                 <!-- Meals -->
                 @php
-                    $allDaysForFoodView = isset($planDays) && is_array($planDays) ? $planDays : [];
+                    $allDaysForFoodView = $unlockedPlanDays ?? [];
                     // Active day index for initial render.
                 @endphp
 
@@ -499,9 +533,9 @@
             <!-- TAB 2: NUTRI VIEW -->
             <div id="tab-nutri" class="nutri-tab-content">
                 @php
-                    // Build a flat indexed array from the formatPlan() day list so the nutri view
-                    // can iterate all plan days regardless of length.
-                    $nutriDays = isset($planDays) && is_array($planDays) ? $planDays : [];
+                    // Build a flat indexed array from unlocked days so the nutri view
+                    // only renders unlocked weeks regardless of total plan length.
+                    $nutriDays = $unlockedPlanDays ?? [];
                     // Default selection: today's plan day index if it is within the plan, else 0.
                     $selectedNutriIndex = $activeDayIndex;
                     $allIndices = array_column($nutriDays, 'index');
@@ -611,7 +645,7 @@
             <div id="tab-calories" class="nutri-tab-content">
                 @php
                     $dailyPlanSummary = [];
-                    foreach (($planDays ?? []) as $planDay) {
+                    foreach (($unlockedPlanDays ?? []) as $planDay) {
                         $totals = ['energy_kcal' => 0, 'protein_g' => 0, 'carb_g' => 0, 'fat_g' => 0];
                         foreach ($planDay['meals'] as $planMeal) {
                             foreach ($totals as $nutrient => $value) {
@@ -1078,7 +1112,7 @@
                     🗓️ Active Week (<span id="shoppingSelectedWeekTitle">Week {{ $activeWeekNo ?? 1 }}</span>)
                 </button>
                 <button type="button" class="shopping-scope-tab" data-scope="full" onclick="switchShoppingScope('full')" style="background:#f0f0f0; color:#555; border:none; border-radius:8px; padding:6px 14px; font-size:12px; font-weight:600; cursor:pointer; transition:all 0.15s;">
-                    📦 Full Plan (<span id="shoppingTotalDaysTitle">{{ count($planDays ?? []) }} Days</span>)
+                    📦 {{ ($maxUnlockedWeek ?? 1) < max(1, count($weekGroups ?? [])) ? 'Unlocked Plan' : 'Full Plan' }} (<span id="shoppingTotalDaysTitle">{{ count($unlockedPlanDays ?? []) }} Days</span>)
                 </button>
             </div>
         </div>
@@ -1191,10 +1225,22 @@
 
     // Week tab clicks
     if (weekTabBar) {
+        var weekLockNotice = document.getElementById('weekLockNotice');
         weekTabBar.addEventListener('click', function (e) {
             var btn = e.target.closest('.nutri-week-tab');
             if (!btn) return;
             var wn = parseInt(btn.dataset.week, 10);
+            if (btn.dataset.locked === '1') {
+                if (weekLockNotice) {
+                    var unlockDate = btn.dataset.unlockDate || 'its scheduled date';
+                    weekLockNotice.textContent = '🔒 Week ' + wn + ' is locked until ' + unlockDate + '. Complete the current week first.';
+                    weekLockNotice.style.display = 'block';
+                }
+                return;
+            }
+            if (weekLockNotice) {
+                weekLockNotice.style.display = 'none';
+            }
             switchWeek(wn);
             // Select the first chip in the new week
             var firstChip = dateSelectorBar.querySelector('.nutri-date-item[data-week="' + wn + '"]');

@@ -289,6 +289,42 @@ class Product extends Model
         return self::resolveFirstExistingImage($candidates, $fallback);
     }
 
+    /**
+     * Collect distinct flavour labels from the product attribute or active variants.
+     *
+     * @return array<int, string>
+     */
+    public function availableFlavours(): array
+    {
+        $flavours = [];
+        $productFlavour = trim((string) ($this->flavor ?? ''));
+        if ($productFlavour !== '') {
+            $flavours[] = $productFlavour;
+        }
+
+        $variants = $this->relationLoaded('variants')
+            ? $this->variants
+            : $this->variants()->where('is_active', true)->get();
+
+        foreach ($variants as $variant) {
+            if (! $variant->getAttribute('is_active')) {
+                continue;
+            }
+            $rawAttrs = $variant->getAttribute('attributes');
+            $attrs = is_array($rawAttrs) ? $rawAttrs : [];
+            foreach ($attrs as $key => $value) {
+                if (in_array(strtolower(trim((string) $key)), ['flavour', 'flavor'], true)) {
+                    $label = trim((string) $value);
+                    if ($label !== '') {
+                        $flavours[] = $label;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($flavours));
+    }
+
     public function ingredients(): BelongsToMany
     {
         return $this->belongsToMany(Ingredient::class);

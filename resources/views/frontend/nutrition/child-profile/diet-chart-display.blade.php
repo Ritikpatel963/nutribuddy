@@ -14,6 +14,13 @@
         $totalDays  = count($planDays);
         $weekCount  = $totalDays > 0 ? (intdiv($totalDays - 1, 7) + 1) : 1;
         $multiWeek  = $weekCount > 1;
+        $resolvedWeekLock = $weekLock ?? (isset($dietPlan) && $dietPlan
+            ? app(\App\Services\Nutrition\DietChartDisplayService::class)->getWeekLockState($dietPlan)
+            : null);
+        $maxUnlockedWeek = min($weekCount, max(1, (int) ($maxUnlockedWeek ?? ($resolvedWeekLock['max_unlocked_week'] ?? $weekCount))));
+        $weekUnlockDates = $resolvedWeekLock['week_unlock_dates'] ?? [];
+        $unlockedDaysCount = count(array_filter($planDays, fn ($d) => ((int) ($d['week'] ?? 1)) <= $maxUnlockedWeek));
+        $hasLockedWeeks = $maxUnlockedWeek < $weekCount;
 
         $allSlots = ['Breakfast', 'Morning Snack', 'Lunch', 'Evening Snack', 'Snack', 'Dinner'];
         $slotTimes = [
@@ -79,15 +86,21 @@
                                     <span style="font-weight:700; font-size:13px; color:#7B2CBF;">📄 Download Selected Day</span>
                                     <span id="pdfActiveDayLabelTop" style="font-size:11px; color:#666; margin-top:2px;">Day 1</span>
                                 </a>
-                                @if(count($weekGroups ?? []) > 1)
+                                @if($multiWeek)
                                 <a id="pdfDownloadActiveWeekLinkTop" href="{{ route('child.diet-chart.download-pdf', ['child' => $child->id, 'week' => 1]) }}" style="display:flex; flex-direction:column; padding:10px 16px; text-decoration:none; color:#333; border-bottom:1px solid #f0f0f0; transition:background 0.15s;" onmouseover="this.style.background='#F3E8FF'" onmouseout="this.style.background='white'">
                                     <span style="font-weight:700; font-size:13px; color:#7B2CBF;">🗓️ Download Active Week</span>
                                     <span id="pdfActiveWeekLabelTop" style="font-size:11px; color:#666; margin-top:2px;">Week 1</span>
                                 </a>
                                 @endif
                                 <a href="{{ route('child.diet-chart.download-pdf', ['child' => $child->id, 'scope' => 'all']) }}" style="display:flex; flex-direction:column; padding:10px 16px; text-decoration:none; color:#333; transition:background 0.15s;" onmouseover="this.style.background='#F3E8FF'" onmouseout="this.style.background='white'">
-                                    <span style="font-weight:700; font-size:13px; color:#2E7D32;">📑 Download Complete Plan</span>
-                                    <span style="font-size:11px; color:#666; margin-top:2px;">All {{ count($formattedPlan ?? []) }} Days (Full Chart)</span>
+                                    <span style="font-weight:700; font-size:13px; color:#2E7D32;">📑 {{ $hasLockedWeeks ? 'Download Unlocked Plan' : 'Download Complete Plan' }}</span>
+                                    <span style="font-size:11px; color:#666; margin-top:2px;">
+                                        @if($hasLockedWeeks)
+                                            {{ $unlockedDaysCount }} of {{ count($formattedPlan ?? []) }} Days (Weeks 1{{ $maxUnlockedWeek > 1 ? '–' . $maxUnlockedWeek : '' }})
+                                        @else
+                                            All {{ count($formattedPlan ?? []) }} Days (Full Chart)
+                                        @endif
+                                    </span>
                                 </a>
                             </div>
                         </div>
@@ -111,19 +124,31 @@
                 @if($multiWeek)
                     <div class="week-tabs" role="tablist" aria-label="Week navigation">
                         @for($w = 1; $w <= $weekCount; $w++)
+                            @php
+                                $isWeekLocked = $w > $maxUnlockedWeek;
+                                $unlockDate   = $weekUnlockDates[$w] ?? null;
+                            @endphp
                             <button
-                                class="week-tab {{ $w === 1 ? 'active' : '' }}"
+                                class="week-tab {{ $w === 1 ? 'active' : '' }}{{ $isWeekLocked ? ' locked' : '' }}"
                                 data-week="{{ $w }}"
                                 role="tab"
                                 aria-selected="{{ $w === 1 ? 'true' : 'false' }}"
-                                aria-controls="week-panel-{{ $w }}"
-                            >Week {{ $w }}</button>
+                                @if($isWeekLocked)
+                                    data-locked="1"
+                                    data-unlock-date="{{ $unlockDate?->format('d M Y') }}"
+                                    aria-disabled="true"
+                                    title="Unlocks on {{ $unlockDate?->format('d M Y') }}"
+                                @else
+                                    aria-controls="week-panel-{{ $w }}"
+                                @endif
+                            >{{ $isWeekLocked ? '🔒 ' : '' }}Week {{ $w }}@if($isWeekLocked && $unlockDate) <span class="week-tab-unlock">({{ $unlockDate->format('d M') }})</span>@endif</button>
                         @endfor
                     </div>
+                    <div id="weekLockNotice" class="week-lock-notice" style="display:none;" role="status" aria-live="polite"></div>
                 @endif
 
-                {{-- One panel per week --}}
-                @for($w = 1; $w <= $weekCount; $w++)
+                {{-- One panel per unlocked week --}}
+                @for($w = 1; $w <= $maxUnlockedWeek; $w++)
                     @php $weekDays = array_filter($planDays, fn($d) => $d['week'] === $w); @endphp
                     <div
                         class="week-panel"
@@ -373,7 +398,7 @@
                                 🗓️ Active Week (<span id="shoppingSelectedWeekTitle">Week 1</span>)
                             </button>
                             <button type="button" class="shopping-scope-tab" data-scope="full" onclick="switchShoppingScope('full')" style="background:#f0f0f0; color:#555; border:none; border-radius:8px; padding:6px 14px; font-size:12px; font-weight:600; cursor:pointer; transition:all 0.15s;">
-                                📦 Full Plan (<span id="shoppingTotalDaysTitle">{{ count($formattedPlan ?? []) }} Days</span>)
+                                📦 {{ $hasLockedWeeks ? 'Unlocked Plan' : 'Full Plan' }} (<span id="shoppingTotalDaysTitle">{{ $unlockedDaysCount }} Days</span>)
                             </button>
                         </div>
                     </div>
@@ -499,6 +524,10 @@
         .week-tabs { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
         .week-tab { background: #f9f9f9; border: 2px solid transparent; padding: 10px 20px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all .2s; }
         .week-tab.active, .week-tab:hover { background: #7B2CBF; color: white; border-color: #7B2CBF; }
+        .week-tab.locked { background: #f3f4f6; color: #9ca3af; border-color: #e5e7eb; cursor: not-allowed; opacity: .85; }
+        .week-tab.locked:hover { background: #f3f4f6; color: #6b7280; border-color: #d1d5db; }
+        .week-tab-unlock { font-size: 11px; font-weight: 500; opacity: .85; }
+        .week-lock-notice { margin: -8px 0 18px; padding: 10px 14px; border-radius: 10px; background: #fef3c7; border: 1px solid #fde68a; color: #92400e; font-size: 13px; font-weight: 600; }
 
         /* DAY TABS */
         .week-days-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; padding-bottom: 24px; border-bottom: 2px solid #f0f0f0; }
@@ -654,14 +683,35 @@
 
     <script>
         // Week tab navigation
+        const weekLockNotice = document.getElementById('weekLockNotice');
         document.querySelectorAll('.week-tab').forEach(tab => {
             tab.addEventListener('click', function () {
                 const w = this.dataset.week;
+                if (this.dataset.locked === '1') {
+                    if (weekLockNotice) {
+                        const unlockDate = this.dataset.unlockDate || 'its scheduled date';
+                        weekLockNotice.textContent = '🔒 Week ' + w + ' is locked until ' + unlockDate + '. Complete the current week first.';
+                        weekLockNotice.style.display = 'block';
+                    }
+                    return;
+                }
+                if (weekLockNotice) weekLockNotice.style.display = 'none';
                 document.querySelectorAll('.week-tab').forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected','false'); });
                 document.querySelectorAll('.week-panel').forEach(p => { p.style.display = 'none'; });
                 this.classList.add('active');
                 this.setAttribute('aria-selected','true');
-                document.getElementById('week-panel-' + w).style.display = '';
+                const panel = document.getElementById('week-panel-' + w);
+                if (panel) panel.style.display = '';
+                if (window.NutriUpdateActiveDayState) {
+                    const activeDayTab = panel ? (panel.querySelector('.day-tab.active') || panel.querySelector('.day-tab')) : null;
+                    if (activeDayTab) {
+                        window.NutriUpdateActiveDayState(
+                            parseInt(activeDayTab.dataset.dayIndex, 10),
+                            activeDayTab.dataset.dayLabel || '',
+                            parseInt(w, 10)
+                        );
+                    }
+                }
             });
         });
 
