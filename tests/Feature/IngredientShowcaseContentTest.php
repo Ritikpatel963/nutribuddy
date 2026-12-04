@@ -28,7 +28,10 @@ class IngredientShowcaseContentTest extends TestCase
             ->assertSee('<h3 class="ing-name">Mulethi</h3>', false)
             ->assertSee('data-ing="8"', false)
             ->assertSee('img/veggi.jpeg', false)
-            ->assertSee('<h3 class="ing-name">Vegetable Extract</h3>', false);
+            ->assertSee('<h3 class="ing-name">Vegetable Extract</h3>', false)
+            ->assertSee('home-ing-tabs-wrapper', false)
+            ->assertSee('data-home-ing-nav="prev"', false)
+            ->assertSee('data-home-ing-nav="next"', false);
     }
 
     public function test_ingredients_page_view_uses_algal_dha_and_shankhapushpi(): void
@@ -76,6 +79,9 @@ class IngredientShowcaseContentTest extends TestCase
         $this->assertStringContainsString('<h3 class="ing-name">Vanksha</h3>', $view);
         $this->assertStringContainsString('justify-content: flex-start', $view);
         $this->assertStringContainsString('justify-content:flex-start !important', $view);
+        $this->assertStringContainsString('grid-template-columns: 1fr !important', $view);
+        $this->assertStringNotContainsString('id="ing-panel-0"' . "\n" . '                style="display:grid;grid-template-columns:1fr 1fr', $view);
+        $this->assertStringNotContainsString('</div>\\n', $view);
         $this->assertStringNotContainsString('minerals.webp""', $view);
     }
 }

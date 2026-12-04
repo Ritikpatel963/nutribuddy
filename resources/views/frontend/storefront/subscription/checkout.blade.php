@@ -237,8 +237,8 @@
         if (errorBox) {
             errorBox.textContent = msg;
             errorBox.style.display = 'block';
-        } else {
-            alert(msg);
+        } else if (typeof nbAlert === 'function') {
+            nbAlert(msg, { title: 'Checkout Error', type: 'error' });
         }
     }
 

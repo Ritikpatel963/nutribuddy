@@ -195,7 +195,7 @@
                                                                         👨‍🍳 View Recipe
                                                                     </button>
                                                                 @else
-                                                                    <button type="button" class="btn-recipe-action locked" onclick="alert('Step-by-step recipes are available on Pro and Premium plans!')">
+                                                                    <button type="button" class="btn-recipe-action locked" onclick="nbAlert('Step-by-step recipes are available on Pro and Premium plans!', { title: 'Pro & Premium Feature', type: 'info', okText: 'Got it' })">
                                                                         🔒 Recipe (Pro/Premium)
                                                                     </button>
                                                                 @endif
@@ -893,17 +893,17 @@
             if (!textEl) return;
             const text = textEl.textContent.trim();
             if (!text) {
-                alert('No ingredients to copy for this selection.');
+                nbAlert('No ingredients to copy for this selection.', { title: 'Nothing to Copy', type: 'warning' });
                 return;
             }
             if (navigator.clipboard) {
                 navigator.clipboard.writeText(text).then(() => {
-                    alert('Shopping list copied to clipboard!');
+                    nbAlert('Shopping list copied to clipboard!', { title: 'Copied!', type: 'success' });
                 }).catch(() => {
-                    prompt('Copy your shopping list:', text);
+                    nbAlert('Copy your shopping list below:', { title: 'Copy Shopping List', type: 'info', copyText: text, okText: 'Done' });
                 });
             } else {
-                prompt('Copy your shopping list:', text);
+                nbAlert('Copy your shopping list below:', { title: 'Copy Shopping List', type: 'info', copyText: text, okText: 'Done' });
             }
         }
 
@@ -932,14 +932,19 @@
             if (navigator.share) {
                 navigator.share({ title: 'NutriBuddy Meal Plan', text, url: window.location.href });
             } else {
-                alert('Sharing coming soon!');
+                nbAlert('Direct share links are coming soon. You can copy or download the PDF plan anytime.', { title: 'Sharing Coming Soon', type: 'info' });
             }
         });
 
         document.getElementById('updatePlan')?.addEventListener('click', function () {
-            if (confirm('Generate a new personalized plan?')) {
+            nbConfirm('Generate a new personalized plan?', () => {
                 window.location.href = '{{ route("child.diet-chart.regenerate", $child->id) }}';
-            }
+            }, {
+                title: 'Regenerate Diet Plan?',
+                tone: 'primary',
+                okText: 'Yes, Generate',
+                cancelText: 'Cancel'
+            });
         });
 
         document.getElementById('generateNewPlan')?.addEventListener('click', function () {

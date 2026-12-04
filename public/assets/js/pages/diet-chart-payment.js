@@ -73,23 +73,23 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
 
         const createData = await createResponse.json();
 
-        if (!createResponse.ok || !createData.success) {
-            if (typeof nbToast === 'function') {
-                nbToast(createData.message || 'Failed to initialize payment.', 'error');
-            } else {
-                alert(createData.message || 'Failed to initialize payment.');
+        const showPayModal = (msg, type = 'error', title = '') => {
+            if (typeof nbAlert === 'function') {
+                nbAlert(msg, { type, title: title || (type === 'success' ? 'Success' : 'Payment Notice') });
+            } else if (typeof nbToast === 'function') {
+                nbToast(msg, type);
             }
+        };
+
+        if (!createResponse.ok || !createData.success) {
+            showPayModal(createData.message || 'Failed to initialize payment.', 'error', 'Payment Failed');
             btn.innerText = originalText;
             btn.disabled = false;
             return;
         }
 
         if (createData.gateway === 'free') {
-            if (typeof nbToast === 'function') {
-                nbToast('Free plan activated successfully!', 'success');
-            } else {
-                alert('Free plan activated successfully!');
-            }
+            showPayModal('Free plan activated successfully!', 'success', 'Plan Activated');
             if (childId && window.nutribuddyConfig.mealPlanRoute) {
                 window.location.href = `${window.nutribuddyConfig.mealPlanRoute}?child_id=${encodeURIComponent(childId)}`;
                 return;
@@ -118,13 +118,13 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
                         redirectTarget: '_self'
                     }).then(function (result) {
                         if (result && result.error) {
-                            alert(result.error.message || 'Payment initiation failed.');
+                            showPayModal(result.error.message || 'Payment initiation failed.', 'error', 'Payment Failed');
                             btn.innerText = originalText;
                             btn.disabled = false;
                         }
                     }).catch(function (err) {
                         console.error('Subscription checkout error:', err);
-                        alert('Checkout error: ' + (err.message || err));
+                        showPayModal('Checkout error: ' + (err.message || err), 'error', 'Checkout Error');
                         btn.innerText = originalText;
                         btn.disabled = false;
                     });
@@ -136,7 +136,7 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
                 }
             } catch (err) {
                 console.error('Cashfree init error:', err);
-                alert('Unable to open payment gateway: ' + (err.message || err));
+                showPayModal('Unable to open payment gateway: ' + (err.message || err), 'error', 'Gateway Error');
                 btn.innerText = originalText;
                 btn.disabled = false;
             }
@@ -170,11 +170,7 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
                     const verifyData = await verifyResponse.json();
 
                     if (verifyResponse.ok && verifyData.success) {
-                        if (typeof nbToast === 'function') {
-                            nbToast('Payment successful! Your subscription is active.', 'success');
-                        } else {
-                            alert('Payment successful! Your subscription is active.');
-                        }
+                        showPayModal('Payment successful! Your subscription is active.', 'success', 'Subscription Active');
                         if (childId && window.nutribuddyConfig.mealPlanRoute) {
                             window.location.href = `${window.nutribuddyConfig.mealPlanRoute}?child_id=${encodeURIComponent(childId)}`;
                             return;
@@ -182,11 +178,7 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
                         document.getElementById('lockBanner')?.style && (document.getElementById('lockBanner').style.display = 'none');
                         document.getElementById('successBanner')?.style && (document.getElementById('successBanner').style.display = 'block');
                     } else {
-                        if (typeof nbToast === 'function') {
-                            nbToast('Payment verification failed: ' + (verifyData.message || 'Unknown error'), 'error');
-                        } else {
-                            alert('Payment verification failed: ' + (verifyData.message || 'Unknown error'));
-                        }
+                        showPayModal('Payment verification failed: ' + (verifyData.message || 'Unknown error'), 'error', 'Verification Failed');
                     }
 
                     btn.innerText = originalText;
@@ -205,11 +197,7 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
 
             const rzp = new Razorpay(options);
             rzp.on('payment.failed', function (response) {
-                if (typeof nbToast === 'function') {
-                    nbToast('Payment failed: ' + response.error.description, 'error');
-                } else {
-                    alert('Payment failed: ' + response.error.description);
-                }
+                showPayModal('Payment failed: ' + response.error.description, 'error', 'Payment Failed');
                 btn.innerText = originalText;
                 btn.disabled = false;
             });
@@ -218,10 +206,10 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
 
     } catch (err) {
         console.error(err);
-        if (typeof nbToast === 'function') {
+        if (typeof nbAlert === 'function') {
+            nbAlert('An error occurred while starting checkout.', { type: 'error', title: 'Checkout Error' });
+        } else if (typeof nbToast === 'function') {
             nbToast('An error occurred while starting checkout.', 'error');
-        } else {
-            alert('An error occurred while starting checkout.');
         }
         btn.disabled = false;
     }

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Frontend\Nutrition;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Frontend\CreateChildProfileRequest;
 use App\Models\DietSubscription;
+use App\Models\Nutrition\Child;
 use App\Models\Nutrition\DietPlan;
+use App\Models\Product;
 use App\Services\Nutrition\ChildProfileService;
 use App\Services\Nutrition\DietChartDisplayService;
 use Illuminate\Http\JsonResponse;
@@ -28,9 +30,23 @@ class ChildProfileController extends Controller
 
     public function userPanelShow(Request $request)
     {
-        $child = $request->user()->children()->latest()->first();
+        $children = $request->user()->children()->latest()->get();
+        $selectedChildId = $request->integer('child_id');
+        $child = $selectedChildId
+            ? ($children->firstWhere('id', $selectedChildId) ?: $children->first())
+            : $children->first();
+
         if (! $child) {
-            return redirect()->route('child-profile.create');
+            return view('frontend.nutrition.child-profile.profile', [
+                'children' => $children,
+                'child' => null,
+                'dietPlan' => null,
+                'latestPlan' => null,
+                'assessment' => null,
+                'subscription' => null,
+                'nutrientGaps' => [],
+                'routineSupplements' => collect(),
+            ]);
         }
 
         $assessment = $child->assessments()->latest()->first();
@@ -42,14 +58,27 @@ class ChildProfileController extends Controller
             ->where('review_status', 'approved')
             ->latest()
             ->first();
+        $latestPlan = $dietPlan ?: DietPlan::whereHas('assessment', fn ($query) => $query->where('child_id', $child->id))
+            ->latest()
+            ->first();
         $nutrientGaps = $this->nutrientGapRows($dietPlan);
 
         $subscription = DietSubscription::with('subscriptionPlan')
             ->where('child_id', $child->id)->where('payment_status', 'paid')->latest()->first();
 
+        $supplementIds = $dietPlan?->plan_data['supplement_product_ids'] ?? [];
+        $routineSupplements = ! empty($supplementIds)
+            ? Product::with(['primaryImage', 'images'])
+                ->where('is_active', true)
+                ->whereIn('id', $supplementIds)
+                ->latest()
+                ->take(3)
+                ->get()
+            : collect();
+
         return view(
             'frontend.nutrition.child-profile.profile',
-            compact('child', 'dietPlan', 'assessment', 'subscription', 'nutrientGaps')
+            compact('children', 'child', 'dietPlan', 'latestPlan', 'assessment', 'subscription', 'nutrientGaps', 'routineSupplements')
         );
     }
 
@@ -99,11 +128,7 @@ class ChildProfileController extends Controller
 
     public function create()
     {
-        if (request()->user()->children()->exists()) {
-            return redirect()->route('child-profile');
-        }
-
-        return view('frontend.nutrition.child-profile.create');
+        return redirect()->route('child-profile');
     }
 
     public function store(CreateChildProfileRequest $request, ChildProfileService $profiles): JsonResponse
@@ -128,5 +153,56 @@ class ChildProfileController extends Controller
                 'message' => 'Unable to create the profile. Please try again.',
             ], 500);
         }
+    }
+
+    public function update(Request $request, Child $child)
+    {
+        abort_unless($child->user_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'sex' => ['required', 'in:boy,girl'],
+            'dob' => ['required', 'date', 'before_or_equal:today'],
+            'current_weight_kg' => ['nullable', 'numeric', 'min:3', 'max:200'],
+            'current_height_cm' => ['nullable', 'numeric', 'min:40', 'max:230'],
+        ]);
+
+        $child->update([
+            'name' => trim($validated['name']),
+            'sex' => $validated['sex'],
+            'dob' => $validated['dob'],
+        ]);
+
+        $assessment = $child->assessments()->latest()->first();
+        if ($assessment) {
+            $assessmentUpdates = [];
+
+            if (array_key_exists('current_weight_kg', $validated) && $validated['current_weight_kg'] !== null && $validated['current_weight_kg'] !== '') {
+                $assessmentUpdates['current_weight_kg'] = (float) $validated['current_weight_kg'];
+            }
+            if (array_key_exists('current_height_cm', $validated) && $validated['current_height_cm'] !== null && $validated['current_height_cm'] !== '') {
+                $assessmentUpdates['current_height_cm'] = (float) $validated['current_height_cm'];
+            }
+
+            if ($assessmentUpdates !== []) {
+                $weight = $assessmentUpdates['current_weight_kg'] ?? $assessment->current_weight_kg;
+                $height = $assessmentUpdates['current_height_cm'] ?? $assessment->current_height_cm;
+                if ($weight > 0 && $height > 0) {
+                    $assessmentUpdates['bmi'] = round($weight / (($height / 100) ** 2), 2);
+                }
+                $assessment->update($assessmentUpdates);
+            }
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Child profile updated successfully.',
+            ]);
+        }
+
+        return redirect()
+            ->route('child-profile', ['child_id' => $child->id])
+            ->with('success', 'Child profile updated successfully.');
     }
 }

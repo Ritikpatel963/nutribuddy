@@ -40,15 +40,14 @@ class ChildProfilePageTest extends TestCase
     }
 
     /**
-     * Only the visible profile section. The page also holds a hidden edit/onboarding
-     * block that legitimately contains words such as "Iron" or "Moderately active".
+     * Only the profile section.
      */
     private function profileView(string $html): string
     {
         $start = strpos($html, 'id="vProfile"');
-        $end   = strpos($html, 'VIEW: EDIT/ONBOARDING');
+        $end   = strpos($html, 'id="toast"');
         $this->assertNotFalse($start, 'profile section not found');
-        $this->assertNotFalse($end, 'edit section marker not found');
+        $this->assertNotFalse($end, 'toast marker not found');
 
         return substr($html, $start, $end - $start);
     }
@@ -154,5 +153,22 @@ class ChildProfilePageTest extends TestCase
 
         $this->assertSame([], $duplicates, 'child-profile.js declares these names more than once.');
         $this->assertStringNotContainsString("cu('scoreVal'", $js);
+    }
+
+    public function test_empty_child_profile_shows_empty_state_without_onboarding_wizard(): void
+    {
+        $parent = User::factory()->create();
+
+        $response = $this->actingAs($parent)->get(route('child-profile'))->assertOk();
+        $html = $response->getContent();
+
+        $this->assertStringContainsString('No child profile yet', $html);
+        $this->assertStringContainsString(route('diet_chart') . '#pricing', $html);
+        $this->assertStringNotContainsString('Step 1 of 5', $html);
+        $this->assertStringNotContainsString('Tell us about your child', $html);
+
+        $this->actingAs($parent)
+            ->get(route('child-profile.create'))
+            ->assertRedirect(route('child-profile'));
     }
 }

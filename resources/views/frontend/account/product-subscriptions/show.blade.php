@@ -82,7 +82,7 @@
                         </form>
                     @endif
                     @if ($subscription->canCancel())
-                        <form method="POST" action="{{ route('user.product-subscriptions.cancel', $subscription) }}" style="margin:0;" onsubmit="return confirm('Cancel future AutoPay charges? Paid cycles will still be delivered.');">
+                        <form method="POST" action="{{ route('user.product-subscriptions.cancel', $subscription) }}" style="margin:0;" onsubmit="return nbConfirmSubmit(this, 'Cancel future AutoPay charges? Paid cycles will still be delivered.', { title: 'Cancel Subscription?', tone: 'danger', okText: 'Yes, Cancel' });">
                             @csrf
                             <input type="hidden" name="reason" value="Cancelled by customer">
                             <button type="submit" class="act-btn" style="background:#fee2e2;color:#991b1b;border:none;padding:10px 16px;cursor:pointer;font-weight:700;">

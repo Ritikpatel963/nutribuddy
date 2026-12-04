@@ -18,7 +18,7 @@ class NutritionOwnershipRegressionTest extends TestCase
 
     public function test_guest_cannot_open_authenticated_nutrition_pages(): void
     {
-        foreach ([route('nutrition.index'), route('nutrition.backup'), route('meal-plan')] as $path) {
+        foreach ([route('nutrition.index'), route('nutrition.backup')] as $path) {
             $this->get($path)->assertRedirect(route('frontend.login'));
         }
     }
@@ -33,7 +33,7 @@ class NutritionOwnershipRegressionTest extends TestCase
             'sex' => 'girl',
         ]);
 
-        foreach ([route('nutrition.index'), route('nutrition.backup'), route('meal-plan')] as $path) {
+        foreach ([route('nutrition.index'), route('nutrition.backup')] as $path) {
             $this->actingAs($owner)
                 ->get($path.'?child_id='.$child->id)
                 ->assertOk()
@@ -115,11 +115,6 @@ class NutritionOwnershipRegressionTest extends TestCase
             ->assertOk()
             ->assertViewIs('pages.user-panel.nutrition_backup')
             ->assertViewHas('child', fn ($viewChild) => $viewChild->is($child));
-
-        $this->get(route('meal-plan'))
-            ->assertOk()
-            ->assertViewIs('pages.user-panel.meal-plan')
-            ->assertViewMissing('jsDays');
     }
 
     public function test_assessment_without_an_approved_plan_keeps_existing_targets_and_pending_state(): void
@@ -178,10 +173,6 @@ class NutritionOwnershipRegressionTest extends TestCase
             ->assertOk()
             ->assertViewHas('latestPlan', null)
             ->assertViewMissing('dailyTargets');
-
-        $this->get(route('meal-plan'))
-            ->assertOk()
-            ->assertViewHas('reviewPending', false);
     }
 
     public function test_child_check_in_copies_assessment_profile_and_calculates_bmi(): void

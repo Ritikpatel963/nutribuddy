@@ -55,42 +55,68 @@
 })();
 
 (() => {
-    const filterButtons = Array.from(document.querySelectorAll('[data-nb-library-filter]'));
-    const cards = Array.from(document.querySelectorAll('[data-nb-library-card]'));
-    const viewAllButton = document.querySelector('[data-nb-library-view-all]');
-    const grid = document.querySelector('[data-nb-library-grid]');
+    const initTopicFilter = ({
+        filterSelector,
+        cardSelector,
+        filterAttr,
+        categoryAttr,
+        viewAllSelector,
+        gridSelector
+    }) => {
+        const filterButtons = Array.from(document.querySelectorAll(filterSelector));
+        const cards = Array.from(document.querySelectorAll(cardSelector));
+        const viewAllButton = viewAllSelector ? document.querySelector(viewAllSelector) : null;
+        const grid = gridSelector ? document.querySelector(gridSelector) : null;
 
-    if (!filterButtons.length || !cards.length) {
-        return;
-    }
+        if (!cards.length) {
+            return;
+        }
 
-    const applyFilter = (category) => {
+        const applyFilter = (category) => {
+            filterButtons.forEach((button) => {
+                const active = button.dataset[filterAttr] === category;
+                button.classList.toggle('is-active', active);
+                button.setAttribute('aria-selected', String(active));
+            });
+
+            cards.forEach((card) => {
+                const categories = (card.dataset[categoryAttr] || '').split(/\s+/).filter(Boolean);
+                card.hidden = category !== 'all' && !categories.includes(category);
+            });
+        };
+
         filterButtons.forEach((button) => {
-            const active = button.dataset.nbLibraryFilter === category;
-            button.classList.toggle('is-active', active);
-            button.setAttribute('aria-selected', String(active));
+            button.addEventListener('click', () => {
+                applyFilter(button.dataset[filterAttr] || 'all');
+            });
         });
 
-        cards.forEach((card) => {
-            const categories = (card.dataset.nbEpisodeCategories || '').split(/\s+/).filter(Boolean);
-            card.hidden = category !== 'all' && !categories.includes(category);
-        });
+        if (viewAllButton) {
+            viewAllButton.addEventListener('click', () => {
+                applyFilter('all');
+                if (grid) {
+                    grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            });
+        }
     };
 
-    filterButtons.forEach((button) => {
-        button.addEventListener('click', () => {
-            applyFilter(button.dataset.nbLibraryFilter || 'all');
-        });
+    initTopicFilter({
+        filterSelector: '[data-nb-shorts-filter]',
+        cardSelector: '[data-nb-short-card]',
+        filterAttr: 'nbShortsFilter',
+        categoryAttr: 'nbShortCategories',
+        gridSelector: '[data-nb-shorts-grid]'
     });
 
-    if (viewAllButton) {
-        viewAllButton.addEventListener('click', () => {
-            applyFilter('all');
-            if (grid) {
-                grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-        });
-    }
+    initTopicFilter({
+        filterSelector: '[data-nb-library-filter]',
+        cardSelector: '[data-nb-library-card]',
+        filterAttr: 'nbLibraryFilter',
+        categoryAttr: 'nbEpisodeCategories',
+        viewAllSelector: '[data-nb-library-view-all]',
+        gridSelector: '[data-nb-library-grid]'
+    });
 })();
 
 (() => {

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\CustomerAddress;
 use App\Models\Inventory;
+use App\Models\Ingredient;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -15,7 +16,9 @@ use App\Models\ProductVariant;
 use App\Models\TaxRate;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -1133,6 +1136,34 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
         $pdpResponse->assertSee('Resilient Defenses');
     }
 
+    public function test_product_detail_hides_real_results_when_no_transformation_content_exists(): void
+    {
+        $product = Product::create([
+            'category_id' => $this->category->id,
+            'tax_rate_id' => $this->taxRate->id,
+            'name' => 'Plain Focus Gummies',
+            'slug' => 'plain-focus-gummies',
+            'sku' => 'NBD-PLAIN-FOCUS',
+            'base_price' => 450.00,
+            'product_type' => 'simple',
+            'is_active' => true,
+        ]);
+
+        ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => 'Default',
+            'sku' => 'NBD-PLAIN-FOCUS-V',
+            'price' => 450.00,
+            'is_active' => true,
+        ]);
+
+        $response = $this->get(route('product.show', $product->slug));
+
+        $response->assertOk();
+        $response->assertDontSee('Real Results');
+        $response->assertDontSee('transform-section');
+    }
+
     /**
      * Test 22: Dynamic Features (What's NOT in it) and Comparison Table can be customized and rendered.
      */
@@ -1216,6 +1247,92 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
         $pdpResponse->assertSee('NutriBuddy vs Typical Brands');
         $pdpResponse->assertSee('Fast Sublingual');
         $pdpResponse->assertSee('Slow Digestive');
+    }
+
+    public function test_product_detail_hides_features_section_when_no_feature_content_exists(): void
+    {
+        $product = Product::create([
+            'category_id' => $this->category->id,
+            'tax_rate_id' => $this->taxRate->id,
+            'name' => 'Plain Vitamin Gummies',
+            'slug' => 'plain-vitamin-gummies',
+            'sku' => 'NBD-PLAIN-VITAMIN',
+            'base_price' => 499.00,
+            'product_type' => 'simple',
+            'is_active' => true,
+        ]);
+
+        ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => 'Default',
+            'sku' => 'NBD-PLAIN-VITAMIN-V',
+            'price' => 499.00,
+            'is_active' => true,
+        ]);
+
+        $response = $this->get(route('product.show', $product->slug));
+
+        $response->assertOk();
+        $response->assertDontSee('features-section');
+        $response->assertDontSee("WHAT'S NOT IN IT");
+    }
+
+    public function test_product_ingredient_section_is_managed_from_product_editor_and_filters_inactive_ingredients(): void
+    {
+        Permission::findOrCreate('manage products', 'admin');
+        $role = Role::findOrCreate('Product Manager', 'admin');
+        $role->givePermissionTo('manage products');
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin->assignRole($role);
+
+        $product = Product::create([
+            'category_id' => $this->category->id,
+            'tax_rate_id' => $this->taxRate->id,
+            'name' => 'Ingredient Managed Gummies',
+            'slug' => 'ingredient-managed-gummies',
+            'sku' => 'NBD-INGREDIENT-MANAGED',
+            'base_price' => 599.00,
+            'product_type' => 'simple',
+            'is_active' => true,
+        ]);
+        ProductVariant::create(['product_id' => $product->id, 'name' => 'Default', 'sku' => 'NBD-INGREDIENT-MANAGED-V', 'price' => 599.00, 'is_active' => true]);
+
+        $activeIngredient = Ingredient::create([
+            'main_heading' => 'Active Ginger Extract',
+            'short_heading' => 'Digestive support',
+            'description' => 'Supports digestion.',
+            'is_active' => true,
+        ]);
+        $inactiveIngredient = Ingredient::create([
+            'main_heading' => 'Inactive Ingredient',
+            'short_heading' => 'Not shown',
+            'is_active' => false,
+        ]);
+
+        $response = $this->actingAs($admin, 'admin')->put(route('admin.ecommerce.products.update', $product), [
+            'name' => $product->name,
+            'base_price' => 599.00,
+            'product_type' => 'simple',
+            'is_active' => 1,
+            'ingredient_ids_present' => 1,
+            'ingredient_ids' => [$activeIngredient->id],
+            'ingredients_heading' => 'FORMULA TRANSPARENCY',
+            'ingredients_title' => 'What is inside this product?',
+            'ingredients_subtitle' => 'Every ingredient is selected with care.',
+        ]);
+
+        $response->assertRedirect(route('admin.ecommerce.products.index'));
+        $product->ingredients()->attach($inactiveIngredient);
+        $this->assertTrue($product->fresh()->ingredients->contains($activeIngredient));
+        $this->assertTrue($product->fresh()->ingredients->contains($inactiveIngredient));
+
+        $pdp = $this->get(route('product.show', $product->slug));
+        $pdp->assertOk();
+        $pdp->assertSee('FORMULA TRANSPARENCY');
+        $pdp->assertSee('What is inside this product?');
+        $pdp->assertSee('Every ingredient is selected with care.');
+        $pdp->assertSee('Active Ginger Extract');
+        $pdp->assertDontSee('Inactive Ingredient');
     }
 
     /**
@@ -1418,6 +1535,8 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
      */
     public function test_admin_can_save_showcase_banner_image_and_render_on_pdp(): void
     {
+        Storage::fake('public');
+
         $role = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'admin']);
         $permission = Permission::firstOrCreate(['name' => 'manage products', 'guard_name' => 'admin']);
         $role->givePermissionTo($permission);
@@ -1450,6 +1569,7 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
         $initialPdp = $this->get(route('product.show', $product->slug));
         $initialPdp->assertOk();
         $initialPdp->assertDontSee('pdp-showcase-banner');
+        $initialPdp->assertDontSee('pdp-promo-banner-section');
 
         // 2. Admin saves banner image
         $updateResponse = $this->actingAs($admin, 'admin')->put(route('admin.ecommerce.products.update', $product), [
@@ -1457,22 +1577,46 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
             'base_price' => 549.00,
             'product_type' => 'simple',
             'is_active' => 1,
-            'banner_image' => 'assets/brain/hero-reveal.webp',
+            'banner_image' => null,
+            'banner_image_file' => UploadedFile::fake()->image('product-showcase.jpg', 1200, 500),
         ]);
 
         $updateResponse->assertRedirect(route('admin.ecommerce.products.index'));
 
         $freshProduct = $product->fresh();
-        $this->assertEquals('assets/brain/hero-reveal.webp', $freshProduct->banner_image);
+        $this->assertNotNull($freshProduct->banner_image);
+        $this->assertStringStartsWith('product-banner/', $freshProduct->banner_image);
+        Storage::disk('public')->assertExists($freshProduct->banner_image);
 
         // 3. PDP now renders the showcase banner section
         $bannerPdp = $this->get(route('product.show', $freshProduct->slug));
         $bannerPdp->assertOk();
-        $bannerPdp->assertSee('pdp-showcase-banner');
-        $bannerPdp->assertSee('assets/brain/hero-reveal.webp');
+        $bannerPdp->assertDontSee('pdp-showcase-banner');
+        $bannerPdp->assertSee('pdp-promo-banner-section');
+        $bannerPdp->assertSee($freshProduct->banner_image);
 
-        // 4. Admin deletes banner image
-        $deleteResponse = $this->actingAs($admin, 'admin')->put(route('admin.ecommerce.products.update', $freshProduct), [
+        // 4. Replacing the image stores a new file and updates the PDP value.
+        $oldBannerImage = $freshProduct->banner_image;
+        $replaceResponse = $this->actingAs($admin, 'admin')->put(route('admin.ecommerce.products.update', $freshProduct), [
+            'name' => 'Eye Care Vision Gummies',
+            'base_price' => 549.00,
+            'product_type' => 'simple',
+            'is_active' => 1,
+            'banner_image' => $oldBannerImage,
+            'delete_banner_image' => '1',
+            'banner_image_file' => UploadedFile::fake()->image('replacement-showcase.png', 1200, 500),
+        ]);
+
+        $replaceResponse->assertRedirect(route('admin.ecommerce.products.index'));
+        $replacementProduct = $freshProduct->fresh();
+        $this->assertNotSame($oldBannerImage, $replacementProduct->banner_image);
+        Storage::disk('public')->assertExists($replacementProduct->banner_image);
+
+        $replacementPdp = $this->get(route('product.show', $replacementProduct->slug));
+        $replacementPdp->assertSee($replacementProduct->banner_image);
+
+        // 5. Admin deletes banner image
+        $deleteResponse = $this->actingAs($admin, 'admin')->put(route('admin.ecommerce.products.update', $replacementProduct), [
             'name' => 'Eye Care Vision Gummies',
             'base_price' => 549.00,
             'product_type' => 'simple',

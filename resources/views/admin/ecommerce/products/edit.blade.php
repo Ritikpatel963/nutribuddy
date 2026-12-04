@@ -2,19 +2,9 @@
 @php
     $title = 'Edit Product';
     $subTitle = 'Ecommerce / Products / Edit';
-    $psDefaults = $problemSolutionDefaults ?? [];
     $storageOrAsset = function (?string $path): ?string {
-        if (!$path) {
-            return null;
-        }
-
-        return \Illuminate\Support\Str::startsWith($path, ['img/', 'assets/'])
-            ? asset($path)
-            : asset('storage/' . $path);
+        return \App\Models\Product::resolveImageUrl($path);
     };
-    $psTaglineItems = old('ps_tagline_items', $product->ps_tagline_items ?: ($psDefaults['tagline_items'] ?? []));
-    $psLeftCards = old('ps_left_cards', $product->ps_left_cards ?: ($psDefaults['left_cards'] ?? []));
-    $psRightCards = old('ps_right_cards', $product->ps_right_cards ?: ($psDefaults['right_cards'] ?? []));
 @endphp
 
 @section('content')
@@ -182,23 +172,43 @@
                         <div class="row g-4">
                             <div class="col-md-6">
                                 <label class="form-label fw-bold">Default Card Image</label>
-                                @if($product->card_image_path)
-                                    <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm" style="width:140px;">
-                                        <img src="{{ asset('storage/' . $product->card_image_path) }}" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
+                                @php $cardImageUrl = $storageOrAsset($product->card_image_path); @endphp
+                                @if($cardImageUrl)
+                                    <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm position-relative" style="width:140px;" id="cardImagePreviewWrap">
+                                        <img src="{{ $cardImageUrl }}" id="cardImagePreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
+                                    </div>
+                                    <div class="form-check mb-8">
+                                        <input type="hidden" name="remove_card_image" value="0">
+                                        <input class="form-check-input" type="checkbox" name="remove_card_image" value="1" id="removeCardImage">
+                                        <label class="form-check-label small text-danger fw-semibold" for="removeCardImage">Remove current default card image (use primary gallery image instead)</label>
+                                    </div>
+                                @else
+                                    <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm d-none" style="width:140px;" id="cardImagePreviewWrap">
+                                        <img src="" id="cardImagePreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
                                     </div>
                                 @endif
-                                <input type="file" name="card_image" class="form-control" accept="image/*">
-                                <small class="text-muted">Replace the image used first on index and product listing pages.</small>
+                                <input type="file" name="card_image" id="cardImageInput" class="form-control" accept="image/*">
+                                <small class="text-muted">Replace the image used first on home and product listing pages.</small>
                                 @error('card_image')<span class="text-danger small d-block">{{ $message }}</span>@enderror
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-bold">Hover Card Image</label>
-                                @if($product->card_hover_image_path)
-                                    <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm" style="width:140px;">
-                                        <img src="{{ asset('storage/' . $product->card_hover_image_path) }}" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
+                                @php $hoverImageUrl = $storageOrAsset($product->card_hover_image_path); @endphp
+                                @if($hoverImageUrl)
+                                    <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm position-relative" style="width:140px;" id="cardHoverPreviewWrap">
+                                        <img src="{{ $hoverImageUrl }}" id="cardHoverPreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
+                                    </div>
+                                    <div class="form-check mb-8">
+                                        <input type="hidden" name="remove_card_hover_image" value="0">
+                                        <input class="form-check-input" type="checkbox" name="remove_card_hover_image" value="1" id="removeCardHoverImage">
+                                        <label class="form-check-label small text-danger fw-semibold" for="removeCardHoverImage">Remove current hover card image</label>
+                                    </div>
+                                @else
+                                    <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm d-none" style="width:140px;" id="cardHoverPreviewWrap">
+                                        <img src="" id="cardHoverPreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
                                     </div>
                                 @endif
-                                <input type="file" name="card_hover_image" class="form-control" accept="image/*">
+                                <input type="file" name="card_hover_image" id="cardHoverInput" class="form-control" accept="image/*">
                                 <small class="text-muted">Replace the hover image. If empty, the default image is reused.</small>
                                 @error('card_hover_image')<span class="text-danger small d-block">{{ $message }}</span>@enderror
                             </div>
@@ -208,9 +218,16 @@
 
                 <!-- 6. MEDIA -->
                 <div class="card border-0 radius-12 mb-24">
-                    <div class="card-header bg-base border-bottom py-16 px-24">
-                        <h5 class="card-title mb-0">Product Gallery</h5>
-                        <small class="text-secondary">Shown on product detail page gallery</small>
+                    <div class="card-header bg-base border-bottom py-16 px-24 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <h5 class="card-title mb-0">Product Gallery</h5>
+                            <small class="text-secondary">Shown on product detail page gallery</small>
+                        </div>
+                        <div class="form-check m-0">
+                            <input type="hidden" name="make_uploaded_primary" value="0">
+                            <input class="form-check-input" type="checkbox" name="make_uploaded_primary" value="1" id="makeUploadedPrimary" {{ $product->images->isEmpty() ? 'checked' : '' }}>
+                            <label class="form-check-label small fw-semibold" for="makeUploadedPrimary">Make first newly uploaded image Primary</label>
+                        </div>
                     </div>
                     <div class="card-body p-24">
                         <div class="upload-area border-dashed radius-12 p-32 text-center cursor-pointer bg-white transition-base border-2"
@@ -226,9 +243,14 @@
                         <!-- Existing Images -->
                         <div id="existingImages" class="row g-3 mt-16">
                             @foreach($product->images as $img)
-                                <div class="col-3 col-md-2 position-relative">
-                                    <div class="radius-12 overflow-hidden border bg-white shadow-sm h-100">
-                                        <img src="{{ asset('storage/' . $img->image_path) }}" class="w-100 h-100 object-fit-cover" style="aspect-ratio:1/1;">
+                                @php $galleryImgUrl = $storageOrAsset($img->image_path); @endphp
+                                <div class="col-4 col-md-2 position-relative">
+                                    <div class="radius-12 overflow-hidden border bg-white shadow-sm h-100 d-flex flex-column">
+                                        <img src="{{ $galleryImgUrl ?: asset('assets/images/logo-icon.png') }}" class="w-100 object-fit-cover" style="aspect-ratio:1/1;" alt="{{ $product->name }}">
+                                        <label class="d-flex align-items-center justify-content-center gap-1 py-6 px-4 border-top bg-light small fw-semibold cursor-pointer m-0">
+                                            <input type="radio" name="primary_image_id" value="{{ $img->id }}" {{ $img->is_primary ? 'checked' : '' }}>
+                                            <span>{{ $img->is_primary ? 'Primary' : 'Set Primary' }}</span>
+                                        </label>
                                     </div>
                                     <button type="button" class="gallery-delete-btn position-absolute top-0 end-0 m-4 shadow-sm" onclick="if(confirm('Delete image?')){document.getElementById('delete-image-{{ $img->id }}').submit()}" aria-label="Delete image">
                                         <span aria-hidden="true">&times;</span>
@@ -269,6 +291,7 @@
 
                 @include('admin.ecommerce.products.partials.transform-section-fields', ['product' => $product])
                 @include('admin.ecommerce.products.partials.features-section-fields', ['product' => $product])
+                @include('admin.ecommerce.products.partials.ingredients-section-fields', ['product' => $product])
                 @include('admin.ecommerce.products.partials.formula-section-fields', ['product' => $product])
                 @include('admin.ecommerce.products.partials.banner-section-fields', ['product' => $product])
                 @include('admin.ecommerce.products.partials.faq-section-fields', ['product' => $product])
@@ -374,7 +397,7 @@
                                         <label class="form-label fw-bold">Icon Image</label>
                                         @if(isset($product->benefits_cards[$i]['icon']) && $product->benefits_cards[$i]['icon'])
                                             <div class="mb-2 position-relative d-inline-block">
-                                                <img src="{{ asset('storage/' . $product->benefits_cards[$i]['icon']) }}" alt="Icon" style="height: 40px; border-radius: 4px; object-fit: contain;">
+                                                <img src="{{ $storageOrAsset($product->benefits_cards[$i]['icon']) ?? asset('assets/images/logo-icon.png') }}" alt="Icon" style="height: 40px; border-radius: 4px; object-fit: contain;">
                                                 <button type="button" class="btn btn-danger btn-xs position-absolute top-0 start-100 translate-middle rounded-circle p-0 d-flex align-items-center justify-content-center" style="width:20px;height:20px; z-index:10;" onclick="if(confirm('Remove this icon?')){document.getElementById('delete-benefit-icon-{{$i}}').value='1'; this.parentElement.style.display='none';}" title="Remove icon">
                                                     <i class="fas fa-times text-xs" style="font-size: 14px;"></i>
                                                 </button>
@@ -414,121 +437,6 @@
                     </div>
                 </div>
 
-                <!-- 8. PROBLEM SOLUTION SECTION -->
-                <div class="card border-0 radius-12 mb-24">
-                    <div class="card-header bg-base border-bottom py-16 px-24">
-                        <h5 class="card-title mb-0">Problem Solution Section</h5>
-                        <p class="text-secondary-light mb-0 mt-1">Dynamic content shown on this product detail page.</p>
-                    </div>
-                    <div class="card-body p-24">
-                        <div class="row g-4">
-                            <div class="col-md-6">
-                                <label class="form-label fw-bold">Main Heading</label>
-                                <input type="text" name="ps_brand_title" class="form-control" value="{{ old('ps_brand_title', $product->ps_brand_title ?: ($psDefaults['brand_title'] ?? 'Nutribuddy')) }}">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-bold">Product Heading</label>
-                                <input type="text" name="ps_product_title" class="form-control" value="{{ old('ps_product_title', $product->ps_product_title ?: ($psDefaults['product_title'] ?? $product->name)) }}">
-                            </div>
-
-                            <div class="col-12">
-                                <label class="form-label fw-bold">Small Tagline Items</label>
-                                <div class="row g-3">
-                                    @for ($i = 0; $i < 3; $i++)
-                                        <div class="col-md-4">
-                                            <input type="text" name="ps_tagline_items[]" class="form-control" value="{{ $psTaglineItems[$i] ?? '' }}" placeholder="e.g. Daily Nutrition">
-                                        </div>
-                                    @endfor
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="form-label fw-bold">Center Product Image</label>
-                                <input type="hidden" name="ps_center_image" value="{{ old('ps_center_image', $product->ps_center_image) }}">
-                                <input type="file" name="ps_center_image_file" class="form-control" accept="image/*">
-                                @php $centerPreview = $storageOrAsset($product->ps_center_image ?: ($psDefaults['center_image'] ?? null)); @endphp
-                                @if ($centerPreview)
-                                    <img src="{{ $centerPreview }}" class="mt-3 border radius-8 object-fit-contain bg-light" style="width: 160px; height: 160px;" alt="">
-                                @endif
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label fw-bold">Bottom Left Image</label>
-                                <input type="hidden" name="ps_shelf_left_image" value="{{ old('ps_shelf_left_image', $product->ps_shelf_left_image) }}">
-                                <input type="file" name="ps_shelf_left_image_file" class="form-control" accept="image/*">
-                                @php $leftShelfPreview = $storageOrAsset($product->ps_shelf_left_image ?: ($psDefaults['shelf_left_image'] ?? null)); @endphp
-                                @if ($leftShelfPreview)
-                                    <img src="{{ $leftShelfPreview }}" class="mt-3 border radius-8 object-fit-contain bg-light" style="width: 140px; height: 120px;" alt="">
-                                @endif
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label fw-bold">Bottom Right Image</label>
-                                <input type="hidden" name="ps_shelf_right_image" value="{{ old('ps_shelf_right_image', $product->ps_shelf_right_image) }}">
-                                <input type="file" name="ps_shelf_right_image_file" class="form-control" accept="image/*">
-                                @php $rightShelfPreview = $storageOrAsset($product->ps_shelf_right_image ?: ($psDefaults['shelf_right_image'] ?? null)); @endphp
-                                @if ($rightShelfPreview)
-                                    <img src="{{ $rightShelfPreview }}" class="mt-3 border radius-8 object-fit-contain bg-light" style="width: 140px; height: 120px;" alt="">
-                                @endif
-                            </div>
-                        </div>
-
-                        <div class="row g-4 mt-1">
-                            <div class="col-lg-6">
-                                <div class="border rounded-3 h-100">
-                                    <div class="border-bottom py-14 px-16 d-flex align-items-center justify-content-between">
-                                        <div>
-                                            <h6 class="mb-0">Left Ingredient Cards</h6>
-                                            <small class="text-secondary-light">Power of Nature side</small>
-                                        </div>
-                                        <button type="button" class="btn btn-success-600 btn-sm radius-8" data-add-ps-row="left">Add Item</button>
-                                    </div>
-                                    <div class="p-16">
-                                        <label class="form-label fw-bold">Left Label</label>
-                                        <textarea name="ps_left_label" rows="2" class="form-control mb-20">{{ old('ps_left_label', $product->ps_left_label ?: ($psDefaults['left_label'] ?? '')) }}</textarea>
-
-                                        <div data-ps-list="left">
-                                            @foreach ($psLeftCards as $index => $card)
-                                                @include('admin.ecommerce.products.partials.problem-solution-card-row', [
-                                                    'side' => 'left',
-                                                    'index' => $index,
-                                                    'card' => $card,
-                                                    'storageOrAsset' => $storageOrAsset,
-                                                ])
-                                            @endforeach
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-lg-6">
-                                <div class="border rounded-3 h-100">
-                                    <div class="border-bottom py-14 px-16 d-flex align-items-center justify-content-between">
-                                        <div>
-                                            <h6 class="mb-0">Right Feature Cards</h6>
-                                            <small class="text-secondary-light">Daily Goodness side</small>
-                                        </div>
-                                        <button type="button" class="btn btn-success-600 btn-sm radius-8" data-add-ps-row="right">Add Item</button>
-                                    </div>
-                                    <div class="p-16">
-                                        <label class="form-label fw-bold">Right Label</label>
-                                        <textarea name="ps_right_label" rows="2" class="form-control mb-20">{{ old('ps_right_label', $product->ps_right_label ?: ($psDefaults['right_label'] ?? '')) }}</textarea>
-
-                                        <div data-ps-list="right">
-                                            @foreach ($psRightCards as $index => $card)
-                                                @include('admin.ecommerce.products.partials.problem-solution-card-row', [
-                                                    'side' => 'right',
-                                                    'index' => $index,
-                                                    'card' => $card,
-                                                    'storageOrAsset' => $storageOrAsset,
-                                                ])
-                                            @endforeach
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <!-- SAVE BUTTON -->
                 <div class="card bg-white border-0 shadow-lg sticky-bottom py-20 px-32 radius-16 mb-40">
                     <div class="d-flex justify-content-end gap-16">
@@ -550,66 +458,11 @@
     @endforeach
 
     <!-- SCRIPTS -->
-    <template id="psRowTemplate">
-        <div class="ps-card-row border rounded-3 p-3 mb-3 bg-light">
-            <input type="hidden" data-name="icon" value="">
-            <div class="d-flex align-items-start gap-3">
-                <div class="flex-shrink-0">
-                    <div class="border rounded-3 bg-white d-flex align-items-center justify-content-center" style="width:72px;height:72px;">
-                        <iconify-icon icon="lucide:image" class="text-secondary-light"></iconify-icon>
-                    </div>
-                </div>
-                <div class="flex-grow-1">
-                    <input type="text" data-name="title" class="form-control mb-2" placeholder="Title">
-                    <textarea data-name="text" rows="2" class="form-control mb-2" placeholder="Description"></textarea>
-                    <input type="file" data-name="image" class="form-control" accept="image/*">
-                </div>
-                <button type="button" class="btn btn-outline-danger-600 btn-sm radius-8" data-remove-ps-row>
-                    <i class="fas fa-trash"></i>
-                </button>
-            </div>
-        </div>
-    </template>
-
     <script src="https://cdn.ckeditor.com/ckeditor5/41.1.0/classic/ckeditor.js"></script>
     <script>
         if (document.querySelector('#editor')) {
             ClassicEditor.create(document.querySelector('#editor')).catch(e => console.error(e));
         }
-
-        function renameProblemSolutionRow(row, side, index) {
-            row.querySelector('[data-name="icon"]').name = `ps_${side}_cards[${index}][icon]`;
-            row.querySelector('[data-name="title"]').name = `ps_${side}_cards[${index}][title]`;
-            row.querySelector('[data-name="text"]').name = `ps_${side}_cards[${index}][text]`;
-            row.querySelector('[data-name="image"]').name = `ps_${side}_card_images[${index}]`;
-        }
-
-        function reindexProblemSolutionRows(side) {
-            document.querySelectorAll(`[data-ps-list="${side}"] .ps-card-row`).forEach(function (row, index) {
-                renameProblemSolutionRow(row, side, index);
-            });
-        }
-
-        document.querySelectorAll('[data-add-ps-row]').forEach(function (button) {
-            button.addEventListener('click', function () {
-                const side = button.dataset.addPsRow;
-                const list = document.querySelector(`[data-ps-list="${side}"]`);
-                const row = document.getElementById('psRowTemplate').content.firstElementChild.cloneNode(true);
-                list.appendChild(row);
-                reindexProblemSolutionRows(side);
-            });
-        });
-
-        document.addEventListener('click', function (event) {
-            const removeButton = event.target.closest('[data-remove-ps-row]');
-            if (!removeButton) return;
-
-            const row = removeButton.closest('.ps-card-row');
-            const list = row.closest('[data-ps-list]');
-            const side = list.dataset.psList;
-            row.remove();
-            reindexProblemSolutionRows(side);
-        });
 
         // ============================================================
         // TAGS MANAGEMENT
@@ -768,6 +621,29 @@
             updateInputFiles();
             renderPreviews();
         }, false);
+
+        // Live preview for Default Card Image & Hover Card Image
+        [
+            ['inputId' => 'cardImageInput', 'wrapId' => 'cardImagePreviewWrap', 'imgId' => 'cardImagePreviewImg', 'removeId' => 'removeCardImage'],
+            ['inputId' => 'cardHoverInput', 'wrapId' => 'cardHoverPreviewWrap', 'imgId' => 'cardHoverPreviewImg', 'removeId' => 'removeCardHoverImage'],
+        ].forEach(({ inputId, wrapId, imgId, removeId }) => {
+            const input = document.getElementById(inputId);
+            const wrap = document.getElementById(wrapId);
+            const img = document.getElementById(imgId);
+            const removeBox = removeId ? document.getElementById(removeId) : null;
+            if (!input || !wrap || !img) return;
+            input.addEventListener('change', function () {
+                const file = this.files && this.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    img.src = ev.target.result;
+                    wrap.classList.remove('d-none');
+                    if (removeBox) removeBox.checked = false;
+                };
+                reader.readAsDataURL(file);
+            });
+        });
     </script>
 
     <style>

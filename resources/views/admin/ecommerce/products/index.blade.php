@@ -52,11 +52,12 @@
                             <tr>
                                 <td>
                                     @php
-                                        $primaryImage = $product->images->where('is_primary', true)->first() ?? $product->images->first();
+                                        $thumbUrl = $product->adminThumbnailUrl('assets/images/logo-icon.png');
                                     @endphp
                                     <div class="d-flex align-items-center">
-                                        <img src="{{ $primaryImage ? asset('storage/' . $primaryImage->image_path) : asset('assets/images/logo-icon.png') }}" 
-                                            alt="" class="w-48-px h-48-px radius-8 border flex-shrink-0 object-fit-cover">
+                                        <img src="{{ $thumbUrl }}"
+                                            alt="{{ $product->name }}" class="w-48-px h-48-px radius-8 border flex-shrink-0 object-fit-cover"
+                                            onerror="this.onerror=null;this.src='{{ asset('assets/images/logo-icon.png') }}';">
                                     </div>
                                 </td>
                                 <td>

@@ -237,6 +237,7 @@
 
                 @include('admin.ecommerce.products.partials.transform-section-fields')
                 @include('admin.ecommerce.products.partials.features-section-fields')
+                @include('admin.ecommerce.products.partials.ingredients-section-fields')
                 @include('admin.ecommerce.products.partials.formula-section-fields')
                 @include('admin.ecommerce.products.partials.banner-section-fields')
                 @include('admin.ecommerce.products.partials.faq-section-fields')

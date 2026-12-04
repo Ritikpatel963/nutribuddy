@@ -1,3 +1,74 @@
+@push('styles')
+<style>
+    .home-ing-slider-btn {
+        display: none;
+    }
+
+    @media (max-width: 640px) {
+        .home-ing-tabs-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 3% 28px;
+            gap: 8px;
+            position: relative;
+        }
+
+        .home-ing-slider-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            z-index: 10;
+            transition: opacity 0.2s, background-color 0.2s;
+        }
+
+        .home-ing-slider-btn:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        .home-ing-tabs-wrapper .ing-tabs {
+            position: relative;
+            margin: 0 !important;
+            flex: 1;
+            min-width: 0;
+            display: flex !important;
+            flex-wrap: nowrap !important;
+            justify-content: flex-start !important;
+            overflow-x: auto !important;
+            overflow-y: hidden !important;
+            gap: 8px !important;
+            padding: 6px 0;
+            scroll-behavior: smooth;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .home-ing-tabs-wrapper .ing-tabs::-webkit-scrollbar {
+            display: none;
+        }
+
+        .home-ing-tabs-wrapper .itab {
+            flex-shrink: 0 !important;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 9px 14px !important;
+            font-size: 0.78rem !important;
+        }
+    }
+</style>
+@endpush
+
 <section class="ing-section" id="ingredients">
         <div class="stars-bg" id="starsBg"></div>
 
@@ -8,17 +79,31 @@
                 a completely honest story of every ingredient we carefully choose and why.</p>
         </div>
 
-        <div class="ing-tabs reveal">
-            <button class="itab active" data-ing="0"><img src="img/Algal.png" alt="">
-                Algal DHA</button>
-            <button class="itab" data-ing="1"> <img src="img/bb.png" alt="">Brahmi</button>
-            <button class="itab" data-ing="2"> <img src="img/haldi.webp" alt=""> Turmeric</button>
-            <button class="itab" data-ing="3"> <img src="img/Amla.webp" alt=""> Amla</button>
-            <button class="itab" data-ing="4"> <img src="img/Shankhapushpi.png" alt=""> Shankhapushpi</button>
-            <button class="itab" data-ing="5"> <img src="img/vitamin.webp" alt=""> Vitamins</button>
-            <button class="itab" data-ing="6"> <img src="img/minerals.webp" alt=""> Minerals</button>
-            <button class="itab" data-ing="7"> <img src="img/mulethi.webp" alt="" style="height:16px;border-radius:50%;object-fit:cover"> Mulethi</button>
-            <button class="itab" data-ing="8"> <img src="img/veggi.jpeg" alt="" style="height:16px;border-radius:50%;object-fit:cover"> Vegetable Extract</button>
+        <div class="home-ing-tabs-wrapper reveal">
+            <button type="button" class="home-ing-slider-btn" data-home-ing-nav="prev" aria-label="Previous ingredient">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M15 18l-6-6 6-6" />
+                </svg>
+            </button>
+            <div class="ing-tabs">
+                <button class="itab active" data-ing="0"><img src="img/Algal.png" alt="">
+                    Algal DHA</button>
+                <button class="itab" data-ing="1"> <img src="img/bb.png" alt="">Brahmi</button>
+                <button class="itab" data-ing="2"> <img src="img/haldi.webp" alt=""> Turmeric</button>
+                <button class="itab" data-ing="3"> <img src="img/Amla.webp" alt=""> Amla</button>
+                <button class="itab" data-ing="4"> <img src="img/Shankhapushpi.png" alt=""> Shankhapushpi</button>
+                <button class="itab" data-ing="5"> <img src="img/vitamin.webp" alt=""> Vitamins</button>
+                <button class="itab" data-ing="6"> <img src="img/minerals.webp" alt=""> Minerals</button>
+                <button class="itab" data-ing="7"> <img src="img/mulethi.webp" alt="" style="height:16px;border-radius:50%;object-fit:cover"> Mulethi</button>
+                <button class="itab" data-ing="8"> <img src="img/veggi.jpeg" alt="" style="height:16px;border-radius:50%;object-fit:cover"> Vegetable Extract</button>
+            </div>
+            <button type="button" class="home-ing-slider-btn" data-home-ing-nav="next" aria-label="Next ingredient">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 18l6-6-6-6" />
+                </svg>
+            </button>
         </div>
 
         <div class="ing-panels">
@@ -319,3 +404,128 @@
 
         </div><!-- /ing-panels -->
     </section>
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var section = document.getElementById('ingredients');
+    if (!section) return;
+
+    var tabsWrap = section.querySelector('.ing-tabs');
+    var panelsWrap = section.querySelector('.ing-panels');
+    var tabs = Array.from(section.querySelectorAll('.ing-tabs .itab'));
+    var prevBtn = section.querySelector('[data-home-ing-nav="prev"]');
+    var nextBtn = section.querySelector('[data-home-ing-nav="next"]');
+    if (!tabsWrap || !tabs.length) return;
+
+    var programmaticUntil = 0;
+    var scrollTimer = null;
+
+    function getActiveIndex() {
+        var idx = tabs.findIndex(function (t) { return t.classList.contains('active'); });
+        return idx >= 0 ? idx : 0;
+    }
+
+    function updateNavState(index) {
+        if (prevBtn) prevBtn.disabled = index <= 0;
+        if (nextBtn) nextBtn.disabled = index >= tabs.length - 1;
+    }
+
+    function scrollTabIntoView(tab) {
+        if (!window.matchMedia('(max-width: 640px)').matches) return;
+        programmaticUntil = Date.now() + 550;
+        var targetLeft = tab.offsetLeft - (tabsWrap.clientWidth - tab.offsetWidth) / 2;
+        tabsWrap.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    }
+
+    function selectIndex(index, shouldScrollTab) {
+        var clamped = Math.max(0, Math.min(tabs.length - 1, index));
+        var targetTab = tabs[clamped];
+        if (!targetTab) return;
+
+        clearTimeout(scrollTimer);
+        if (!targetTab.classList.contains('active')) {
+            targetTab.click();
+        } else if (shouldScrollTab) {
+            scrollTabIntoView(targetTab);
+        }
+        updateNavState(clamped);
+    }
+
+    tabs.forEach(function (tab, idx) {
+        tab.addEventListener('click', function () {
+            clearTimeout(scrollTimer);
+            scrollTabIntoView(tab);
+            updateNavState(idx);
+        });
+    });
+
+    if (prevBtn) {
+        prevBtn.addEventListener('click', function () {
+            selectIndex(getActiveIndex() - 1, true);
+        });
+    }
+
+    if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+            selectIndex(getActiveIndex() + 1, true);
+        });
+    }
+
+    tabsWrap.addEventListener('scroll', function () {
+        if (!window.matchMedia('(max-width: 640px)').matches) return;
+        if (Date.now() < programmaticUntil) return;
+
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(function () {
+            var maxScroll = tabsWrap.scrollWidth - tabsWrap.clientWidth;
+            if (maxScroll <= 0) return;
+
+            var chosenIdx = 0;
+            if (tabsWrap.scrollLeft <= 6) {
+                chosenIdx = 0;
+            } else if (tabsWrap.scrollLeft >= maxScroll - 6) {
+                chosenIdx = tabs.length - 1;
+            } else {
+                var centerX = tabsWrap.getBoundingClientRect().left + tabsWrap.clientWidth / 2;
+                var bestDist = Infinity;
+                tabs.forEach(function (tab, idx) {
+                    var rect = tab.getBoundingClientRect();
+                    var dist = Math.abs((rect.left + rect.width / 2) - centerX);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        chosenIdx = idx;
+                    }
+                });
+            }
+
+            if (chosenIdx !== getActiveIndex()) {
+                selectIndex(chosenIdx, false);
+            }
+        }, 120);
+    }, { passive: true });
+
+    if (panelsWrap) {
+        var touchStartX = 0;
+        var touchStartY = 0;
+        panelsWrap.addEventListener('touchstart', function (e) {
+            if (e.touches.length !== 1) return;
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        panelsWrap.addEventListener('touchend', function (e) {
+            if (!window.matchMedia('(max-width: 640px)').matches || !e.changedTouches.length) return;
+            var dx = e.changedTouches[0].clientX - touchStartX;
+            var dy = e.changedTouches[0].clientY - touchStartY;
+            if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                selectIndex(getActiveIndex() + (dx < 0 ? 1 : -1), true);
+            }
+        }, { passive: true });
+    }
+
+    tabsWrap.scrollLeft = 0;
+    updateNavState(getActiveIndex());
+});
+</script>
+@endpush

@@ -288,7 +288,7 @@ class PostPaymentQuestionnaireFlowTest extends TestCase
         $this->actingAs($user)
             ->get(route('diet.payment.cashfree.return')
                 . '?order_id=cf_plus_002&subscription_id=' . $subscription->id)
-            ->assertRedirectContains(route('meal-plan'));
+            ->assertRedirectContains(route('nutrition.index'));
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -402,28 +402,6 @@ class PostPaymentQuestionnaireFlowTest extends TestCase
         $latestAssessment = $child->fresh()->assessments()->latest()->first();
         $planCount = $latestAssessment->dietPlans()->count();
         $this->assertLessThanOrEqual(1, $planCount, 'At most one diet plan per assessment.');
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // 8. Meal plan page shows "Complete your questionnaire" when pending (Rule 5)
-    // ──────────────────────────────────────────────────────────────────────────
-
-    public function test_meal_plan_page_shows_questionnaire_pending_banner_when_not_answered(): void
-    {
-        $this->seedBasicAndPlusQuestions();
-        [$user, $child] = $this->makeUserWithChild();
-        $this->giveBasicAssessment($child);
-        $this->makePaidPlusSubscription($user, $child);
-
-        $response = $this->actingAs($user)
-            ->get(route('meal-plan', ['child_id' => $child->id]));
-
-        $response->assertOk();
-        $viewData = $response->viewData('questionnairePending')
-            ?? ($response->original?->getData()['questionnairePending'] ?? null);
-
-        // The service should have set questionnairePending = true in view data.
-        $this->assertTrue((bool) $viewData, 'questionnairePending must be true when paid plan not yet answered.');
     }
 
     // ──────────────────────────────────────────────────────────────────────────

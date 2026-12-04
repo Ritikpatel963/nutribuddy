@@ -68,7 +68,7 @@ class DietPaymentController extends Controller
             )->with('info', 'Payment successful! Please complete the questionnaire to generate your plan.');
         }
 
-        return redirect()->route('meal-plan', ['child_id' => $result['child_id']]);
+        return redirect()->route('nutrition.index', ['child_id' => $result['child_id']]);
     }
 
     public function handleCashfreeWebhook(Request $request, DietPaymentService $payments): JsonResponse

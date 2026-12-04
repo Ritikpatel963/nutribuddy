@@ -329,49 +329,56 @@
             }
 
             /* Subscriptions Actions (Pause, Resume, Cancel) */
-            async function handleSubAction(action, subId) {
+            function handleSubAction(action, subId) {
                 const actionLabels = {
                     pause: 'pause your subscription? Your AutoPay recurring charge will be paused.',
                     resume: 'resume your subscription? AutoPay recurring charges will be reactivated.',
                     cancel: 'cancel your subscription? AutoPay recurring mandate will be cancelled permanently.'
                 };
+                const modalTitles = {
+                    pause: 'Pause Subscription?',
+                    resume: 'Resume Subscription?',
+                    cancel: 'Cancel Subscription?'
+                };
 
-                if (!confirm('Are you sure you want to ' + (actionLabels[action] || action + ' this subscription?'))) {
-                    return;
-                }
-
-                try {
-                    const response = await fetch('/api/subscriptions/' + action, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}'
-                        },
-                        body: JSON.stringify({ subscription_id: subId })
-                    });
-                    const data = await response.json();
-                    if (data.success) {
-                        if (typeof nbToast === 'function') {
-                            nbToast(data.message, 'success');
+                nbConfirm('Are you sure you want to ' + (actionLabels[action] || action + ' this subscription?'), async () => {
+                    try {
+                        const response = await fetch('/api/subscriptions/' + action, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}'
+                            },
+                            body: JSON.stringify({ subscription_id: subId })
+                        });
+                        const data = await response.json();
+                        if (data.success) {
+                            if (typeof nbToast === 'function') {
+                                nbToast(data.message, 'success');
+                            } else {
+                                showToast(data.message);
+                            }
+                            setTimeout(() => window.location.reload(), 1200);
                         } else {
-                            showToast(data.message);
+                            if (typeof nbToast === 'function') {
+                                nbToast(data.message || 'Operation failed', 'error');
+                            } else {
+                                showToast(data.message || 'Operation failed');
+                            }
                         }
-                        setTimeout(() => window.location.reload(), 1200);
-                    } else {
+                    } catch (err) {
+                        console.error(err);
                         if (typeof nbToast === 'function') {
-                            nbToast(data.message || 'Operation failed', 'error');
+                            nbToast('An unexpected error occurred.', 'error');
                         } else {
-                            showToast(data.message || 'Operation failed');
+                            showToast('An unexpected error occurred.');
                         }
                     }
-                } catch (err) {
-                    console.error(err);
-                    if (typeof nbToast === 'function') {
-                        nbToast('An unexpected error occurred.', 'error');
-                    } else {
-                        showToast('An unexpected error occurred.');
-                    }
-                }
+                }, {
+                    title: modalTitles[action] || 'Confirm Action',
+                    tone: action === 'cancel' ? 'danger' : 'primary',
+                    okText: action === 'cancel' ? 'Yes, Cancel' : 'Confirm'
+                });
             }
 
             /* Toast */
@@ -383,8 +390,8 @@
                     setTimeout(() => t.classList.remove('show'), 3000);
                 } else if (typeof nbToast === 'function') {
                     nbToast(msg, 'info');
-                } else {
-                    alert(msg);
+                } else if (typeof nbAlert === 'function') {
+                    nbAlert(msg, { title: 'Notice', type: 'info' });
                 }
             }
         </script>

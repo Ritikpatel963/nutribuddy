@@ -1,44 +1,15 @@
 @php
     $featProduct = $product ?? null;
-    $defaultFeaturesItems = [
-        [
-            'icon' => 'img/vegan-1.png',
-            'title' => 'Zero Gelatin — 100% Vegetarian',
-            'description' => 'Most international gummies use animal gelatin (pig or bovine). All NutriBuddy gummies use plant-based pectin. Completely safe for every Indian family regardless of dietary beliefs.',
-        ],
-        [
-            'icon' => 'img/sug-1.png',
-            'title' => 'No Refined Sugar',
-            'description' => 'We sweeten with Fructooligosaccharides (FOS), a prebiotic dietary fibre derived from chicory root. FOS feeds beneficial gut bacteria, supports digestive health, provides mild sweetness with fewer calories than regular sugar, and is not considered refined sugar.',
-        ],
-        [
-            'icon' => 'img/pro-1.png',
-            'title' => 'No Artificial Colors or Flavors',
-            'description' => 'Our vibrant colors come from beetroot, turmeric, and spirulina. Our fruity burst flavors come from real fruit concentrates — not synthetic flavor chemicals tied to hyperactivity in children.',
-        ],
-    ];
-
-    $defaultComparisonRows = [
-        ['feature' => 'Ayurvedic herbs', 'us' => 'yes', 'others' => 'no'],
-        ['feature' => 'Zero Gelatin', 'us' => 'yes', 'others' => 'no'],
-        ['feature' => 'No refined sugar', 'us' => 'yes', 'others' => 'no'],
-        ['feature' => 'Third-party lab tested', 'us' => 'yes', 'others' => 'no'],
-        ['feature' => 'Transparent batch results', 'us' => 'yes', 'others' => 'no'],
-        ['feature' => 'Pediatrician approved', 'us' => 'yes', 'others' => 'no'],
-        ['feature' => 'Age 2+ safe', 'us' => 'yes', 'others' => 'no'],
-        ['feature' => 'Price per day', 'us' => '~₹20', 'others' => 'Varies'],
-    ];
-
-    $featuresHeading = old('features_heading', $featProduct?->features_heading ?? "WHAT'S NOT IN IT");
-    $featuresTitle = old('features_title', $featProduct?->features_title ?? 'Pure as<br><span class="acc">Nature Intended</span> 🍃');
-    $featuresSubtitle = old('features_subtitle', $featProduct?->features_subtitle ?? "We obsessed over every ingredient that goes in — and even more over what we keep OUT. Because your child's body deserves only the best.");
+    $featuresHeading = old('features_heading', $featProduct?->features_heading ?? '');
+    $featuresTitle = old('features_title', $featProduct?->features_title ?? '');
+    $featuresSubtitle = old('features_subtitle', $featProduct?->features_subtitle ?? '');
 
     $savedFeaturesItems = $featProduct?->features_items;
-    $featuresItems = old('features_items', is_array($savedFeaturesItems) && count($savedFeaturesItems) > 0 ? $savedFeaturesItems : $defaultFeaturesItems);
+    $featuresItems = old('features_items', is_array($savedFeaturesItems) ? $savedFeaturesItems : []);
 
-    $featuresComparisonTitle = old('features_comparison_title', $featProduct?->features_comparison_title ?? 'NutriBuddy vs. Other Brands');
+    $featuresComparisonTitle = old('features_comparison_title', $featProduct?->features_comparison_title ?? '');
     $savedComparisonRows = $featProduct?->features_comparison_rows;
-    $featuresComparisonRows = old('features_comparison_rows', is_array($savedComparisonRows) && count($savedComparisonRows) > 0 ? $savedComparisonRows : $defaultComparisonRows);
+    $featuresComparisonRows = old('features_comparison_rows', is_array($savedComparisonRows) ? $savedComparisonRows : []);
 
     $featureAssetUrl = function (?string $path, ?string $fallback = null): ?string {
         $path = trim((string) $path);
@@ -104,8 +75,7 @@
                 @foreach ($featuresItems as $fIndex => $fItem)
                     @php
                         $itemIcon = $fItem['icon'] ?? '';
-                        $itemFallback = $defaultFeaturesItems[$fIndex % count($defaultFeaturesItems)]['icon'] ?? 'img/vegan-1.png';
-                        $resolvedIcon = $featureAssetUrl($itemIcon, $itemFallback);
+                        $resolvedIcon = $featureAssetUrl($itemIcon);
                     @endphp
                     <div class='feature-item-row border rounded-3 p-16 mb-16 bg-white shadow-sm'>
                         <input type='hidden' name='features_items[{{ $fIndex }}][icon]' class='feature-item-icon-input' value='{{ $itemIcon }}'>
