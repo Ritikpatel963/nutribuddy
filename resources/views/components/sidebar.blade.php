@@ -103,6 +103,10 @@
                                 class="ri-circle-fill circle-icon text-success-main w-auto"></i> Combo Packs</a>
                     </li>
                     <li>
+                        <a href="{{ route('admin.ecommerce.inventory.index') }}"><i
+                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Inventory &amp; Batches</a>
+                    </li>
+                    <li>
                         <a href="{{ route('admin.ecommerce.products.trash') }}"><i
                                 class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Product Trash</a>
                     </li>

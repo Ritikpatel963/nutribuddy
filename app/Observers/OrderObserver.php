@@ -6,6 +6,7 @@ use App\Jobs\CancelShiprocketOrder;
 use App\Jobs\PushOrderToShiprocket;
 use App\Jobs\SendOrderNotification;
 use App\Models\Order;
+use App\Services\InventoryBatchService;
 use App\Services\StockService;
 use App\Support\NotificationEvents;
 
@@ -44,8 +45,9 @@ class OrderObserver
         if ($isPrepaidPaid || $isCodConfirmed) {
             PushOrderToShiprocket::dispatch($order);
         }
-        // If order status changed to 'cancelled', return stock for all items
+        // If order status changed to 'cancelled', return stock & release any batch allocations/holds
         if ($order->wasChanged('status') && $order->status === 'cancelled') {
+            app(InventoryBatchService::class)->releaseOrderAllocations($order);
             foreach ($order->items as $item) {
                 $this->stockService->returnStock($item);
             }
@@ -75,8 +77,9 @@ class OrderObserver
      */
     public function deleted(Order $order): void
     {
-        // If order is deleted, we should return the stock (unless it was already cancelled)
+        // If order is deleted, release allocated batches and return stock (unless already cancelled)
         if ($order->status !== 'cancelled') {
+            app(InventoryBatchService::class)->releaseOrderAllocations($order);
             foreach ($order->items as $item) {
                 $this->stockService->returnStock($item);
             }

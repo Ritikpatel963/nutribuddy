@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\Ecommerce\UpdateOrderStatusRequest;
 use App\Mail\OrderStatusUpdatedMail;
 use App\Models\Order;
 use App\Services\Ecommerce\OrderWorkflowService;
+use App\Services\InventoryBatchService;
 use App\Services\Notifications\OrderNotificationService;
 use App\Support\OrderFlow;
 use Illuminate\Http\RedirectResponse;
@@ -68,15 +69,17 @@ class OrderController extends Controller
         ]), $filename);
     }
 
-    public function show(Order $order): View
+    public function show(Order $order, InventoryBatchService $batchService): View
     {
-        $order->load(['items.product', 'items.productVariant', 'payments', 'statusHistories.updatedBy']);
+        $order->load(['items.product', 'items.productVariant', 'payments', 'statusHistories.updatedBy', 'batchAllocations']);
 
         return view('admin.ecommerce.orders.show', [
             'order' => $order,
             'statuses' => OrderFlow::ORDER_STATUSES,
             'paymentStatuses' => OrderFlow::PAYMENT_STATUSES,
             'fulfillmentStatuses' => OrderFlow::FULFILLMENT_STATUSES,
+            'batchRequirements' => $batchService->expandOrderAllocationRequirements($order),
+            'batchStatus' => $batchService->hasCompleteBatchAllocations($order),
         ]);
     }
 

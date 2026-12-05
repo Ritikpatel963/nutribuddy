@@ -7,11 +7,21 @@ use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\PricingService;
+use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class CartService
 {
+    public function __construct(
+        private readonly ?StockService $stockService = null
+    ) {}
+
+    private function stock(): StockService
+    {
+        return $this->stockService ?? app(StockService::class);
+    }
+
     public function contents(Request $request, PricingService $pricingService): array
     {
         $cart = $this->resolveUserCart($request);
@@ -22,16 +32,14 @@ class CartService
             'items.product.primaryImage',
             'items.product.images',
             'items.product.inventory',
+            'items.product.comboItems.childVariant.inventory',
             'items.productVariant.inventory',
         ]);
         $pricing = $pricingService->calculate($cart->items);
 
         $cart->items->each(function ($item) {
-            $inventory = $item->product_variant_id
-                ? ($item->productVariant?->inventory ?? $item->product?->inventory)
-                : $item->product?->inventory;
-            $item->available_stock = $inventory?->track_stock
-                ? max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty)
+            $item->available_stock = $item->product
+                ? $this->stock()->availableQuantityForProduct($item->product, $item->productVariant)
                 : null;
         });
 
@@ -63,14 +71,14 @@ class CartService
 
             if ($item) {
                 $newQuantity = (int) $matchingItems->sum('quantity') + $quantity;
-                $this->assertInventoryForQuantity($product->id, $variantId, $newQuantity);
+                $this->assertCartInventoryWithChange($cart, $item->id, $product->id, $variantId, $newQuantity);
                 $item->update(['product_variant_id' => $variantId, 'quantity' => $newQuantity]);
                 $duplicateIds = $matchingItems->where('id', '!=', $item->id)->pluck('id');
                 if ($duplicateIds->isNotEmpty()) {
                     $cart->items()->whereIn('id', $duplicateIds)->delete();
                 }
             } else {
-                $this->assertInventoryForQuantity($product->id, $variantId, $quantity);
+                $this->assertCartInventoryWithChange($cart, null, $product->id, $variantId, $quantity);
                 $cart->items()->create([
                     'product_id' => $product->id,
                     'product_variant_id' => $variantId,
@@ -88,7 +96,7 @@ class CartService
             $cart = $this->resolveUserCart($request);
             Cart::whereKey($cart->id)->lockForUpdate()->first();
             $item = $cart->items()->lockForUpdate()->findOrFail($itemId);
-            $this->assertInventoryForQuantity($item->product_id, $item->product_variant_id, $quantity);
+            $this->assertCartInventoryWithChange($cart, $item->id, $item->product_id, $item->product_variant_id, $quantity);
             $item->update(['quantity' => $quantity]);
 
             return $cart;
@@ -166,42 +174,62 @@ class CartService
         $cart->unsetRelation('items');
     }
 
-    private function assertInventoryForQuantity(int $productId, ?int $variantId, int $requestedQuantity): void
-    {
-        $inventory = Inventory::where('product_id', $productId)
-            ->when($variantId, fn ($q) => $q->where('product_variant_id', $variantId), fn ($q) => $q->whereNull('product_variant_id'))
-            ->first();
-        if ($inventory && $inventory->track_stock) {
-            $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
-            abort_if($available < $requestedQuantity, 422, 'Requested quantity is not available in stock.');
-        }
+    /**
+     * Validates aggregated inventory demand across all cart items (expanding virtual combos cleanly).
+     */
+    private function assertCartInventoryWithChange(
+        Cart $cart,
+        ?int $replacingItemId,
+        int $productId,
+        ?int $variantId,
+        int $targetQuantity
+    ): void {
+        $cart->loadMissing('items.product.comboItems.childVariant');
 
-        $product = Product::with('comboItems.childVariant')->find($productId);
-        if (! $product || ! $product->is_combo) {
-            return;
-        }
+        $skuDemands = [];
+        $accumulateSku = function (int $pId, ?int $vId, int $qty, string $label) use (&$skuDemands): void {
+            $key = $pId.':'.($vId ?? 'base');
+            if (! isset($skuDemands[$key])) {
+                $skuDemands[$key] = ['product_id' => $pId, 'variant_id' => $vId, 'qty' => 0, 'label' => $label];
+            }
+            $skuDemands[$key]['qty'] += $qty;
+        };
 
-        foreach ($product->comboItems as $comboItem) {
-            $childVariant = $comboItem->childVariant;
-            if (! $childVariant) {
-                continue;
+        $collectLine = function (int $pId, ?int $vId, int $qty) use ($accumulateSku): void {
+            $product = Product::with('comboItems.childVariant')->find($pId);
+            if ($product && $product->is_combo && $product->comboItems->isNotEmpty()) {
+                foreach ($product->comboItems as $comboItem) {
+                    $childVariant = $comboItem->childVariant;
+                    if (! $childVariant) {
+                        continue;
+                    }
+                    $accumulateSku(
+                        (int) $childVariant->product_id,
+                        (int) $childVariant->id,
+                        max(1, (int) $comboItem->quantity) * $qty,
+                        "Item '{$childVariant->name}' in this combo does not have enough stock."
+                    );
+                }
+
+                return;
             }
 
-            $requiredChildQty = max(1, (int) $comboItem->quantity) * $requestedQuantity;
-            $childInventory = Inventory::where('product_id', $childVariant->product_id)
-                ->where('product_variant_id', $childVariant->id)
-                ->first()
-                ?? Inventory::where('product_id', $childVariant->product_id)
-                    ->whereNull('product_variant_id')
-                    ->first();
+            $accumulateSku($pId, $vId, $qty, 'Requested quantity is not available in stock.');
+        };
 
-            if ($childInventory && $childInventory->track_stock) {
-                $childAvailable = max(0, (int) $childInventory->stock_qty - (int) $childInventory->reserved_qty);
-                abort_if(
-                    $childAvailable < $requiredChildQty,
-                    422,
-                    "Item '{$childVariant->name}' in this combo does not have enough stock."
-                );
+        foreach ($cart->items as $existingItem) {
+            if ($replacingItemId !== null && (int) $existingItem->id === $replacingItemId) {
+                continue;
+            }
+            $collectLine((int) $existingItem->product_id, $existingItem->product_variant_id ? (int) $existingItem->product_variant_id : null, (int) $existingItem->quantity);
+        }
+
+        $collectLine($productId, $variantId, $targetQuantity);
+
+        foreach ($skuDemands as $demand) {
+            $available = $this->stock()->availableQuantityForSku($demand['product_id'], $demand['variant_id']);
+            if ($available !== null && $available < $demand['qty']) {
+                abort(422, $demand['label']);
             }
         }
     }

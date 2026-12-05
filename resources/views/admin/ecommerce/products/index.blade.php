@@ -100,6 +100,11 @@
                                         <small class="text-xs {{ ($product->inventory?->stock_qty ?? 0) > 10 ? 'text-success-main' : 'text-danger-main' }} fw-bold">
                                             Stock: {{ $product->inventory?->stock_qty ?? 0 }}
                                         </small>
+                                        @if(!$product->is_combo)
+                                            <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="text-xs text-primary-600 text-decoration-underline">
+                                                Manage Batches
+                                            </a>
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="text-end">

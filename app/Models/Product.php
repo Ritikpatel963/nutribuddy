@@ -158,6 +158,11 @@ class Product extends Model
         return $this->hasOne(Inventory::class);
     }
 
+    public function batches(): HasMany
+    {
+        return $this->hasMany(InventoryBatch::class);
+    }
+
     public function reviews(): HasMany
     {
         return $this->hasMany(ProductReview::class);

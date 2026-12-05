@@ -70,16 +70,24 @@ class ProductVariantService
         ]);
 
         if ($hasStock) {
-            Inventory::updateOrCreate(
-                ['product_variant_id' => $variant->id],
-                [
-                    'product_id' => $variant->product_id,
-                    'track_stock' => (bool) ($data['track_stock'] ?? false),
-                    'stock_qty' => $data['stock_qty'],
+            $existingInventory = Inventory::where('product_variant_id', $variant->id)->first();
+            if ($existingInventory && $existingInventory->is_batch_tracked) {
+                $existingInventory->update([
+                    'track_stock' => (bool) ($data['track_stock'] ?? true),
                     'low_stock_threshold' => $data['low_stock_threshold'] ?? 5,
-                    'is_in_stock' => (bool) ($data['is_in_stock'] ?? false),
-                ]
-            );
+                ]);
+            } else {
+                Inventory::updateOrCreate(
+                    ['product_variant_id' => $variant->id],
+                    [
+                        'product_id' => $variant->product_id,
+                        'track_stock' => (bool) ($data['track_stock'] ?? false),
+                        'stock_qty' => $data['stock_qty'],
+                        'low_stock_threshold' => $data['low_stock_threshold'] ?? 5,
+                        'is_in_stock' => (bool) ($data['is_in_stock'] ?? false),
+                    ]
+                );
+            }
         }
     }
 

@@ -51,6 +51,11 @@ class ProductVariant extends Model
         return $this->hasOne(Inventory::class);
     }
 
+    public function batches(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(InventoryBatch::class, 'product_variant_id');
+    }
+
     public function comboItems(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(ProductComboItem::class, 'child_variant_id');
