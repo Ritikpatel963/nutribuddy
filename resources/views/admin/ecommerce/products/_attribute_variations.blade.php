@@ -27,6 +27,7 @@
                 'compare_at_price' => $variant->compare_at_price,
                 'cost_price' => $variant->cost_price,
                 'stock_qty' => $variant->inventory?->stock_qty ?? 0,
+                'active_batches_count' => $variant->active_batches_count,
                 'track_stock' => $variant->inventory?->track_stock ?? true,
                 'is_in_stock' => $variant->inventory?->is_in_stock ?? true,
                 'is_default' => $variant->is_default,
@@ -550,6 +551,7 @@
             const compareAtPrice = variation.compare_at_price ?? document.querySelector('input[name="compare_at_price"]')?.value ?? '';
             const costPrice = variation.cost_price ?? '';
             const stockQty = variation.stock_qty ?? 0;
+            const activeBatchesCount = variation.active_batches_count ?? 0;
 
             const isAllowed = isVariationAllowed(attributes);
             const isActive = variation.is_active !== false && isAllowed;
@@ -593,10 +595,13 @@
                             <input type="number" step="0.01" min="0" name="variations[${index}][price]" class="form-control" value="${escapeHtml(price)}" required>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-bold">Stock Quantity</label>
-                            <input type="hidden" name="variations[${index}][track_stock]" value="0">
-                            <input type="hidden" name="variations[${index}][is_in_stock]" value="0">
-                            <input type="number" min="0" name="variations[${index}][stock_qty]" class="form-control" value="${escapeHtml(stockQty)}">
+                            <label class="form-label fw-bold">Combined Batch Stock (Read-Only)</label>
+                            <input type="hidden" name="variations[${index}][track_stock]" value="1">
+                            <input type="hidden" name="variations[${index}][is_in_stock]" value="${Number(stockQty) > 0 ? 1 : 0}">
+                            <div class="form-control bg-light d-flex justify-content-between align-items-center">
+                                <strong>${escapeHtml(stockQty)} units</strong>
+                                <span class="badge bg-info-focus text-info-main">${escapeHtml(activeBatchesCount)} active batch(es)</span>
+                            </div>
                         </div>
                         <div class="col-md-8">
                             <label class="form-label fw-bold">Variation Settings</label>

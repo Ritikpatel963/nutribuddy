@@ -19,7 +19,7 @@ class ProductVariantController extends Controller
     public function index(): View
     {
         return view('admin.ecommerce.variants.index', [
-            'variants' => ProductVariant::with(['product', 'inventory'])->latest()->get(),
+            'variants' => ProductVariant::with(['product', 'inventory', 'batches.manufacturingBatch'])->latest()->get(),
             'products' => Product::where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }

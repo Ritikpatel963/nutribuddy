@@ -17,6 +17,7 @@ class InventoryBatch extends Model
     use HasFactory;
 
     protected $fillable = [
+        'manufacturing_batch_id',
         'product_id',
         'product_variant_id',
         'batch_no',
@@ -43,6 +44,11 @@ class InventoryBatch extends Model
         ];
     }
 
+    public function manufacturingBatch(): BelongsTo
+    {
+        return $this->belongsTo(ManufacturingBatch::class, 'manufacturing_batch_id');
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
@@ -65,7 +71,11 @@ class InventoryBatch extends Model
 
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where('is_active', true);
+        return $query->where('is_active', true)
+            ->where(function (Builder $q) {
+                $q->whereNull('manufacturing_batch_id')
+                    ->orWhereHas('manufacturingBatch', fn (Builder $mq) => $mq->where('is_active', true));
+            });
     }
 
     public function scopeNotExpired(Builder $query, int $minShelfDays = 0): Builder
@@ -96,6 +106,19 @@ class InventoryBatch extends Model
         }
 
         return $this->expiry_date->copy()->startOfDay()->lte(Carbon::today()->addDays(max(0, $minShelfDays)));
+    }
+
+    public function isEffectivelyActive(): bool
+    {
+        if (! $this->is_active) {
+            return false;
+        }
+
+        if ($this->manufacturing_batch_id) {
+            return (bool) ($this->manufacturingBatch?->is_active ?? true);
+        }
+
+        return true;
     }
 
     public function isExpiringSoon(int $days = 30): bool

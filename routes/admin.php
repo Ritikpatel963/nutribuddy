@@ -152,6 +152,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::resource('ingredients', AdminIngredientController::class)->only(['index', 'show']);
         Route::resource('variants', AdminProductVariantController::class)->only(['index', 'show']);
         Route::get('inventory', [AdminInventoryController::class, 'index'])->name('inventory.index');
+        Route::get('inventory/masters/{manufacturingBatch}', [AdminInventoryController::class, 'showMasterBatch'])->name('inventory.masters.show');
         Route::get('inventory/batches/{batch}', [AdminInventoryController::class, 'showBatch'])->name('inventory.batches.show');
         Route::resource('tax-rates', AdminTaxRateController::class)->only(['index', 'show']);
     });
@@ -178,6 +179,10 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::resource('ingredients', AdminIngredientController::class)->except(['index', 'show']);
         Route::resource('variants', AdminProductVariantController::class)->except(['index', 'show']);
         Route::patch('variants/{variant}/inventory', [AdminProductVariantController::class, 'updateInventory'])->name('variants.inventory.update');
+        Route::post('inventory/masters', [AdminInventoryController::class, 'storeMasterBatch'])->name('inventory.masters.store');
+        Route::put('inventory/masters/{manufacturingBatch}', [AdminInventoryController::class, 'updateMasterBatch'])->name('inventory.masters.update');
+        Route::patch('inventory/masters/{manufacturingBatch}/toggle', [AdminInventoryController::class, 'toggleMasterStatus'])->name('inventory.masters.toggle');
+        Route::delete('inventory/masters/{manufacturingBatch}', [AdminInventoryController::class, 'destroyMasterBatch'])->name('inventory.masters.destroy');
         Route::post('inventory/batches', [AdminInventoryController::class, 'storeBatch'])->name('inventory.batches.store');
         Route::put('inventory/batches/{batch}', [AdminInventoryController::class, 'updateBatch'])->name('inventory.batches.update');
         Route::patch('inventory/batches/{batch}/toggle', [AdminInventoryController::class, 'toggleBatchStatus'])->name('inventory.batches.toggle');

@@ -551,9 +551,11 @@ class ProductSectionRegressionTest extends TestCase
         ])->assertRedirect();
 
         $variant = ProductVariant::where('product_id', $product->id)->firstOrFail();
+        // Manual stock entry is disabled; variants start at 0 with batch tracking enabled until batches are inwarded.
         $this->assertDatabaseHas('inventories', [
             'product_variant_id' => $variant->id,
-            'stock_qty' => 7,
+            'stock_qty' => 0,
+            'is_batch_tracked' => 1,
             'track_stock' => 1,
         ]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'product_type' => 'variable']);
@@ -576,7 +578,11 @@ class ProductSectionRegressionTest extends TestCase
 
         $product = Product::where('name', 'Daily Vitamin')->firstOrFail();
         $this->assertDatabaseHas('products', ['id' => $product->id, 'slug' => 'daily-vitamin']);
-        $this->assertDatabaseHas('inventories', ['product_id' => $product->id, 'stock_qty' => 8]);
+        $this->assertDatabaseHas('inventories', [
+            'product_id' => $product->id,
+            'stock_qty' => 0,
+            'is_batch_tracked' => 1,
+        ]);
     }
 
     public function test_admin_can_update_a_product_without_changing_its_route_contract(): void

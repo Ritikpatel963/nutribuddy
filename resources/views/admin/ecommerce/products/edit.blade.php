@@ -106,11 +106,15 @@
                             </div>
                             
                             <div class="col-md-6" id="parentStockGroup">
-                                <label class="form-label fw-bold">Current Stock Quantity <span class="text-danger">*</span></label>
+                                <label class="form-label fw-bold">Combined Available Batch Stock (Read-Only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="number" name="stock_qty" id="productStockInput" value="{{ old('stock_qty', $product->inventory?->stock_qty ?? 0) }}" class="form-control" min="0">
+                                    <input type="number" id="productStockInput" value="{{ $product->inventory?->stock_qty ?? 0 }}" class="form-control bg-light fw-bold" readonly>
+                                    <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="btn btn-outline-primary">
+                                        Manage / Add Batches
+                                    </a>
                                 </div>
+                                <small class="text-muted">Automatically combined from active non-expired batches. Manual stock entry is disabled.</small>
                             </div>
 
                             <div class="col-md-6">

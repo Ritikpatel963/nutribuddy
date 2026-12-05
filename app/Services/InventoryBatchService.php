@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Inventory;
 use App\Models\InventoryBatch;
+use App\Models\ManufacturingBatch;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemBatchAllocation;
@@ -29,60 +30,276 @@ class InventoryBatchService
         return max(0, (int) Setting::get('inventory_min_dispatch_shelf_days', 0));
     }
 
-    /** Creates a physical batch lot and updates sellable inventory aggregate. */
-    public function createBatch(array $data, int $adminId): InventoryBatch
+    /**
+     * Creates a new multi-product ManufacturingBatch (or appends new SKUs to an existing one)
+     * and synchronizes sellable stock for every included product/variant.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function createOrAppendManufacturingBatch(array $data, int $adminId): ManufacturingBatch
     {
-        return DB::transaction(function () use ($data, $adminId): InventoryBatch {
-            $productId = (int) $data['product_id'];
-            $variantId = isset($data['product_variant_id']) && $data['product_variant_id'] !== ''
-                ? (int) $data['product_variant_id']
-                : $this->resolveDefaultVariantId($productId);
+        return DB::transaction(function () use ($data, $adminId): ManufacturingBatch {
+            $existingMasterId = ! empty($data['existing_batch_id']) ? (int) $data['existing_batch_id'] : null;
 
-            if ($variantId !== null) {
-                ProductVariant::where('product_id', $productId)->findOrFail($variantId);
+            if ($existingMasterId) {
+                $master = ManufacturingBatch::query()->whereKey($existingMasterId)->lockForUpdate()->firstOrFail();
+            } else {
+                $batchNo = Str::upper(trim((string) $data['batch_no']));
+                $master = ManufacturingBatch::query()->where('batch_no', $batchNo)->lockForUpdate()->first();
+
+                if ($master) {
+                    if (empty($data['append_existing'])) {
+                        throw ValidationException::withMessages([
+                            'batch_no' => ["Batch '{$batchNo}' already exists. Select 'Add to Existing Batch' to inward additional products into it."],
+                        ]);
+                    }
+                } else {
+                    $master = ManufacturingBatch::create([
+                        'batch_no' => $batchNo,
+                        'mfg_date' => $data['mfg_date'],
+                        'default_expiry_date' => $data['default_expiry_date'],
+                        'manufacturer_name' => trim((string) $data['manufacturer_name']),
+                        'is_active' => (bool) ($data['is_active'] ?? true),
+                        'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
+                        'created_by' => $adminId,
+                    ]);
+                }
             }
 
-            $batchNo = Str::upper(trim((string) $data['batch_no']));
+            $touchedSkus = [];
+            foreach ($data['items'] ?? [] as $index => $itemData) {
+                $batchLine = $this->attachSkuToMasterBatch($master, $itemData, $adminId, (string) $index);
+                $touchedSkus[$this->componentKey((int) $batchLine->product_id, $batchLine->product_variant_id ? (int) $batchLine->product_variant_id : null)] = [
+                    (int) $batchLine->product_id,
+                    $batchLine->product_variant_id ? (int) $batchLine->product_variant_id : null,
+                ];
+            }
 
-            $duplicate = InventoryBatch::query()
-                ->where('product_id', $productId)
-                ->when(
-                    $variantId !== null,
-                    fn ($q) => $q->where('product_variant_id', $variantId),
-                    fn ($q) => $q->whereNull('product_variant_id')
-                )
-                ->where('batch_no', $batchNo)
+            foreach ($touchedSkus as [$prodId, $varId]) {
+                $this->recalculateSellableStock($prodId, $varId);
+            }
+
+            return $master->fresh('items');
+        });
+    }
+
+    /** Creates a single SKU batch lot (backed by a ManufacturingBatch master header). */
+    public function createBatch(array $data, int $adminId): InventoryBatch
+    {
+        $batchNo = Str::upper(trim((string) $data['batch_no']));
+        $master = $this->createOrAppendManufacturingBatch([
+            'batch_no' => $batchNo,
+            'mfg_date' => $data['mfg_date'],
+            'default_expiry_date' => $data['expiry_date'],
+            'manufacturer_name' => $data['manufacturer_name'],
+            'is_active' => (bool) ($data['is_active'] ?? true),
+            'notes' => $data['notes'] ?? null,
+            'append_existing' => true,
+            'items' => [[
+                'product_id' => $data['product_id'],
+                'product_variant_id' => $data['product_variant_id'] ?? null,
+                'qty_received' => $data['qty_received'],
+                'expiry_date' => $data['expiry_date'],
+                'is_active' => (bool) ($data['is_active'] ?? true),
+                'notes' => $data['notes'] ?? null,
+            ]],
+        ], $adminId);
+
+        $productId = (int) $data['product_id'];
+        $variantId = isset($data['product_variant_id']) && $data['product_variant_id'] !== ''
+            ? (int) $data['product_variant_id']
+            : $this->resolveDefaultVariantId($productId);
+
+        return InventoryBatch::query()
+            ->where('manufacturing_batch_id', $master->id)
+            ->where('product_id', $productId)
+            ->when(
+                $variantId !== null,
+                fn ($q) => $q->where('product_variant_id', $variantId),
+                fn ($q) => $q->whereNull('product_variant_id')
+            )
+            ->firstOrFail();
+    }
+
+    /** Updates shared ManufacturingBatch header fields & optional child SKU quantities, keeping allocations intact. */
+    public function updateManufacturingBatch(ManufacturingBatch $master, array $data): ManufacturingBatch
+    {
+        return DB::transaction(function () use ($master, $data): ManufacturingBatch {
+            $lockedMaster = ManufacturingBatch::query()->whereKey($master->id)->lockForUpdate()->firstOrFail();
+
+            $newBatchNo = Str::upper(trim((string) $data['batch_no']));
+            $duplicateMaster = ManufacturingBatch::query()
+                ->where('batch_no', $newBatchNo)
+                ->where('id', '!=', $lockedMaster->id)
                 ->lockForUpdate()
                 ->exists();
 
-            if ($duplicate) {
+            if ($duplicateMaster) {
                 throw ValidationException::withMessages([
-                    'batch_no' => ["Batch '{$batchNo}' already exists for this product/variant."],
+                    'batch_no' => ["Batch '{$newBatchNo}' already exists."],
                 ]);
             }
 
-            $qtyReceived = (int) $data['qty_received'];
-
-            $batch = InventoryBatch::create([
-                'product_id' => $productId,
-                'product_variant_id' => $variantId,
-                'batch_no' => $batchNo,
+            $lockedMaster->update([
+                'batch_no' => $newBatchNo,
                 'mfg_date' => $data['mfg_date'],
-                'expiry_date' => $data['expiry_date'],
+                'default_expiry_date' => $data['default_expiry_date'],
                 'manufacturer_name' => trim((string) $data['manufacturer_name']),
-                'qty_received' => $qtyReceived,
-                'qty_available' => $qtyReceived,
-                'qty_allocated' => 0,
-                'is_active' => (bool) ($data['is_active'] ?? true),
+                'is_active' => isset($data['is_active']) ? (bool) $data['is_active'] : $lockedMaster->is_active,
                 'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
-                'created_by' => $adminId,
             ]);
 
-            $this->ensureBatchTrackedInventory($productId, $variantId);
-            $this->recalculateSellableStock($productId, $variantId);
+            $touchedSkus = [];
+            $childBatches = InventoryBatch::query()
+                ->where('manufacturing_batch_id', $lockedMaster->id)
+                ->lockForUpdate()
+                ->get();
 
-            return $batch->fresh();
+            foreach ($childBatches as $child) {
+                $child->update([
+                    'batch_no' => $lockedMaster->batch_no,
+                    'mfg_date' => $lockedMaster->mfg_date,
+                    'manufacturer_name' => $lockedMaster->manufacturer_name,
+                ]);
+                $touchedSkus[$this->componentKey((int) $child->product_id, $child->product_variant_id ? (int) $child->product_variant_id : null)] = [
+                    (int) $child->product_id,
+                    $child->product_variant_id ? (int) $child->product_variant_id : null,
+                ];
+            }
+
+            foreach ($touchedSkus as [$prodId, $varId]) {
+                $this->recalculateSellableStock($prodId, $varId);
+            }
+
+            return $lockedMaster->fresh('items');
         });
+    }
+
+    /** Master batch recall/quarantine toggle: immediately affects every SKU produced in that batch. */
+    public function toggleMasterStatus(ManufacturingBatch $master, bool $active): ManufacturingBatch
+    {
+        return DB::transaction(function () use ($master, $active): ManufacturingBatch {
+            $lockedMaster = ManufacturingBatch::query()->whereKey($master->id)->lockForUpdate()->firstOrFail();
+            $lockedMaster->update(['is_active' => $active]);
+
+            $children = InventoryBatch::query()
+                ->where('manufacturing_batch_id', $lockedMaster->id)
+                ->lockForUpdate()
+                ->get();
+
+            $touchedSkus = [];
+            foreach ($children as $child) {
+                $child->update(['is_active' => $active]);
+                $touchedSkus[$this->componentKey((int) $child->product_id, $child->product_variant_id ? (int) $child->product_variant_id : null)] = [
+                    (int) $child->product_id,
+                    $child->product_variant_id ? (int) $child->product_variant_id : null,
+                ];
+            }
+
+            foreach ($touchedSkus as [$prodId, $varId]) {
+                $this->recalculateSellableStock($prodId, $varId);
+            }
+
+            return $lockedMaster->fresh('items');
+        });
+    }
+
+    /** Deletes an entire ManufacturingBatch only if none of its SKU lines were ever allocated to orders. */
+    public function deleteManufacturingBatch(ManufacturingBatch $master): void
+    {
+        DB::transaction(function () use ($master): void {
+            $lockedMaster = ManufacturingBatch::query()->whereKey($master->id)->lockForUpdate()->firstOrFail();
+            $children = InventoryBatch::query()
+                ->where('manufacturing_batch_id', $lockedMaster->id)
+                ->lockForUpdate()
+                ->get();
+
+            $hasAllocations = $children->contains(
+                fn (InventoryBatch $b) => (int) $b->qty_allocated > 0 || $b->allocations()->exists()
+            );
+
+            if ($hasAllocations) {
+                throw ValidationException::withMessages([
+                    'batch' => ["Cannot delete batch '{$lockedMaster->batch_no}' because one or more products in it have order allocation history. Quarantine it instead."],
+                ]);
+            }
+
+            $touchedSkus = $children->map(fn (InventoryBatch $b) => [
+                (int) $b->product_id,
+                $b->product_variant_id ? (int) $b->product_variant_id : null,
+            ])->all();
+
+            $lockedMaster->delete();
+
+            foreach ($touchedSkus as [$prodId, $varId]) {
+                $this->recalculateSellableStock($prodId, $varId);
+            }
+        });
+    }
+
+    /** Attaches one product/variant line item into an existing locked ManufacturingBatch header. */
+    private function attachSkuToMasterBatch(
+        ManufacturingBatch $master,
+        array $itemData,
+        int $adminId,
+        string $rowIndex
+    ): InventoryBatch {
+        $productId = (int) $itemData['product_id'];
+        $variantId = isset($itemData['product_variant_id']) && $itemData['product_variant_id'] !== ''
+            ? (int) $itemData['product_variant_id']
+            : $this->resolveDefaultVariantId($productId);
+
+        if ($variantId !== null) {
+            ProductVariant::where('product_id', $productId)->findOrFail($variantId);
+        }
+
+        $duplicate = InventoryBatch::query()
+            ->where('product_id', $productId)
+            ->when(
+                $variantId !== null,
+                fn ($q) => $q->where('product_variant_id', $variantId),
+                fn ($q) => $q->whereNull('product_variant_id')
+            )
+            ->where('batch_no', $master->batch_no)
+            ->lockForUpdate()
+            ->exists();
+
+        if ($duplicate) {
+            throw ValidationException::withMessages([
+                "items.{$rowIndex}.product_variant_id" => ["This product/variant is already listed inside batch '{$master->batch_no}'."],
+            ]);
+        }
+
+        $qtyReceived = (int) $itemData['qty_received'];
+        $expiryDate = ! empty($itemData['expiry_date'])
+            ? $itemData['expiry_date']
+            : $master->default_expiry_date?->toDateString();
+
+        if ($master->mfg_date && $expiryDate && Carbon::parse($expiryDate)->lte($master->mfg_date)) {
+            throw ValidationException::withMessages([
+                "items.{$rowIndex}.expiry_date" => ["Expiry Date must be later than Manufacturing Date ({$master->mfg_date->format('d M Y')})."],
+            ]);
+        }
+
+        $batch = InventoryBatch::create([
+            'manufacturing_batch_id' => $master->id,
+            'product_id' => $productId,
+            'product_variant_id' => $variantId,
+            'batch_no' => $master->batch_no,
+            'mfg_date' => $master->mfg_date?->toDateString(),
+            'expiry_date' => $expiryDate,
+            'manufacturer_name' => $master->manufacturer_name,
+            'qty_received' => $qtyReceived,
+            'qty_available' => $qtyReceived,
+            'qty_allocated' => 0,
+            'is_active' => isset($itemData['is_active']) ? (bool) $itemData['is_active'] : (bool) $master->is_active,
+            'notes' => isset($itemData['notes']) && trim((string) $itemData['notes']) !== '' ? trim((string) $itemData['notes']) : null,
+            'created_by' => $adminId,
+        ]);
+
+        $this->ensureBatchTrackedInventory($productId, $variantId);
+
+        return $batch;
     }
 
     /** Updates batch provenance and quantities without breaking existing order allocations. */
@@ -175,7 +392,7 @@ class InventoryBatchService
                 $inventory = $this->lockInventoryRow($productId, $variantId);
                 if ($inventory) {
                     $inventory->update([
-                        'is_batch_tracked' => false,
+                        'is_batch_tracked' => true,
                         'unallocated_batch_qty' => 0,
                         'stock_qty' => 0,
                         'is_in_stock' => false,
@@ -449,7 +666,7 @@ class InventoryBatchService
                         ]);
                     }
 
-                    if (! $batch->is_active) {
+                    if (! $batch->isEffectivelyActive()) {
                         throw ValidationException::withMessages([
                             "allocations.{$itemId}.{$componentKey}" => ["Batch {$batch->batch_no} is quarantined/inactive and cannot be used for processing."],
                         ]);
@@ -625,8 +842,8 @@ class InventoryBatchService
                             break;
                         }
 
-                        $batch = InventoryBatch::query()->whereKey($allocation->inventory_batch_id)->lockForUpdate()->first();
-                        if (! $batch || ! $batch->is_active || $batch->isExpired($minShelf)) {
+                        $batch = InventoryBatch::query()->with('manufacturingBatch')->whereKey($allocation->inventory_batch_id)->lockForUpdate()->first();
+                        if (! $batch || ! $batch->isEffectivelyActive() || $batch->isExpired($minShelf)) {
                             continue;
                         }
 
@@ -755,6 +972,7 @@ class InventoryBatchService
             ->values();
 
         $allBatches = InventoryBatch::query()
+            ->with('manufacturingBatch:id,is_active')
             ->where('product_id', $componentProductId)
             ->when(
                 $componentVariantId !== null,
@@ -777,7 +995,7 @@ class InventoryBatchService
         $requiresBatch = ($inventory && $inventory->is_batch_tracked) || $allBatches->isNotEmpty();
 
         $eligibleBatches = $allBatches->filter(function (InventoryBatch $batch) use ($minShelf, $activeAllocations) {
-            if (! $batch->is_active || $batch->isExpired($minShelf)) {
+            if (! $batch->isEffectivelyActive() || $batch->isExpired($minShelf)) {
                 return false;
             }
             $currentlyPicked = (int) ($activeAllocations->firstWhere('inventory_batch_id', $batch->id)?->quantity ?? 0);

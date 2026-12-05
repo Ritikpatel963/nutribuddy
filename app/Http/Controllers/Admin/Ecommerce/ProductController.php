@@ -75,7 +75,7 @@ class ProductController extends Controller
 
     public function edit(Product $product, ProductContentService $content): View
     {
-        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients']);
+        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients', 'variants.inventory', 'variants.batches.manufacturingBatch', 'inventory']);
 
         return view('admin.ecommerce.products.edit', [
             'product' => $product,

@@ -174,20 +174,22 @@ class ProductVariantSyncService
             $keptVariantIds[] = $variant->id;
 
             $existingInventory = Inventory::where('product_variant_id', $variant->id)->first();
-            if ($existingInventory && $existingInventory->is_batch_tracked) {
-                $existingInventory->update(['product_id' => $product->id]);
+            if ($existingInventory) {
+                $existingInventory->update([
+                    'product_id' => $product->id,
+                    'is_batch_tracked' => true,
+                ]);
             } else {
-                Inventory::updateOrCreate(
-                    ['product_variant_id' => $variant->id],
-                    [
-                        'product_id' => $product->id,
-                        'track_stock' => true,
-                        'stock_qty' => $variationData['stock_qty'] ?? 0,
-                        'reserved_qty' => 0,
-                        'low_stock_threshold' => 5,
-                        'is_in_stock' => (int) ($variationData['stock_qty'] ?? 0) > 0,
-                    ]
-                );
+                Inventory::create([
+                    'product_id' => $product->id,
+                    'product_variant_id' => $variant->id,
+                    'track_stock' => true,
+                    'is_batch_tracked' => true,
+                    'stock_qty' => 0,
+                    'reserved_qty' => 0,
+                    'low_stock_threshold' => 5,
+                    'is_in_stock' => false,
+                ]);
             }
         }
 

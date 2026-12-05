@@ -167,10 +167,10 @@
                             </div>
 
                             <div class="col-md-3">
-                                <label class="form-label fw-bold">Initial Virtual Stock Qty</label>
+                                <label class="form-label fw-bold">Bundle Stock (Read-Only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="number" name="stock_qty" value="{{ old('stock_qty', 100) }}" class="form-control" min="0">
+                                    <input type="text" value="Auto-computed from child batches" class="form-control bg-light text-secondary" readonly>
                                 </div>
                             </div>
 

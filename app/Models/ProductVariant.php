@@ -61,6 +61,21 @@ class ProductVariant extends Model
         return $this->hasMany(ProductComboItem::class, 'child_variant_id');
     }
 
+    /** Returns live sellable stock summed from active unexpired batches (minus unallocated order holds). */
+    public function getCombinedBatchStockAttribute(): int
+    {
+        return (int) ($this->inventory?->stock_qty ?? 0);
+    }
+
+    public function getActiveBatchesCountAttribute(): int
+    {
+        if ($this->relationLoaded('batches')) {
+            return $this->batches->filter(fn (InventoryBatch $b) => $b->is_active && ! $b->isExpired() && $b->qty_available > 0 && ($b->manufacturingBatch?->is_active ?? true))->count();
+        }
+
+        return (int) $this->batches()->active()->notExpired()->where('qty_available', '>', 0)->count();
+    }
+
     /**
      * Get the price to be displayed on storefront.
      * Includes GST if 'show_in_checkout' is false.

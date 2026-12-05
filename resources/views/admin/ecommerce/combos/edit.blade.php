@@ -182,12 +182,16 @@
                                 </div>
                             </div>
 
+                            @php
+                                $computedComboStock = app(\App\Services\StockService::class)->availableQuantityForProduct($product);
+                            @endphp
                             <div class="col-md-3">
-                                <label class="form-label fw-bold">Initial Virtual Stock Qty</label>
+                                <label class="form-label fw-bold">Available Bundle Packs (Read-Only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="number" name="stock_qty" value="{{ old('stock_qty', $product->inventory?->stock_qty ?? 100) }}" class="form-control" min="0">
+                                    <input type="text" value="{{ $computedComboStock === null ? 'Unlimited' : $computedComboStock.' pack(s)' }}" class="form-control bg-light fw-bold" readonly>
                                 </div>
+                                <small class="text-muted">Computed dynamically from child items&apos; batch stocks</small>
                             </div>
 
                             <div class="col-md-12 d-flex align-items-center gap-24 pt-2">

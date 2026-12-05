@@ -8,10 +8,15 @@
 @section('content')
     @include('admin.partials.messages')
 
-    <div class="mb-16">
+    <div class="mb-16 d-flex flex-wrap gap-2">
         <a href="{{ route('admin.ecommerce.inventory.index') }}" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
             <iconify-icon icon="lucide:arrow-left"></iconify-icon> Back to Inventory &amp; Batches
         </a>
+        @if ($batch->manufacturingBatch)
+            <a href="{{ route('admin.ecommerce.inventory.masters.show', $batch->manufacturingBatch) }}" class="btn btn-sm btn-outline-primary">
+                View Full Production Batch ({{ $batch->batch_no }})
+            </a>
+        @endif
     </div>
 
     <div class="card border-0 radius-12 mb-24">

@@ -100,13 +100,14 @@
                             </div>
 
                             <div class="col-md-6" id="parentStockGroup">
-                                <label class="form-label fw-bold">Stock Quantity <span class="text-danger">*</span></label>
+                                <label class="form-label fw-bold">Combined Batch Stock (Read-Only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><iconify-icon
                                             icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="number" name="stock_qty" id="productStockInput"
-                                        value="{{ old('stock_qty', 0) }}" class="form-control" min="0">
+                                    <input type="text" id="productStockInput" value="0 (Auto-calculated from Batches)"
+                                        class="form-control bg-light text-secondary" readonly>
                                 </div>
+                                <small class="text-muted">Inward manufacturing stock from <strong>Inventory &amp; Batches</strong> after creating this product.</small>
                             </div>
 
                             <div class="col-md-6">

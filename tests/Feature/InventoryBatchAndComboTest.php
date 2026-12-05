@@ -616,4 +616,138 @@ class InventoryBatchAndComboTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
     }
+
+    public function test_multi_product_manufacturing_batch_master_append_quarantine_and_readonly_catalog_stock(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $admin = $this->makeAdminWithPermissions(['view products', 'manage products', 'view orders', 'manage orders']);
+
+        // 1. Creating products/variants ignores manual stock_qty; stock stays 0 & batch-tracked until batches are inwarded.
+        $this->actingAs($admin, 'admin')->post(route('admin.ecommerce.products.store'), [
+            'name' => 'Multi Batch Vitamin',
+            'base_price' => 499,
+            'product_type' => 'simple',
+            'stock_qty' => 999,
+            'is_active' => 1,
+        ])->assertRedirect(route('admin.ecommerce.products.index'));
+
+        $prodA = Product::where('name', 'Multi Batch Vitamin')->firstOrFail();
+        $varA = $prodA->variants()->firstOrFail();
+        $this->assertSame(0, (int) $varA->inventory->stock_qty);
+        $this->assertTrue((bool) $varA->inventory->is_batch_tracked);
+
+        [$prodB, $varB, $invB] = $this->createProductWithVariant('Probiotic Gummies');
+        [$prodC, $varC, $invC] = $this->createProductWithVariant('Sleep Melatonin');
+
+        // 2. Create ONE Manufacturing Batch producing MULTIPLE products (varA + varB, with different expiry override on varB).
+        $defaultExpiry = now()->addMonths(12)->toDateString();
+        $overrideExpiry = now()->addMonths(8)->toDateString();
+
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.ecommerce.inventory.masters.store'), [
+                'batch_no' => 'nb-lot-dec-01',
+                'manufacturer_name' => 'NutriLabs India',
+                'mfg_date' => now()->subDays(5)->toDateString(),
+                'default_expiry_date' => $defaultExpiry,
+                'items' => [
+                    [
+                        'product_id' => $prodA->id,
+                        'product_variant_id' => $varA->id,
+                        'qty_received' => 25,
+                        'expiry_date' => $defaultExpiry,
+                    ],
+                    [
+                        'product_id' => $prodB->id,
+                        'product_variant_id' => $varB->id,
+                        'qty_received' => 40,
+                        'expiry_date' => $overrideExpiry,
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $master = \App\Models\ManufacturingBatch::where('batch_no', 'NB-LOT-DEC-01')->firstOrFail();
+        $this->assertSame(2, $master->items()->count());
+        $this->assertSame(25, (int) $varA->inventory->fresh()->stock_qty);
+        $this->assertSame(40, (int) $invB->fresh()->stock_qty);
+
+        // 3. Append a 3rd product into the existing batch reusing its header details.
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.ecommerce.inventory.masters.store'), [
+                'existing_batch_id' => $master->id,
+                'items' => [
+                    [
+                        'product_id' => $prodC->id,
+                        'product_variant_id' => $varC->id,
+                        'qty_received' => 15,
+                        'expiry_date' => $defaultExpiry,
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(3, $master->items()->count());
+        $this->assertSame(15, (int) $invC->fresh()->stock_qty);
+
+        // 4. Add a second batch for varA (10 units) -> combined stock on variant = 25 + 10 = 35!
+        app(InventoryBatchService::class)->createBatch([
+            'product_id' => $prodA->id,
+            'product_variant_id' => $varA->id,
+            'batch_no' => 'NB-LOT-DEC-02',
+            'mfg_date' => now()->subDays(2)->toDateString(),
+            'expiry_date' => now()->addMonths(14)->toDateString(),
+            'manufacturer_name' => 'NutriLabs India',
+            'qty_received' => 10,
+        ], $admin->id);
+
+        $this->assertSame(35, (int) $varA->inventory->fresh()->stock_qty);
+
+        // 5. Updating product/variant/manual inventory endpoints NEVER wipes or fakes batch stock.
+        $this->actingAs($admin, 'admin')
+            ->put(route('admin.ecommerce.products.update', $prodA), [
+                'name' => 'Multi Batch Vitamin Updated',
+                'base_price' => 499,
+                'product_type' => 'simple',
+                'stock_qty' => 999,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(35, (int) $varA->inventory->fresh()->stock_qty);
+
+        // Edit page renders read-only combined batch stock (35) and does not submit manual stock_qty.
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.edit', $prodA))
+            ->assertOk()
+            ->assertSee('Combined Available Batch Stock (Read-Only)')
+            ->assertSee('35');
+
+        // 6. Quarantining the Master Batch immediately blocks ALL 3 SKUs from NB-LOT-DEC-01
+        //    (varA drops 35 -> 10 leaving only NB-LOT-DEC-02; varB -> 0; varC -> 0).
+        $this->actingAs($admin, 'admin')
+            ->patch(route('admin.ecommerce.inventory.masters.toggle', $master))
+            ->assertRedirect();
+
+        $this->assertFalse((bool) $master->fresh()->is_active);
+        $this->assertSame(10, (int) $varA->inventory->fresh()->stock_qty);
+        $this->assertSame(0, (int) $invB->fresh()->stock_qty);
+        $this->assertSame(0, (int) $invC->fresh()->stock_qty);
+
+        // Reactivating Master Batch restores all 3 SKUs cleanly.
+        $this->actingAs($admin, 'admin')
+            ->patch(route('admin.ecommerce.inventory.masters.toggle', $master))
+            ->assertRedirect();
+
+        $this->assertSame(35, (int) $varA->inventory->fresh()->stock_qty);
+        $this->assertSame(40, (int) $invB->fresh()->stock_qty);
+        $this->assertSame(15, (int) $invC->fresh()->stock_qty);
+
+        // Master Recall view renders all 3 SKUs.
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.inventory.masters.show', $master))
+            ->assertOk()
+            ->assertSee('NB-LOT-DEC-01')
+            ->assertSee('Multi Batch Vitamin Updated')
+            ->assertSee('Probiotic Gummies')
+            ->assertSee('Sleep Melatonin');
+    }
 }

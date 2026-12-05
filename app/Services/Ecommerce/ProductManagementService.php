@@ -103,8 +103,9 @@ class ProductManagementService
                     'product_id' => $product->id,
                     'product_variant_id' => $variant->id,
                     'track_stock' => (bool) ($request->track_stock ?? true),
-                    'stock_qty' => $parentStockQty,
-                    'is_in_stock' => $parentStockQty > 0,
+                    'is_batch_tracked' => true,
+                    'stock_qty' => 0,
+                    'is_in_stock' => false,
                 ]);
             }
 
@@ -112,8 +113,9 @@ class ProductManagementService
                 'product_id' => $product->id,
                 'product_variant_id' => null,
                 'track_stock' => (bool) ($request->track_stock ?? true),
-                'stock_qty' => $parentStockQty,
-                'is_in_stock' => $parentStockQty > 0,
+                'is_batch_tracked' => ! $hasVariations,
+                'stock_qty' => 0,
+                'is_in_stock' => false,
             ]);
 
             // Handle Image Uploads
@@ -271,39 +273,38 @@ class ProductManagementService
                 $variant = $this->variants->ensureSimpleVariant($product);
 
                 $variantInv = Inventory::where('product_variant_id', $variant->id)->first();
-                if (! $variantInv || ! $variantInv->is_batch_tracked) {
-                    Inventory::updateOrCreate(
-                        ['product_variant_id' => $variant->id],
-                        [
-                            'product_id' => $product->id,
-                            'track_stock' => (bool) ($request->track_stock ?? true),
-                            'stock_qty' => $parentStockQty,
-                            'is_in_stock' => $parentStockQty > 0,
-                        ]
-                    );
+                if (! $variantInv) {
+                    Inventory::create([
+                        'product_id' => $product->id,
+                        'product_variant_id' => $variant->id,
+                        'track_stock' => (bool) ($request->track_stock ?? true),
+                        'is_batch_tracked' => true,
+                        'stock_qty' => 0,
+                        'is_in_stock' => false,
+                    ]);
                 } else {
-                    $variantInv->update(['track_stock' => (bool) ($request->track_stock ?? true)]);
+                    $variantInv->update([
+                        'track_stock' => (bool) ($request->track_stock ?? true),
+                        'is_batch_tracked' => true,
+                    ]);
                 }
             }
 
-            $anyVariantBatchTracked = Inventory::where('product_id', $product->id)
-                ->whereNotNull('product_variant_id')
-                ->where('is_batch_tracked', true)
-                ->exists();
             $mainInv = Inventory::where('product_id', $product->id)->whereNull('product_variant_id')->first();
-
-            if (! $anyVariantBatchTracked && (! $mainInv || ! $mainInv->is_batch_tracked)) {
-                Inventory::updateOrCreate(
-                    ['product_id' => $product->id, 'product_variant_id' => null],
-                    [
-                        'track_stock' => (bool) ($request->track_stock ?? true),
-                        'stock_qty' => $parentStockQty,
-                        'is_in_stock' => $parentStockQty > 0,
-                    ]
-                );
-            } elseif ($mainInv) {
+            if (! $mainInv) {
+                Inventory::create([
+                    'product_id' => $product->id,
+                    'product_variant_id' => null,
+                    'track_stock' => (bool) ($request->track_stock ?? true),
+                    'is_batch_tracked' => ! $hasVariations,
+                    'stock_qty' => 0,
+                    'is_in_stock' => false,
+                ]);
+            } else {
                 $mainInv->update(['track_stock' => (bool) ($request->track_stock ?? true)]);
             }
+
+            app(\App\Services\InventoryBatchService::class)->recalculateParentAggregate($product->id);
 
             // Update primary selection on existing gallery images if requested
             $requestedPrimaryId = $request->input('primary_image_id');
@@ -409,20 +410,20 @@ class ProductManagementService
 
     public function updateInventory(Product $product, array $validated): RedirectResponse
     {
-
-        Inventory::updateOrCreate(
+        $inventory = Inventory::firstOrCreate(
             ['product_id' => $product->id, 'product_variant_id' => null],
-            [
-                'track_stock' => (bool) ($validated['track_stock'] ?? false),
-                'stock_qty' => $validated['stock_qty'],
-                'reserved_qty' => $validated['reserved_qty'] ?? 0,
-                'low_stock_threshold' => $validated['low_stock_threshold'] ?? 5,
-                'is_in_stock' => (bool) ($validated['is_in_stock'] ?? false),
-            ]
+            ['track_stock' => true, 'is_batch_tracked' => true, 'stock_qty' => 0, 'is_in_stock' => false]
         );
+
+        $inventory->update([
+            'track_stock' => (bool) ($validated['track_stock'] ?? $inventory->track_stock),
+            'low_stock_threshold' => $validated['low_stock_threshold'] ?? $inventory->low_stock_threshold ?? 5,
+        ]);
+
+        app(\App\Services\InventoryBatchService::class)->recalculateSellableStock($product->id, null);
         $this->forgetStorefrontCatalogCache();
 
-        return back()->with('success', 'Product inventory updated successfully.');
+        return back()->with('success', 'Inventory settings saved. Stock quantities are calculated strictly from active batches.');
     }
 
     public function deleteImage(ProductImage $image): RedirectResponse

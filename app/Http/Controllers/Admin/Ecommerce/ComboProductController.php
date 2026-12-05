@@ -62,7 +62,7 @@ class ComboProductController extends Controller
 
     public function edit(Product $product, ProductContentService $content): View
     {
-        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'images']);
+        $product->load(['comboItems.childVariant.product', 'comboItems.childVariant.inventory', 'subscriptionPlans', 'images']);
 
         return view('admin.ecommerce.combos.edit', [
             'product' => $product,

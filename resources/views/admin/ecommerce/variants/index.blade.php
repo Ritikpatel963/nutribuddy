@@ -60,12 +60,9 @@
                         </div>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label">Stock Qty</label>
-                        <div class="icon-field">
-                            <span class="icon">
-                                <iconify-icon icon="solar:box-linear"></iconify-icon>
-                            </span>
-                            <input type="number" name="stock_qty" class="form-control" min="0" value="0">
+                        <label class="form-label">Batch Stock</label>
+                        <div class="form-control bg-light text-secondary-light">
+                            0 (Add Batch)
                         </div>
                     </div>
                     <div class="col-md-2 d-flex align-items-end gap-3">
@@ -126,13 +123,12 @@
                                     <div class="d-flex flex-column">
                                         <span
                                             class="text-sm fw-bold {{ ($variant->inventory?->stock_qty ?? 0) > 5 ? 'text-success-main' : 'text-danger-main' }}">
-                                            Stock: {{ $variant->inventory?->stock_qty ?? 0 }}
+                                            Batch Stock: {{ $variant->inventory?->stock_qty ?? 0 }}
                                         </span>
-                                        @if($variant->inventory?->is_in_stock)
-                                            <small class="text-secondary-light">In Stock</small>
-                                        @else
-                                            <small class="text-danger-main">Out of Stock</small>
-                                        @endif
+                                        <small class="text-secondary-light">
+                                            {{ $variant->active_batches_count }} active batch(es) ·
+                                            <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $variant->product_id]) }}" class="text-primary-600 text-decoration-underline">Batches</a>
+                                        </small>
                                     </div>
                                 </td>
                                 <td>
@@ -241,14 +237,14 @@
                             <h6>Stock Management</h6>
 
                             <div class="col-md-6">
-                                <label class="form-label">Current Stock</label>
+                                <label class="form-label">Combined Batch Stock (Read-Only)</label>
                                 <div class="icon-field">
                                     <span class="icon">
                                         <iconify-icon icon="solar:box-linear"></iconify-icon>
                                     </span>
-                                    <input type="number" name="stock_qty" id="edit_variant_stock_qty" class="form-control"
-                                        min="0" required>
+                                    <input type="text" id="edit_variant_stock_qty" class="form-control bg-light fw-bold" readonly>
                                 </div>
+                                <small class="text-secondary-light">Stock is computed strictly from active unexpired batches.</small>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Low Stock Threshold</label>
@@ -283,14 +279,6 @@
                                     <input class="form-check-input" type="checkbox" name="track_stock" value="1"
                                         id="edit_variant_track_stock">
                                     <label class="form-check-label" for="edit_variant_track_stock">Track Inventory</label>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="form-check form-switch mb-8">
-                                    <input type="hidden" name="is_in_stock" value="0">
-                                    <input class="form-check-input" type="checkbox" name="is_in_stock" value="1"
-                                        id="edit_variant_is_in_stock">
-                                    <label class="form-check-label" for="edit_variant_is_in_stock">In Stock</label>
                                 </div>
                             </div>
                         </div>
@@ -341,10 +329,9 @@
                     editModal.querySelector('#edit_variant_is_default').checked = isDefault == '1';
                     editModal.querySelector('#edit_variant_is_active').checked = isActive == '1';
 
-                    editModal.querySelector('#edit_variant_stock_qty').value = stockQty;
+                    editModal.querySelector('#edit_variant_stock_qty').value = `${stockQty} units (from batches)`;
                     editModal.querySelector('#edit_variant_low_stock_threshold').value = lowStockThreshold;
                     editModal.querySelector('#edit_variant_track_stock').checked = trackStock == '1';
-                    editModal.querySelector('#edit_variant_is_in_stock').checked = isInStock == '1';
                 });
             }
         });
