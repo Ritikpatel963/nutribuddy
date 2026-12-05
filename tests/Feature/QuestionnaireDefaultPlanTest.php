@@ -221,7 +221,7 @@ class QuestionnaireDefaultPlanTest extends TestCase
         $this->assertStringContainsString('function qzIsExclusiveChip(chip)', $qzJs);
     }
 
-    public function test_diagnosed_condition_renders_yes_no_food_dropdown_and_rarely_daily(): void
+    public function test_diagnosed_condition_renders_yes_no_text_input_and_food_frequency_and_periods_render_cleanly(): void
     {
         $diagQ = QuestionnaireQuestion::create([
             'model' => '1 Basic',
@@ -233,30 +233,61 @@ class QuestionnaireDefaultPlanTest extends TestCase
             'is_optional' => false,
         ]);
 
+        $freqQ = QuestionnaireQuestion::create([
+            'model' => '2 Plus',
+            'section' => 'D · Food Frequency',
+            'question' => 'Food-frequency snapshot',
+            'answer_type' => 'Grid (rarely→daily)',
+            'options_scale' => 'Fruit · Veg · Dal/pulses · Egg/Non-veg · Milk/curd · Junk/fried · Sugary drinks',
+            'sort_order' => 19,
+            'is_optional' => false,
+        ]);
+
+        $periodsQ = QuestionnaireQuestion::create([
+            'model' => '4 Premium',
+            'section' => 'G · History & Labs',
+            'question' => 'Periods started? (girls)',
+            'answer_type' => 'Choice',
+            'options_scale' => 'Not yet / Yes → age started',
+            'only_ask_if' => 'girl, age >= 9',
+            'sort_order' => 32,
+            'is_optional' => true,
+        ]);
+
         $newUser = User::factory()->create();
         $response = $this->actingAs($newUser)
-            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'basic']))
+            ->get(route('frontend.nutrition.questionnaire', ['plan' => 'pro']))
             ->assertOk();
 
+        // Q12: Yes/No -> text input (no food dropdown)
         $response->assertSee('id="diagYesNoRow_'.$diagQ->id.'"', false)
-            ->assertSee('id="diagFoodSelect_'.$diagQ->id.'"', false)
+            ->assertSee('id="diagTextInput_'.$diagQ->id.'"', false)
+            ->assertDontSee('id="diagFoodSelect_'.$diagQ->id.'"', false)
+            ->assertSee('data-qz-scalar="true"', false);
+
+        // Q19: Food-frequency snapshot dropdown + Rarely/Daily
+        $response->assertSee('id="foodFreqSelect_'.$freqQ->id.'"', false)
             ->assertSee('<option value="Fruit">Fruit</option>', false)
             ->assertSee('<option value="Vegetables">Vegetables</option>', false)
             ->assertSee('<option value="Dal/pulses">Dal/pulses</option>', false)
             ->assertSee('<option value="Egg/Non Veg">Egg/Non Veg</option>', false)
-            ->assertSee('id="diagFreqWrap_'.$diagQ->id.'"', false)
+            ->assertSee('id="foodFreqBtns_'.$freqQ->id.'"', false)
             ->assertSee('data-freq="Rarely"', false)
-            ->assertSee('data-freq="Daily"', false)
-            ->assertSee('data-qz-scalar="true"', false);
+            ->assertSee('data-freq="Daily"', false);
 
-        // Unrelated text questions still render as normal text inputs
-        $response->assertSee('class="qz-text-input qz-form-field"', false);
+        // Q32: Not yet / Yes -> started age input (never literal "Yes → age started")
+        $response->assertSee('id="periodsRow_'.$periodsQ->id.'"', false)
+            ->assertSee('data-val="Not yet"', false)
+            ->assertSee('data-val="Yes"', false)
+            ->assertSee('id="periodsAgeInput_'.$periodsQ->id.'"', false)
+            ->assertDontSee('Yes → age started', false);
 
-        // Backend accepts both "No" and "Yes: Fruit - Daily | Vegetables - Rarely"
+        // Backend accepts plain medical text, food-frequency string, and periods age string
         $this->actingAs($newUser)
             ->postJson(route('api.nutrition.questionnaire.submit'), [
                 'plan_slug' => 'plus',
-                'q_'.$diagQ->id => 'Yes: Fruit - Daily | Vegetables - Rarely',
+                'q_'.$diagQ->id => 'Asthma inhalers',
+                'q_'.$freqQ->id => 'Fruit - Daily | Vegetables - Rarely',
             ])
             ->assertOk()
             ->assertJsonPath('success', true);

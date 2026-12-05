@@ -72,28 +72,80 @@ function hideErr(qid) {
 }
 
 // ---------------------------------------------------------------------------
-// Conditional Yes/No + Food Dropdown + Rarely/Daily selector (Q12)
+// Conditional Yes/No -> text input for Diagnosed condition or medicine (Q12)
 // ---------------------------------------------------------------------------
 const qzDiagState = {};
 
 function qzDiagSync(qid) {
     const state = qzDiagState[qid];
     const hid = document.getElementById('hidDiag_' + qid);
-    const tagsEl = document.getElementById('diagTags_' + qid);
+    const input = document.getElementById('diagTextInput_' + qid);
     if (!state || !hid) return;
 
     if (state.choice === 'No') {
         hid.value = 'No';
-        if (tagsEl) tagsEl.innerHTML = '';
+        if (input) input.value = '';
         hideErr(qid);
         return;
     }
 
     if (state.choice !== 'Yes') {
         hid.value = '';
-        if (tagsEl) tagsEl.innerHTML = '';
         return;
     }
+
+    const details = input ? input.value.trim() : '';
+    hid.value = details;
+    if (details !== '') {
+        hideErr(qid);
+    }
+}
+
+function qzDiagSelectYesNo(qid, choice, chipEl) {
+    const row = document.getElementById('diagYesNoRow_' + qid);
+    const followup = document.getElementById('diagFollowup_' + qid);
+    const input = document.getElementById('diagTextInput_' + qid);
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: '' };
+    }
+    const state = qzDiagState[qid];
+
+    if (row) {
+        row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
+    }
+    if (chipEl) {
+        chipEl.classList.add('selected');
+    }
+
+    state.choice = choice;
+    if (choice === 'Yes') {
+        if (followup) followup.classList.add('show');
+        if (input) input.focus();
+    } else {
+        if (followup) followup.classList.remove('show');
+    }
+
+    qzDiagSync(qid);
+}
+
+function qzDiagTextChanged(qid) {
+    if (!qzDiagState[qid]) {
+        qzDiagState[qid] = { choice: 'Yes' };
+    }
+    qzDiagState[qid].choice = 'Yes';
+    qzDiagSync(qid);
+}
+
+// ---------------------------------------------------------------------------
+// Food-frequency snapshot dropdown + Rarely/Daily selector (Q19)
+// ---------------------------------------------------------------------------
+const qzFoodFreqState = {};
+
+function qzFoodFreqSync(qid) {
+    const state = qzFoodFreqState[qid];
+    const hid = document.getElementById('hidFoodFreq_' + qid);
+    const tagsEl = document.getElementById('foodFreqTags_' + qid);
+    if (!state || !hid) return;
 
     const entries = Object.entries(state.items || {});
     if (tagsEl) {
@@ -108,7 +160,7 @@ function qzDiagSync(qid) {
             rm.className = 'qz-diag-tag-remove';
             rm.setAttribute('aria-label', 'Remove ' + food);
             rm.textContent = '×';
-            rm.addEventListener('click', () => qzDiagRemoveItem(qid, food));
+            rm.addEventListener('click', () => qzFoodFreqRemove(qid, food));
             tag.appendChild(label);
             tag.appendChild(rm);
             tagsEl.appendChild(tag);
@@ -118,14 +170,14 @@ function qzDiagSync(qid) {
     if (entries.length === 0) {
         hid.value = '';
     } else {
-        hid.value = 'Yes: ' + entries.map(([food, freq]) => food + ' - ' + freq).join(' | ');
+        hid.value = entries.map(([food, freq]) => food + ' - ' + freq).join(' | ');
         hideErr(qid);
     }
 }
 
-function qzDiagRefreshFreqButtons(qid) {
-    const state = qzDiagState[qid];
-    const wrap = document.getElementById('diagFreqWrap_' + qid);
+function qzFoodFreqRefreshBtns(qid) {
+    const state = qzFoodFreqState[qid];
+    const wrap = document.getElementById('foodFreqBtns_' + qid);
     if (!state || !wrap) return;
 
     if (!state.activeFood) {
@@ -141,13 +193,70 @@ function qzDiagRefreshFreqButtons(qid) {
     });
 }
 
-function qzDiagSelectYesNo(qid, choice, chipEl) {
-    const row = document.getElementById('diagYesNoRow_' + qid);
-    const followup = document.getElementById('diagFollowup_' + qid);
-    if (!qzDiagState[qid]) {
-        qzDiagState[qid] = { choice: '', activeFood: '', items: {} };
+function qzFoodFreqChanged(qid, food) {
+    if (!qzFoodFreqState[qid]) {
+        qzFoodFreqState[qid] = { activeFood: '', items: {} };
     }
-    const state = qzDiagState[qid];
+    qzFoodFreqState[qid].activeFood = food || '';
+    qzFoodFreqRefreshBtns(qid);
+}
+
+function qzFoodFreqSelect(qid, freq) {
+    if (!qzFoodFreqState[qid]) {
+        qzFoodFreqState[qid] = { activeFood: '', items: {} };
+    }
+    const state = qzFoodFreqState[qid];
+    if (!state.activeFood) return;
+
+    state.items[state.activeFood] = freq;
+    qzFoodFreqRefreshBtns(qid);
+    qzFoodFreqSync(qid);
+}
+
+function qzFoodFreqRemove(qid, food) {
+    const state = qzFoodFreqState[qid];
+    if (!state) return;
+    delete state.items[food];
+    qzFoodFreqRefreshBtns(qid);
+    qzFoodFreqSync(qid);
+}
+
+// ---------------------------------------------------------------------------
+// Q32 Periods started? (girls): Not yet / Yes -> started age
+// ---------------------------------------------------------------------------
+const qzPeriodsState = {};
+
+function qzPeriodsSync(qid) {
+    const choice = qzPeriodsState[qid] || '';
+    const hid = document.getElementById('hidPeriods_' + qid);
+    const ageInput = document.getElementById('periodsAgeInput_' + qid);
+    if (!hid) return;
+
+    if (choice === 'Not yet') {
+        hid.value = 'Not yet';
+        if (ageInput) ageInput.value = '';
+        hideErr(qid);
+        return;
+    }
+
+    if (choice !== 'Yes') {
+        hid.value = '';
+        return;
+    }
+
+    const age = ageInput ? ageInput.value.trim() : '';
+    if (age !== '') {
+        hid.value = 'Yes (Age: ' + age + ')';
+        hideErr(qid);
+    } else {
+        hid.value = '';
+    }
+}
+
+function qzPeriodsSelect(qid, choice, chipEl) {
+    const row = document.getElementById('periodsRow_' + qid);
+    const wrap = document.getElementById('periodsAgeWrap_' + qid);
+    const ageInput = document.getElementById('periodsAgeInput_' + qid);
 
     if (row) {
         row.querySelectorAll('.qz-choice-chip').forEach(c => c.classList.remove('selected'));
@@ -156,43 +265,20 @@ function qzDiagSelectYesNo(qid, choice, chipEl) {
         chipEl.classList.add('selected');
     }
 
-    state.choice = choice;
+    qzPeriodsState[qid] = choice;
     if (choice === 'Yes') {
-        if (followup) followup.classList.add('show');
+        if (wrap) wrap.classList.add('show');
+        if (ageInput) ageInput.focus();
     } else {
-        if (followup) followup.classList.remove('show');
+        if (wrap) wrap.classList.remove('show');
     }
 
-    qzDiagSync(qid);
+    qzPeriodsSync(qid);
 }
 
-function qzDiagFoodChanged(qid, food) {
-    if (!qzDiagState[qid]) {
-        qzDiagState[qid] = { choice: 'Yes', activeFood: '', items: {} };
-    }
-    qzDiagState[qid].activeFood = food || '';
-    qzDiagRefreshFreqButtons(qid);
-}
-
-function qzDiagSelectFreq(qid, freq) {
-    if (!qzDiagState[qid]) {
-        qzDiagState[qid] = { choice: 'Yes', activeFood: '', items: {} };
-    }
-    const state = qzDiagState[qid];
-    if (!state.activeFood) return;
-
-    state.choice = 'Yes';
-    state.items[state.activeFood] = freq;
-    qzDiagRefreshFreqButtons(qid);
-    qzDiagSync(qid);
-}
-
-function qzDiagRemoveItem(qid, food) {
-    const state = qzDiagState[qid];
-    if (!state) return;
-    delete state.items[food];
-    qzDiagRefreshFreqButtons(qid);
-    qzDiagSync(qid);
+function qzPeriodsAgeChanged(qid) {
+    qzPeriodsState[qid] = 'Yes';
+    qzPeriodsSync(qid);
 }
 
 // ---------------------------------------------------------------------------
