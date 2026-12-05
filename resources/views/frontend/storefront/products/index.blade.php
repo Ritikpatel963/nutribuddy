@@ -190,7 +190,8 @@
                             data-price="{{ $cardPrice }}" data-featured="{{ $product->is_featured ? 1 : 0 }}"
                             data-rating="{{ $rating }}" data-name="{{ strtolower($product->name) }}"
                             data-selected-variant-id="{{ $selectedVariant?->id }}"
-                            data-variants='@json($frontendVariants)'>
+                            data-age-group="{{ trim((string) ($product->age_group ?? '')) }}"
+                            data-variants='{{ json_encode($frontendVariants, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}'>
 
                             <div class="pc-head pc-head-{{ $catSlug }}">
                                 <a href="{{ route('product.show', $product->slug) }}" class="pc-emoji p-image">

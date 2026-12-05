@@ -167,77 +167,142 @@
             </div>
         </div>
 
-        <div class="orders-card fade-in d2 order-detail-card">
+        <div class="orders-card fade-in d2 order-detail-card order-items-card">
             <h3 class="card-title">Items</h3>
-            <table class="orders-table">
-                <thead>
-                    <tr>
-                        <th>Product</th>
-                        <th>Qty</th>
-                        <th>Price</th>
-                        <th>Tax</th>
-                        <th>Total</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($order->items as $item)
-                        <tr>
-                            <td>
-                                <div class="item-product-col">
-                                    <div class="font-medium">{{ $item->product_name }}</div>
-                                    @php
-                                        $vName = $item->item_snapshot["variant_name"] ?? ($item->productVariant?->name ?? null);
-                                        $variant = $item->productVariant;
-                                        $product = $item->product;
-                                    @endphp
-                                    @if($vName)
-                                        <div class="item-variant-name">{{ $vName }}</div>
-                                    @endif
-                                    <div class="item-specs-wrap">
-                                    @php
-                                        $specs = collect();
-                                        // 1. First set the product-level ones (They take priority for labels)
-                                        if ($product) {
-                                            if ($product->flavor || $product->flavour) {
-                                                $specs->put("flavor", ["k" => "Flavor", "v" => $product->flavor ?? $product->flavour]);
-                                            }
-                                            if ($product->pack_size) {
-                                                $specs->put("pack", ["k" => "Pack Size", "v" => $product->pack_size]);
-                                            }
-                                            if ($product->age_group) {
-                                                $specs->put("age", ["k" => "Age Group", "v" => $product->age_group]);
-                                            }
-                                        }
+            @php
+                $preparedItems = $order->items->map(function ($item) {
+                    $vName = trim((string) ($item->item_snapshot["variant_name"] ?? ($item->productVariant?->name ?? "")));
+                    $variant = $item->productVariant;
+                    $product = $item->product;
+                    $productNameLower = mb_strtolower((string) $item->product_name);
+                    $vNameLower = mb_strtolower($vName);
 
-                                        // 2. Add other variant attributes ONLY if they are not the above
-                                        $vAttributes = $variant?->attributes ?? $item->item_snapshot["variant_attributes"] ?? null;
-                                        if ($vAttributes) {
-                                            foreach($vAttributes as $k => $v) {
-                                                $key = strtolower(str_replace(["_", "-"], " ", $k));
-                                                // If it is a common key we already handled, skip it to avoid duplicates
-                                                if (str_contains($key, "flav") || str_contains($key, "pack") || str_contains($key, "age")) {
-                                                    continue;
-                                                }
-                                                $specs->put($key, ["k" => ucfirst($k), "v" => $v]);
-                                            }
-                                        }
-                                    @endphp
-                                    @foreach($specs as $spec)
+                    $showVariantLine = $vName !== "" && ! str_contains($productNameLower, $vNameLower);
+
+                    $specs = collect();
+                    if ($product) {
+                        $flavorVal = trim((string) ($product->flavor ?? $product->flavour ?? ""));
+                        if ($flavorVal !== "" && ! str_contains($productNameLower, mb_strtolower($flavorVal)) && ! str_contains($vNameLower, mb_strtolower($flavorVal))) {
+                            $specs->put("flavor", ["k" => "Flavour", "v" => $flavorVal]);
+                        }
+                        $packVal = trim((string) ($product->pack_size ?? ""));
+                        if ($packVal !== "" && ! str_contains($productNameLower, mb_strtolower($packVal)) && ! str_contains($vNameLower, mb_strtolower($packVal))) {
+                            $specs->put("pack", ["k" => "Pack Size", "v" => $packVal]);
+                        }
+                        $ageVal = trim((string) ($product->age_group ?? ""));
+                        if ($ageVal !== "" && ! str_contains($productNameLower, mb_strtolower($ageVal)) && ! str_contains($vNameLower, mb_strtolower($ageVal))) {
+                            $specs->put("age", ["k" => "Age Group", "v" => $ageVal]);
+                        }
+                    }
+
+                    $vAttributes = $variant?->attributes ?? $item->item_snapshot["variant_attributes"] ?? null;
+                    if (is_array($vAttributes)) {
+                        foreach ($vAttributes as $k => $v) {
+                            $cleanVal = trim((string) $v);
+                            if ($cleanVal === "") {
+                                continue;
+                            }
+                            $key = strtolower(str_replace(["_", "-"], " ", (string) $k));
+                            if (str_contains($key, "flav") || str_contains($key, "pack") || str_contains($key, "age") || str_contains($key, "size")) {
+                                if (str_contains($productNameLower, mb_strtolower($cleanVal)) || str_contains($vNameLower, mb_strtolower($cleanVal))) {
+                                    continue;
+                                }
+                            }
+                            $specs->put($key, ["k" => ucfirst((string) $k), "v" => $cleanVal]);
+                        }
+                    }
+
+                    return [
+                        "item" => $item,
+                        "variant_label" => $showVariantLine ? $vName : "",
+                        "specs" => $specs,
+                        "line_total_with_tax" => (float) $item->line_total + (float) $item->tax_amount,
+                    ];
+                });
+            @endphp
+
+            <div class="order-items-table-wrap">
+                <table class="orders-table order-items-table">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Qty</th>
+                            <th>Price</th>
+                            <th>Tax</th>
+                            <th>Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($preparedItems as $row)
+                            @php $item = $row["item"]; @endphp
+                            <tr>
+                                <td>
+                                    <div class="item-product-col">
+                                        <div class="font-medium">{{ $item->product_name }}</div>
+                                        @if($row["variant_label"] !== "")
+                                            <div class="item-variant-name">{{ $row["variant_label"] }}</div>
+                                        @endif
+                                        @if($row["specs"]->isNotEmpty())
+                                            <div class="item-specs-wrap">
+                                                @foreach($row["specs"] as $spec)
+                                                    <span>{{ $spec["k"] }}: {{ $spec["v"] }}</span>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td>{{ $item->quantity }}</td>
+                                <td>{{ number_format($item->unit_price, 2) }}</td>
+                                <td>{{ number_format($item->tax_amount, 2) }}</td>
+                                <td>{{ number_format($row["line_total_with_tax"], 2) }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5">No items found.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="order-items-mobile">
+                @forelse($preparedItems as $row)
+                    @php $item = $row["item"]; @endphp
+                    <div class="order-item-mobile-card">
+                        <div class="order-item-mobile-head">
+                            <div class="order-item-mobile-name">{{ $item->product_name }}</div>
+                            @if($row["variant_label"] !== "")
+                                <div class="item-variant-name">{{ $row["variant_label"] }}</div>
+                            @endif
+                            @if($row["specs"]->isNotEmpty())
+                                <div class="item-specs-wrap">
+                                    @foreach($row["specs"] as $spec)
                                         <span>{{ $spec["k"] }}: {{ $spec["v"] }}</span>
                                     @endforeach
-                                    </div>
                                 </div>
-                            </td>
-                            <td>{{ $item->quantity }}</td>
-                            <td>{{ number_format($item->unit_price, 2) }}</td>
-                            <td>{{ number_format($item->tax_amount, 2) }}</td>
-                            <td>{{ number_format((float) $item->line_total + (float) $item->tax_amount, 2) }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5">No items found.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+                            @endif
+                        </div>
+                        <div class="order-item-mobile-grid">
+                            <div class="order-item-mobile-cell">
+                                <span>Qty</span>
+                                <strong>{{ $item->quantity }}</strong>
+                            </div>
+                            <div class="order-item-mobile-cell">
+                                <span>Price</span>
+                                <strong>{{ number_format($item->unit_price, 2) }}</strong>
+                            </div>
+                            <div class="order-item-mobile-cell">
+                                <span>Tax</span>
+                                <strong>{{ number_format($item->tax_amount, 2) }}</strong>
+                            </div>
+                            <div class="order-item-mobile-cell is-total">
+                                <span>Total</span>
+                                <strong>{{ number_format($row["line_total_with_tax"], 2) }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                @empty
+                    <p class="timeline-empty timeline-empty-styled">No items found.</p>
+                @endforelse
+            </div>
         </div>
 
         <div class="orders-card fade-in d3 order-detail-card">

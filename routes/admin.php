@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\Access\AccessControlController;
+use App\Http\Controllers\Admin\Administration\PodcastLeadController as AdminPodcastLeadController;
 use App\Http\Controllers\Admin\Assessment\AssessmentQuestionController;
 use App\Http\Controllers\Admin\Assessment\AssessmentSectionController;
 use App\Http\Controllers\Admin\Auth\TwoFactorController;
@@ -311,9 +312,12 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
 
     Route::middleware('permission:view administration|manage administration,admin')->group(function () {
         Route::get('side-section', [SideSectionController::class, 'index'])->name('side-section.index');
+        Route::get('podcast-leads', [AdminPodcastLeadController::class, 'index'])->name('podcast-leads.index');
     });
     Route::middleware('permission:manage administration,admin')->group(function () {
         Route::post('side-section', [SideSectionController::class, 'update'])->name('side-section.update');
+        Route::put('podcast-leads/{podcastLead}', [AdminPodcastLeadController::class, 'update'])->name('podcast-leads.update');
+        Route::delete('podcast-leads/{podcastLead}', [AdminPodcastLeadController::class, 'destroy'])->name('podcast-leads.destroy');
     });
 });
 

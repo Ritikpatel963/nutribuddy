@@ -307,7 +307,8 @@
                     </div>
                 </div>
 
-                <form class="nb-ask-form" data-nb-podcast-question-form>
+                <form class="nb-ask-form" method="POST" action="{{ route('broadcast.question.store') }}" data-nb-podcast-question-form>
+                    @csrf
                     <div class="nb-ask-field">
                         <span class="nb-ask-field-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
@@ -364,7 +365,7 @@
                     </button>
                 </form>
 
-                <p class="nb-ask-feedback" data-nb-podcast-question-feedback role="status" aria-live="polite" hidden></p>
+                <p class="nb-ask-feedback" data-nb-podcast-question-feedback role="status" aria-live="polite" @if (! session('podcast_question_success')) hidden @endif>{{ session('podcast_question_success') }}</p>
             </div>
         </div>
     </section>
@@ -718,7 +719,8 @@
             </div>
 
             <div class="nb-guest-form-card">
-                <form class="nb-guest-form" data-nb-guest-form>
+                <form class="nb-guest-form" method="POST" action="{{ route('broadcast.guest.store') }}" data-nb-guest-form>
+                    @csrf
                     <div class="nb-guest-form-grid">
                         <input type="text" name="guest_name" class="nb-guest-input" required
                             placeholder="Your Name *" aria-label="Your Name" maxlength="100">
@@ -742,7 +744,7 @@
                         </button>
                     </div>
 
-                    <p class="nb-guest-feedback" data-nb-guest-feedback role="status" aria-live="polite" hidden></p>
+                    <p class="nb-guest-feedback" data-nb-guest-feedback role="status" aria-live="polite" @if (! session('podcast_guest_success')) hidden @endif>{{ session('podcast_guest_success') }}</p>
                 </form>
             </div>
         </div>

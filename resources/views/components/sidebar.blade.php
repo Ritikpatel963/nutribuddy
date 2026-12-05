@@ -249,6 +249,10 @@
                                 class="ri-circle-fill circle-icon text-orange w-auto"></i> Contact Leads</a>
                     </li>
                     <li>
+                        <a href="{{ route('admin.ecommerce.podcast-leads.index') }}"><i
+                                class="ri-circle-fill circle-icon text-purple w-auto"></i> Podcast Leads</a>
+                    </li>
+                    <li>
                         <a href="{{ route('admin.ecommerce.side-section.index') }}"><i
                                 class="ri-circle-fill circle-icon text-info-600 w-auto"></i> Header & Footer</a>
                     </li>

@@ -15,6 +15,8 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::view('/about', 'frontend.storefront.pages.about-us')->name('about');
 Route::view('/ingredients', 'frontend.storefront.pages.ingredients')->name('ingredients');
 Route::get('/broadcast', [BroadcastController::class, 'index'])->name('broadcast');
+Route::post('/broadcast/question', [BroadcastController::class, 'storeQuestion'])->middleware('throttle:form-submit')->name('broadcast.question.store');
+Route::post('/broadcast/guest', [BroadcastController::class, 'storeGuest'])->middleware('throttle:form-submit')->name('broadcast.guest.store');
 Route::get('/product', [ProductController::class, 'index'])->name('product');
 Route::get('/product/{slug}', [ProductController::class, 'show'])->name('product.show');
 Route::get('/diet-chart', function () {
