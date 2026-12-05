@@ -6,26 +6,21 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
-
-    @if ($errors->any())
-        <div class="alert alert-danger">{{ $errors->first() }}</div>
-    @endif
-
-    <div class="card border-0 radius-12 mb-24">
-        <div class="card-body p-24">
-            <h6 class="mb-8">How this works</h6>
-            <ul class="text-sm text-secondary-light mb-12">
-                <li><strong>Email</strong> templates are plain text. Use the values below in curly braces, for example <code>{order_number}</code>.</li>
-                <li><strong>WhatsApp</strong> messages use a template approved in AiSensy. Enter its campaign name and the list of values it expects,
-                    in the same order as the variables in that template. Leave it switched off until the campaign exists.</li>
-                <li>The "Order placed" email is still the existing order confirmation email and is not edited here.</li>
-                <li>Each message is sent once per order and event. Failures never block checkout or order updates; see the log below.</li>
-            </ul>
-            <div class="row g-2">
-                @foreach ($placeholders as $key => $description)
-                    <div class="col-md-6 text-sm"><code>{{ '{'.$key.'}' }}</code> <span class="text-secondary-light">{{ $description }}</span></div>
-                @endforeach
+    <div class="card border-0 radius-12 mb-20">
+        <div class="card-header bg-base border-bottom py-12 px-24 d-flex align-items-center justify-content-between">
+            <h6 class="mb-0">Template Variables &amp; Setup Guide</h6>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#notifTemplateGuide" aria-expanded="false" aria-controls="notifTemplateGuide">
+                Show Placeholders
+            </button>
+        </div>
+        <div id="notifTemplateGuide" class="collapse">
+            <div class="card-body p-20">
+                <p class="text-sm text-secondary-light mb-12">Use variables like <code>{order_number}</code> in plain-text emails or match AiSensy campaign variable order for WhatsApp.</p>
+                <div class="row g-2">
+                    @foreach ($placeholders as $key => $description)
+                        <div class="col-md-6 text-sm"><code>{{ '{'.$key.'}' }}</code> <span class="text-secondary-light">{{ $description }}</span></div>
+                    @endforeach
+                </div>
             </div>
         </div>
     </div>

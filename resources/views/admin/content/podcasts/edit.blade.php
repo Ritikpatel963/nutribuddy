@@ -8,6 +8,5 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
     @include('admin.content.podcasts._form', ['podcast' => $podcast])
 @endsection

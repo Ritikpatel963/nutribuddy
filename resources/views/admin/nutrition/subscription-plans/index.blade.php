@@ -27,7 +27,6 @@ SCRIPT;
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="row gy-4 mb-24">
         <!-- Total Plans -->

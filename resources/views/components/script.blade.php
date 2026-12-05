@@ -32,6 +32,15 @@
 
     <!-- Admin Panel Custom JS -->
     <script src="{{ asset('assets/js/pages/admin.js') }}?v={{ filemtime(public_path('assets/js/pages/admin.js')) }}"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+                document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
+                    new bootstrap.Tooltip(el);
+                });
+            }
+        });
+    </script>
 
     <?php echo (isset($script) ? $script   : '')?>
     @stack('scripts')

@@ -37,9 +37,8 @@
                 <span class='badge bg-success-50 text-success-600 p-2 rounded-2'>
                     <iconify-icon icon='lucide:leaf' class='fs-5'></iconify-icon>
                 </span>
-                <span>Pure as Nature Intended / What's NOT in it</span>
+                <span>Pure as Nature Intended / Comparison</span>
             </h5>
-            <p class='text-secondary-light mb-0 mt-1 small'>Customize feature highlights (Zero Gelatin, No Refined Sugar, etc.) and the NutriBuddy vs Other Brands comparison table.</p>
         </div>
     </div>
     <div class='card-body p-24'>
@@ -49,9 +48,11 @@
                 <input type='text' name='features_heading' class='form-control' value='{{ $featuresHeading }}' placeholder="e.g. WHAT'S NOT IN IT">
             </div>
             <div class='col-md-8'>
-                <label class='form-label fw-bold'>Main Section Title</label>
-                <input type='text' name='features_title' class='form-control' value='{{ $featuresTitle }}' placeholder='e.g. Pure as Nature Intended 🍃'>
-                <small class='text-muted'>HTML tags like &lt;br&gt; or &lt;span class="acc"&gt; are supported for gradient styling.</small>
+                <label class='form-label fw-bold d-flex align-items-center gap-1'>
+                    <span>Main Section Title</span>
+                    <iconify-icon icon='lucide:info' class='text-secondary' data-bs-toggle='tooltip' title='Optional HTML tags like <span class="acc">...</span> supported'></iconify-icon>
+                </label>
+                <input type='text' name='features_title' class='form-control' value='{{ $featuresTitle }}' placeholder='e.g. Pure as Nature Intended'>
             </div>
             <div class='col-12'>
                 <label class='form-label fw-bold'>Section Description</label>
@@ -62,10 +63,7 @@
         <!-- 1. FEATURE HIGHLIGHT ITEMS REPEATER -->
         <div class='border rounded-3 p-16 mb-24 bg-light-50'>
             <div class='d-flex align-items-center justify-content-between border-bottom pb-12 mb-16'>
-                <div>
-                    <h6 class='mb-0 fw-bold text-dark'>Ingredient Quality Highlights</h6>
-                    <small class='text-secondary'>Key feature cards with icon, title, and description</small>
-                </div>
+                <h6 class='mb-0 fw-bold text-dark'>Ingredient Quality Highlights</h6>
                 <button type='button' class='btn btn-success-600 btn-sm radius-8 d-inline-flex align-items-center gap-1' id='btnAddFeatureItem'>
                     <i class='ri-add-line'></i> Add Feature Card
                 </button>

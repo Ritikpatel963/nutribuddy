@@ -147,7 +147,6 @@ class ProductSectionRegressionTest extends TestCase
                 'Age Group' => [],
             ],
             'problem_subtitle' => 'Algal DHA, Brahmi & Shankhpushpi, with essential nutrients.',
-            'coins_reward' => 91,
             'tags' => [
                 ['icon' => 'img/btn-leafimg.png', 'text' => 'No Added Colours'],
                 ['icon' => 'img/btn-leafimg.png', 'text' => 'No Refined Sugar'],

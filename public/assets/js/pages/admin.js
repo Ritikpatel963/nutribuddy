@@ -16,14 +16,31 @@ document.addEventListener('DOMContentLoaded', function() {
 
         document.querySelectorAll('.select2-user').forEach(el => {
             if (el.tomselect) return;
-            
-            tomSelects[el.id || el.name] = new TomSelect(el, {
+
+            const searchUrl = el.dataset.searchUrl;
+            const config = {
                 plugins: ['dropdown_input'],
                 placeholder: 'Any User',
                 allowEmptyOption: true,
                 maxItems: 1,
                 hideSelected: false,
-            });
+            };
+
+            if (searchUrl) {
+                config.valueField = 'value';
+                config.labelField = 'text';
+                config.searchField = ['text'];
+                config.preload = 'focus';
+                config.load = function(query, callback) {
+                    const url = searchUrl + '?q=' + encodeURIComponent(query || '');
+                    fetch(url, { headers: { 'Accept': 'application/json' } })
+                        .then(res => res.ok ? res.json() : { items: [] })
+                        .then(data => callback(Array.isArray(data.items) ? data.items : []))
+                        .catch(() => callback());
+                };
+            }
+
+            tomSelects[el.id || el.name] = new TomSelect(el, config);
         });
     }
 
@@ -59,8 +76,17 @@ document.addEventListener('DOMContentLoaded', function() {
             
             // Update Tom Select value
             const selectEl = editModal.querySelector('#edit_coupon_user_id');
+            const userLabel = button.getAttribute('data-user_label');
             if (selectEl && selectEl.tomselect) {
-                selectEl.tomselect.setValue(userId || '');
+                if (userId) {
+                    selectEl.tomselect.addOption({
+                        value: String(userId),
+                        text: userLabel || ('Customer #' + userId),
+                    });
+                }
+                selectEl.tomselect.setValue(userId || '', true);
+            } else if (selectEl) {
+                selectEl.value = userId || '';
             }
             
             editModal.querySelector('#edit_coupon_code').value = code || '';

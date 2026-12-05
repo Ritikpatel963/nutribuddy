@@ -5,7 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="card mb-24">
         <div class="card-header">
@@ -20,11 +19,8 @@
                         <span class="icon">
                             <iconify-icon icon="solar:user-linear"></iconify-icon>
                         </span>
-                        <select name="user_id" class="form-select select2-user" style="padding-left: 40px;">
+                        <select name="user_id" class="form-select select2-user" data-search-url="{{ route('admin.ecommerce.coupons.customers.search') }}" style="padding-left: 40px;">
                             <option value="">Any User</option>
-                            @foreach($users as $user)
-                                <option value="{{ $user->id }}">{{ $user->name }} {{ $user->phone ? '('.$user->phone.')' : ($user->email ? '('.$user->email.')' : '') }}</option>
-                            @endforeach
                         </select>
                     </div>
                 </div>
@@ -130,13 +126,20 @@
         </div>
     </div>
 
-    <div class="card basic-data-table">
-        <div class="card-header">
-            <div class="d-flex justify-content-between align-items-center"> <h5 class="card-title mb-0">Coupon List</h5> <a href="{{ route('admin.ecommerce.coupons.report') }}" class="btn btn-sm btn-outline-primary-600 radius-8">Coupon report</a> </div>
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <h5 class="card-title mb-0">Coupon List</h5>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @include('admin.partials.index-search', [
+                    'action' => route('admin.ecommerce.coupons.index'),
+                    'placeholder' => 'Search code, name, user...',
+                ])
+                <a href="{{ route('admin.ecommerce.coupons.report') }}" class="btn btn-sm btn-outline-primary-600 radius-8">Coupon report</a>
+            </div>
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Coupon Details</th>
@@ -198,6 +201,7 @@
                                             data-bs-target="#editCouponModal"
                                             data-id="{{ $coupon->id }}"
                                             data-user_id="{{ $coupon->user_id }}"
+                                            data-user_label="{{ $coupon->user ? trim($coupon->user->name . ($coupon->user->phone ? ' ('.$coupon->user->phone.')' : ($coupon->user->email ? ' ('.$coupon->user->email.')' : ''))) : '' }}"
                                             data-code="{{ $coupon->code }}"
                                             data-name="{{ $coupon->name }}"
                                             data-discount_type="{{ $coupon->discount_type }}"
@@ -226,6 +230,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $coupons])
         </div>
     </div>
 
@@ -248,11 +253,8 @@
                                     <span class="icon">
                                         <iconify-icon icon="solar:user-linear"></iconify-icon>
                                     </span>
-                                    <select name="user_id" id="edit_coupon_user_id" class="form-select select2-user" style="padding-left: 40px;">
+                                    <select name="user_id" id="edit_coupon_user_id" class="form-select select2-user" data-search-url="{{ route('admin.ecommerce.coupons.customers.search') }}" style="padding-left: 40px;">
                                         <option value="">Any User</option>
-                                        @foreach($users as $user)
-                                            <option value="{{ $user->id }}">{{ $user->name }} {{ $user->phone ? '('.$user->phone.')' : ($user->email ? '('.$user->email.')' : '') }}</option>
-                                        @endforeach
                                     </select>
                                 </div>
                             </div>

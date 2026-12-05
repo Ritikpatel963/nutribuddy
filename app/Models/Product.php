@@ -48,7 +48,6 @@ class Product extends Model
         'flavor',
         'pack_size',
         'age_group',
-        'coins_reward',
         'dosage',
         'routine',
         'card_image_path',

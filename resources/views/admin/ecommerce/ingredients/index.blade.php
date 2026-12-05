@@ -5,7 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="card basic-data-table border-0 radius-12 mb-24">
         <div class="card-header bg-base border-bottom d-flex align-items-center justify-content-between py-16 px-24">

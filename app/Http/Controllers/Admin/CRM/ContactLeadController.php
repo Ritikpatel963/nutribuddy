@@ -7,17 +7,29 @@ use App\Http\Requests\Admin\CRM\UpdateContactLeadRequest;
 use App\Models\ContactLead;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ContactLeadController extends Controller
 {
     use \App\Http\Controllers\Admin\ResourceWritesDisabled;
     use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
-    public function index(): View
+    public function index(Request $request): View
     {
+        $query = ContactLead::with('assignee');
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('email', 'like', "%{$term}%")
+                    ->orWhere('subject', 'like', "%{$term}%");
+            });
+        }
+
         return view('admin.crm.contact-leads.index', [
-            'leads' => ContactLead::with('assignee')->latest()->get(),
-            'users' => User::orderBy('name')->get(['id', 'name']),
+            'leads' => $query->latest()->paginate(25)->withQueryString(),
+            'users' => User::where('role', 'admin')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

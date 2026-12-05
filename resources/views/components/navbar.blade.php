@@ -12,6 +12,23 @@
                 <div class="nb-admin-title d-none d-md-block">
                     <span class="nb-admin-kicker">NutriBuddy Admin</span>
                 </div>
+                <div class="position-relative d-none d-lg-block ms-2" id="nbQuickJumpWrap" style="width: 280px;">
+                    <div class="input-group input-group-sm nb-quick-jump-box">
+                        <span class="input-group-text bg-transparent border-end-0 text-secondary">
+                            <i class="ri-search-line"></i>
+                        </span>
+                        <input type="text"
+                               id="nbQuickJumpInput"
+                               class="form-control border-start-0 border-end-0 shadow-none"
+                               placeholder="Jump to menu... (Ctrl+K)"
+                               autocomplete="off"
+                               aria-label="Quick jump admin menu">
+                        <span class="input-group-text bg-transparent border-start-0">
+                            <kbd class="nb-kbd">Ctrl+K</kbd>
+                        </span>
+                    </div>
+                    <div id="nbQuickJumpResults" class="nb-quick-jump-results shadow-lg d-none" role="listbox"></div>
+                </div>
             </div>
         </div>
         <div class="col-auto p-0">
@@ -106,10 +123,168 @@
         word-break: break-word;
         white-space: normal;
     }
+
+    .nb-quick-jump-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+
+    .nb-quick-jump-box .form-control {
+        background: transparent;
+        border-color: transparent;
+        font-size: 13px;
+    }
+
+    .nb-quick-jump-box .input-group-text {
+        border-color: transparent;
+    }
+
+    .nb-kbd {
+        font-size: 10px;
+        padding: 2px 5px;
+        border-radius: 5px;
+        background: #e2e8f0;
+        color: #475569;
+        font-weight: 700;
+    }
+
+    .nb-quick-jump-results {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        right: 0;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        max-height: 320px;
+        overflow-y: auto;
+        z-index: 1060;
+        padding: 6px;
+    }
+
+    .nb-quick-jump-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-radius: 8px;
+        text-decoration: none;
+        color: #1e293b;
+        font-size: 13px;
+        font-weight: 600;
+        gap: 8px;
+    }
+
+    .nb-quick-jump-item:hover,
+    .nb-quick-jump-item.is-selected {
+        background: #f0fdf4;
+        color: #065f46;
+    }
+
+    .nb-quick-jump-section {
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 500;
+        flex-shrink: 0;
+    }
 </style>
+
+@php
+    $quickJumpItems = app(\App\Services\Admin\AdminNavigationService::class)->quickJumpItems();
+@endphp
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        const quickJumpItems = @json($quickJumpItems);
+        const quickWrap = document.getElementById('nbQuickJumpWrap');
+        const quickInput = document.getElementById('nbQuickJumpInput');
+        const quickResults = document.getElementById('nbQuickJumpResults');
+        let selectedIndex = -1;
+
+        function renderQuickResults(term) {
+            if (!quickResults || !Array.isArray(quickJumpItems)) return;
+            const query = (term || '').trim().toLowerCase();
+            const matches = query
+                ? quickJumpItems.filter(item =>
+                    item.label.toLowerCase().includes(query) ||
+                    item.section.toLowerCase().includes(query)
+                ).slice(0, 10)
+                : quickJumpItems.slice(0, 8);
+
+            quickResults.innerHTML = '';
+            selectedIndex = matches.length ? 0 : -1;
+
+            if (!matches.length) {
+                const empty = document.createElement('div');
+                empty.className = 'px-3 py-2 text-xs text-secondary';
+                empty.textContent = 'No matching menu item';
+                quickResults.appendChild(empty);
+            } else {
+                matches.forEach((item, idx) => {
+                    const link = document.createElement('a');
+                    link.href = item.url;
+                    link.className = 'nb-quick-jump-item' + (idx === 0 ? ' is-selected' : '');
+
+                    const labelSpan = document.createElement('span');
+                    labelSpan.textContent = item.label;
+
+                    const sectionSpan = document.createElement('span');
+                    sectionSpan.className = 'nb-quick-jump-section';
+                    sectionSpan.textContent = item.section;
+
+                    link.append(labelSpan, sectionSpan);
+                    quickResults.appendChild(link);
+                });
+            }
+
+            quickResults.classList.remove('d-none');
+        }
+
+        if (quickInput && quickResults) {
+            quickInput.addEventListener('focus', () => renderQuickResults(quickInput.value));
+            quickInput.addEventListener('input', () => renderQuickResults(quickInput.value));
+
+            quickInput.addEventListener('keydown', function(e) {
+                const links = quickResults.querySelectorAll('.nb-quick-jump-item');
+                if (e.key === 'Escape') {
+                    quickResults.classList.add('d-none');
+                    quickInput.blur();
+                    return;
+                }
+                if (!links.length) return;
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    selectedIndex = (selectedIndex + 1) % links.length;
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    selectedIndex = (selectedIndex - 1 + links.length) % links.length;
+                } else if (e.key === 'Enter' && selectedIndex >= 0) {
+                    e.preventDefault();
+                    window.location.href = links[selectedIndex].href;
+                    return;
+                }
+
+                links.forEach((el, idx) => el.classList.toggle('is-selected', idx === selectedIndex));
+            });
+
+            document.addEventListener('keydown', function(e) {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                    e.preventDefault();
+                    quickInput.focus();
+                    quickInput.select();
+                }
+            });
+
+            document.addEventListener('click', function(e) {
+                if (quickWrap && !quickWrap.contains(e.target)) {
+                    quickResults.classList.add('d-none');
+                }
+            });
+        }
+
         const markAllBtn = document.getElementById('navbar-mark-all-read');
         if (markAllBtn) {
             markAllBtn.addEventListener('click', function(e) {

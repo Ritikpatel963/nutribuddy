@@ -24,8 +24,7 @@
                 <iconify-icon icon="lucide:image" class="fs-4"></iconify-icon>
             </span>
             <div>
-                <h5 class="card-title mb-0">Product Showcase Banner (Standalone Image Section)</h5>
-                <small class="text-secondary">Upload an optional promotional banner, infographic, or certificate image. Displayed prominently across the product detail page.</small>
+                <h5 class="card-title mb-0">Showcase Banner</h5>
             </div>
         </div>
     </div>

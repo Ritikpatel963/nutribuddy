@@ -6,7 +6,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="mb-16 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <a href="{{ route('admin.ecommerce.inventory.index') }}" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">

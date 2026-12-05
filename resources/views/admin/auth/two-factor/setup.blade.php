@@ -4,12 +4,6 @@
     $subTitle = 'Security / Two-Factor Authentication';
 @endphp
 @section('content')
-    @include('admin.partials.messages')
-
-    @if (session('error'))
-        <div class="alert alert-danger radius-12 mb-24 px-16 py-10 text-sm">{{ session('error') }}</div>
-    @endif
-
     @if (session('recovery_codes'))
         <div class="alert alert-warning radius-12 mb-24 px-16 py-10">
             <p class="fw-bold mb-8">Save these recovery codes now — they will not be shown again.</p>

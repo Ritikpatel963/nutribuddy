@@ -89,7 +89,6 @@
         }
     </style>
 
-    @include('admin.partials.messages')
 
     <div class="row g-4">
         <div class="col-xl-4">

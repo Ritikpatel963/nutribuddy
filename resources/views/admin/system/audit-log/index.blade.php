@@ -4,7 +4,6 @@
     $subTitle = 'System / Audit Log';
 @endphp
 @section('content')
-    @include('admin.partials.messages')
 
     {{-- Filters --}}
     <div class="card border-0 radius-12 mb-24">

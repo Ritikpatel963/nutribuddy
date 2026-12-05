@@ -11,7 +11,20 @@
                 @csrf
                 <input type="hidden" name="product_type" value="simple">
 
-                @include('admin.ecommerce.products.partials.accordion-cards-manager')
+                @include('admin.partials.product-form-tabs', [
+                    'formId' => 'productForm',
+                    'tabs' => [
+                        ['id' => 'tab-core', 'label' => 'Core & Pricing', 'icon' => 'solar:box-outline'],
+                        ['id' => 'tab-media', 'label' => 'Media & Variants', 'icon' => 'solar:gallery-outline'],
+                        ['id' => 'tab-content', 'label' => 'Page Content', 'icon' => 'solar:document-text-outline'],
+                        ['id' => 'tab-benefits', 'label' => 'Problems & Benefits', 'icon' => 'lucide:heart-pulse'],
+                        ['id' => 'tab-faqs', 'label' => 'FAQs', 'icon' => 'lucide:help-circle'],
+                        ['id' => 'tab-seo', 'label' => 'SEO', 'icon' => 'lucide:search'],
+                    ],
+                ])
+
+                <div class="tab-content" id="productFormTabContent">
+                    <div class="tab-pane fade show active" id="tab-core" role="tabpanel" aria-labelledby="tab-core-tab">
 
                 <!-- 1. GENERAL INFORMATION -->
                 <div class="card border-0 radius-12 mb-24">
@@ -111,16 +124,6 @@
                             </div>
 
                             <div class="col-md-6">
-                                <label class="form-label fw-bold text-warning">NB Coins Reward 🪙</label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0">🪙</span>
-                                    <input type="number" name="coins_reward" value="{{ old('coins_reward', 0) }}"
-                                        class="form-control border-start-0" placeholder="e.g. 50">
-                                </div>
-                                <small class="text-muted">Coins awarded to customer after purchase</small>
-                            </div>
-
-                            <div class="col-md-6">
                                 <label class="form-label fw-bold">Dosage</label>
                                 <input type="text" name="dosage" value="{{ old('dosage') }}" class="form-control"
                                     placeholder="e.g. 1 Gummy daily">
@@ -157,32 +160,29 @@
                     </div>
                 </div>
 
-                @include('admin.ecommerce.products._attribute_variations', ['attributes' => $attributes])
-
                 <!-- 3.5. SUBSCRIBE & SAVE PLANS -->
                 @include('admin.ecommerce.products.partials.subscription-plans-settings', ['availableVariants' => $availableVariants])
 
-                <!-- 4. ACCORDION DESCRIPTIONS -->
-                @include('admin.ecommerce.products.partials.accordion-descriptions')
+                    </div>
+                    <div class="tab-pane fade" id="tab-media" role="tabpanel" aria-labelledby="tab-media-tab">
+
+                @include('admin.ecommerce.products._attribute_variations', ['attributes' => $attributes])
 
                 <!-- 5. CARD MEDIA -->
                 <div class="card border-0 radius-12 mb-24">
                     <div class="card-header bg-base border-bottom py-16 px-24">
                         <h5 class="card-title mb-0">Product Card Images</h5>
-                        <small class="text-secondary">Shown on home and product listing cards only</small>
                     </div>
                     <div class="card-body p-24">
                         <div class="row g-4">
                             <div class="col-md-6">
                                 <label class="form-label fw-bold">Default Card Image</label>
                                 <input type="file" name="card_image" class="form-control" accept="image/*">
-                                <small class="text-muted">This image appears first on index and product listing pages.</small>
                                 @error('card_image')<span class="text-danger small d-block">{{ $message }}</span>@enderror
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-bold">Hover Card Image</label>
                                 <input type="file" name="card_hover_image" class="form-control" accept="image/*">
-                                <small class="text-muted">This image appears on card hover. If empty, the default image is reused.</small>
                                 @error('card_hover_image')<span class="text-danger small d-block">{{ $message }}</span>@enderror
                             </div>
                         </div>
@@ -193,7 +193,6 @@
                 <div class="card border-0 radius-12 mb-24">
                     <div class="card-header bg-base border-bottom py-16 px-24">
                         <h5 class="card-title mb-0">Product Gallery</h5>
-                        <small class="text-secondary">Shown on product detail page gallery</small>
                     </div>
                     <div class="card-body p-24">
                         <div class="upload-area border-dashed radius-12 p-32 text-center cursor-pointer bg-white transition-base border-2"
@@ -209,39 +208,71 @@
                     </div>
                 </div>
 
-                <!-- 6. PRODUCT FEATURES -->
-                <div class="card border-0 radius-12 mb-24">
-                    <div class="card-header bg-base border-bottom d-flex justify-content-between align-items-center py-16 px-24">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-primary-100 text-primary-600 p-2 rounded-2">
-                                <iconify-icon icon="lucide:sparkles" class="fs-5"></iconify-icon>
-                            </span>
-                            <div>
-                                <h5 class="card-title mb-0">Product Features</h5>
-                                <small class="text-secondary">Key features shown on the product card and detail page</small>
+                    </div>
+                    <div class="tab-pane fade" id="tab-content" role="tabpanel" aria-labelledby="tab-content-tab">
+
+                @component('admin.partials.sub-tabs', [
+                    'id' => 'productPageContentSubTabs',
+                    'tabs' => [
+                        ['id' => 'sub-accordions', 'label' => 'Accordions', 'icon' => 'lucide:list-collapse'],
+                        ['id' => 'sub-tags', 'label' => 'Feature Highlights', 'icon' => 'lucide:sparkles'],
+                        ['id' => 'sub-transform', 'label' => 'Before / After Results', 'icon' => 'lucide:sliders-horizontal'],
+                        ['id' => 'sub-features', 'label' => 'Comparison & Clean', 'icon' => 'lucide:leaf'],
+                        ['id' => 'sub-ingredients', 'label' => 'Ingredients', 'icon' => 'lucide:flask-conical'],
+                        ['id' => 'sub-formula', 'label' => 'Formula Showcase', 'icon' => 'lucide:award'],
+                        ['id' => 'sub-banner', 'label' => 'Showcase Banner', 'icon' => 'lucide:image'],
+                    ],
+                ])
+                    <div class="tab-pane fade show active" id="sub-accordions" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.accordion-descriptions')
+                    </div>
+
+                    <div class="tab-pane fade" id="sub-tags" role="tabpanel">
+                        <div class="card border-0 radius-12 mb-24 shadow-sm">
+                            <div class="card-header bg-base border-bottom d-flex justify-content-between align-items-center py-16 px-24">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-primary-100 text-primary-600 p-2 rounded-2">
+                                        <iconify-icon icon="lucide:sparkles" class="fs-5"></iconify-icon>
+                                    </span>
+                                    <h5 class="card-title mb-0">Product Feature Highlights</h5>
+                                </div>
+                                <button type="button" class="btn btn-primary-600 btn-sm px-3 d-inline-flex align-items-center gap-1" id="addTagBtn">
+                                    <iconify-icon icon="lucide:plus" style="font-size: 16px;"></iconify-icon> Add Feature
+                                </button>
+                            </div>
+                            <div class="card-body p-24">
+                                <div id="tagsWrapper"></div>
+                                <div id="noTagsMessage" class="text-center py-5 text-muted">
+                                    <iconify-icon icon="lucide:list-checks" class="fs-1 opacity-25"></iconify-icon>
+                                    <p class="mt-2 mb-0 small">No features yet &mdash; click <strong>Add Feature</strong> to get started.</p>
+                                </div>
                             </div>
                         </div>
-                        <button type="button" class="btn btn-primary-600 btn-sm px-3 d-inline-flex align-items-center gap-1" id="addTagBtn">
-                            <iconify-icon icon="lucide:plus" style="font-size: 16px;"></iconify-icon> Add Feature
-                        </button>
                     </div>
-                    <div class="card-body p-24">
-                        <div id="tagsWrapper">
-                            <!-- Feature rows injected here -->
-                        </div>
-                        <div id="noTagsMessage" class="text-center py-5 text-muted">
-                            <iconify-icon icon="lucide:list-checks" class="fs-1 opacity-25"></iconify-icon>
-                            <p class="mt-2 mb-0 small">No features yet &mdash; click <strong>Add Feature</strong> to get started.</p>
-                        </div>
-                    </div>
-                </div>
 
-                @include('admin.ecommerce.products.partials.transform-section-fields')
-                @include('admin.ecommerce.products.partials.features-section-fields')
-                @include('admin.ecommerce.products.partials.ingredients-section-fields')
-                @include('admin.ecommerce.products.partials.formula-section-fields')
-                @include('admin.ecommerce.products.partials.banner-section-fields')
-                @include('admin.ecommerce.products.partials.faq-section-fields')
+                    <div class="tab-pane fade" id="sub-transform" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.transform-section-fields')
+                    </div>
+
+                    <div class="tab-pane fade" id="sub-features" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.features-section-fields')
+                    </div>
+
+                    <div class="tab-pane fade" id="sub-ingredients" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.ingredients-section-fields')
+                    </div>
+
+                    <div class="tab-pane fade" id="sub-formula" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.formula-section-fields')
+                    </div>
+
+                    <div class="tab-pane fade" id="sub-banner" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.banner-section-fields')
+                    </div>
+                @endcomponent
+
+                    </div>
+                    <div class="tab-pane fade" id="tab-benefits" role="tabpanel" aria-labelledby="tab-benefits-tab">
 
                 <!-- 6. KIDS FACE REAL PROBLEMS -->
                 <div class="card border-0 radius-12 mb-24 shadow-sm">
@@ -250,10 +281,7 @@
                             <span class="badge bg-warning-100 text-warning-600 p-2 rounded-2">
                                 <iconify-icon icon="lucide:alert-circle" class="fs-5"></iconify-icon>
                             </span>
-                            <div>
-                                <h5 class="card-title mb-0">Kids Face Real Problems</h5>
-                                <small class="text-secondary">Headers and 4 dynamic problem cards</small>
-                            </div>
+                            <h5 class="card-title mb-0">Kids Face Real Problems (4 Cards)</h5>
                         </div>
                     </div>
                     <div class="card-body p-24">
@@ -267,9 +295,11 @@
                                 <textarea name="problem_subtitle" class="form-control" rows="1" placeholder="e.g. Today's kids miss out...">{{ old('problem_subtitle', "Today's kids miss out on essential nutrition every day. We see the gap — and we've closed it.") }}</textarea>
                             </div>
                             <div class="col-md-12">
-                                <label class="form-label fw-bold">Main Title (HTML allowed for styling)</label>
+                                <label class="form-label fw-bold d-flex align-items-center gap-1">
+                                    <span>Main Title</span>
+                                    <iconify-icon icon="lucide:info" class="text-secondary" data-bs-toggle="tooltip" title='Use <span class="acc"> and <span class="acc2"> for colored text.'></iconify-icon>
+                                </label>
                                 <input type="text" name="problem_title" value="{{ old('problem_title', 'Kids Face <span class=&quot;acc&quot;>Real Problems</span> <br>We Built a <span class=&quot;acc2&quot;>Real Solution</span>') }}" class="form-control" placeholder="Main big title...">
-                                <small class="text-muted">Use &lt;span class="acc"&gt; and &lt;span class="acc2"&gt; for colored text.</small>
                             </div>
                         </div>
 
@@ -341,6 +371,14 @@
                     </div>
                 </div>
 
+                    </div>
+                    <div class="tab-pane fade" id="tab-faqs" role="tabpanel" aria-labelledby="tab-faqs-tab">
+
+                @include('admin.ecommerce.products.partials.faq-section-fields')
+
+                    </div>
+                    <div class="tab-pane fade" id="tab-seo" role="tabpanel" aria-labelledby="tab-seo-tab">
+
                 <!-- 7. SEO -->
                 <div class="card border-0 radius-12 mb-24">
                     <div class="card-header bg-base border-bottom py-16 px-24">
@@ -364,6 +402,9 @@
                                     placeholder="Brief summary for Google results">{{ old('meta_description') }}</textarea>
                             </div>
                         </div>
+                    </div>
+                </div>
+
                     </div>
                 </div>
 

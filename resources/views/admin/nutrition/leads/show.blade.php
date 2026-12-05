@@ -8,13 +8,6 @@
 @endpush
 
 @section('content')
-    @if (session('success'))
-        <div class="alert alert-success border-0 shadow-sm">{{ session('success') }}</div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger border-0 shadow-sm">{{ session('error') }}</div>
-    @endif
-
     <div class="lead-review-toolbar">
         <a class="btn btn-outline-secondary" href="{{ route('admin.nutrition.lead-queue.index') }}">
             <i class="ri-arrow-left-line me-1" aria-hidden="true"></i> Back to diet chart generation

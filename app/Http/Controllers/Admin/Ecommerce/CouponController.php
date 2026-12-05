@@ -6,19 +6,66 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Marketing\CouponRequest;
 use App\Models\Coupon;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Support\Carbon;
 
 class CouponController extends Controller
 {
     use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
-    public function index(): View
+
+    public function index(Request $request): View
     {
+        $query = Coupon::with('user:id,name,email,phone');
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('code', 'like', "%{$term}%")
+                    ->orWhere('name', 'like', "%{$term}%")
+                    ->orWhereHas('user', function ($uq) use ($term) {
+                        $uq->where('name', 'like', "%{$term}%")
+                            ->orWhere('email', 'like', "%{$term}%")
+                            ->orWhere('phone', 'like', "%{$term}%");
+                    });
+            });
+        }
+
         return view('admin.ecommerce.coupons.index', [
-            'coupons' => Coupon::with('user')->latest()->get(),
-            'users' => User::select('id', 'name', 'email', 'phone')->where('role', 'customer')->get(),
+            'coupons' => $query->latest()->paginate(25)->withQueryString(),
         ]);
+    }
+
+    public function searchCustomers(Request $request): JsonResponse
+    {
+        $term = trim((string) $request->query('q', ''));
+
+        $customers = User::query()
+            ->select(['id', 'name', 'email', 'phone'])
+            ->where('role', 'customer')
+            ->when($term !== '', function ($query) use ($term) {
+                $query->where(function ($q) use ($term) {
+                    $q->where('name', 'like', "%{$term}%")
+                        ->orWhere('email', 'like', "%{$term}%")
+                        ->orWhere('phone', 'like', "%{$term}%");
+                });
+            })
+            ->orderBy('name')
+            ->limit(20)
+            ->get()
+            ->map(function (User $user): array {
+                $contact = $user->phone ?: $user->email;
+
+                return [
+                    'value' => (string) $user->id,
+                    'text' => trim($user->name . ($contact ? " ({$contact})" : '')),
+                ];
+            })
+            ->values();
+
+        return response()->json(['items' => $customers]);
     }
 
     public function store(CouponRequest $request): RedirectResponse

@@ -9,16 +9,24 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use App\Http\Requests\Admin\Content\BlogPostRequest;
 use App\Http\Requests\Admin\Content\BulkDeleteBlogPostsRequest;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 use App\Services\Content\BlogPostManagementService;
 
 class BlogPostController extends Controller
 {
     use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
-    public function index(): View
+    public function index(Request $request): View
     {
+        $query = BlogPost::with(['category', 'author']);
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where('title', 'like', "%{$term}%");
+        }
+
         return view('admin.content.blog-posts.index', [
-            'posts' => BlogPost::with(['category', 'author'])->latest()->get(),
+            'posts' => $query->latest()->paginate(25)->withQueryString(),
             'trashCount' => BlogPost::onlyTrashed()->count(),
             'categories' => BlogCategory::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'users' => User::where('role', 'admin')->orderBy('name')->get(['id', 'name']),
@@ -42,10 +50,17 @@ class BlogPostController extends Controller
         ]);
     }
 
-    public function trash(): View
+    public function trash(Request $request): View
     {
+        $query = BlogPost::onlyTrashed()->with(['category', 'author']);
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where('title', 'like', "%{$term}%");
+        }
+
         return view('admin.content.blog-posts.trash', [
-            'posts' => BlogPost::onlyTrashed()->with(['category', 'author'])->latest('deleted_at')->get(),
+            'posts' => $query->latest('deleted_at')->paginate(25)->withQueryString(),
             'activeCount' => BlogPost::count(),
         ]);
     }

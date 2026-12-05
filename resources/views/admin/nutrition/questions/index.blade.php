@@ -12,10 +12,6 @@
     </div>
     
     <div class="card-body">
-      @if(session('success'))
-        <div class="alert alert-success">{{ session('success') }}</div>
-      @endif
-      
       @if($groupedQuestions->isEmpty())
         <div class="text-center p-4">
           <p class="text-muted mb-3">No plan questions found.</p>

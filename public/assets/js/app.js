@@ -40,23 +40,30 @@
     }
   });
 
-  //to keep the current page active
+  // Keep current page highlighted when server-side route active classes are absent
   $(function () {
-    for (
-      var nk = window.location,
-        o = $("ul#sidebar-menu a")
-          .filter(function () {
-            return this.href == nk;
-          })
-          .addClass("active-page") // anchor
-          .parent()
-          .addClass("active-page");
-      ;
+    if ($("ul#sidebar-menu .active-page").length) {
+      return;
+    }
 
+    var currentPath = window.location.pathname.replace(/\/+$/, "");
+    for (
+      var o = $("ul#sidebar-menu a[href]")
+        .filter(function () {
+          try {
+            var linkPath = new URL(this.href, window.location.origin).pathname.replace(/\/+$/, "");
+            return linkPath === currentPath;
+          } catch (e) {
+            return this.href == window.location.href;
+          }
+        })
+        .addClass("active-page")
+        .parent()
+        .addClass("active-page");
+      ;
     ) {
-      // li
       if (!o.is("li")) break;
-      o = o.parent().addClass("show").parent().addClass("open");
+      o = o.parent().addClass("show").parent().addClass("open dropdown-open");
     }
   });
 

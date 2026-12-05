@@ -201,6 +201,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
 
     // -- Promotions --
     Route::middleware('permission:view promotions|manage promotions,admin')->group(function () {
+        Route::get('coupons/customers/search', [AdminCouponController::class, 'searchCustomers'])->name('coupons.customers.search');
         Route::get('coupons/report', CouponReportController::class)->name('coupons.report');
         Route::resource('coupons', AdminCouponController::class)->only(['index', 'show']);
         Route::get('newsletter/export', [AdminNewsletterSubscriberController::class, 'export'])->name('newsletter.export');

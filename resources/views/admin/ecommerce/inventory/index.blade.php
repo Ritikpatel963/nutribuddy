@@ -5,7 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="row row-cols-xl-5 row-cols-sm-2 row-cols-1 g-3 mb-24">
         <div class="col">
@@ -53,8 +52,8 @@
     <div class="card border-0 radius-12 mb-24">
         <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
-                <h5 class="card-title mb-0">Manufacturing Batch Runs (Multi-Product Lots)</h5>
-                <small class="text-secondary-light">One batch number can produce multiple products/variants. Quarantine a master batch to block all items in it immediately.</small>
+                <h5 class="card-title mb-0">Manufacturing Batch Runs</h5>
+                <small class="text-secondary-light">Multi-product production lots; quarantining blocks all linked SKUs.</small>
             </div>
             @can('manage products', 'admin')
                 <button type="button" class="btn btn-primary-600 d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createMasterBatchModal">

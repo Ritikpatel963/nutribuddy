@@ -14,13 +14,6 @@
 @section('content')
 <div class="card nutrition-leads-card">
     <div class="card-body p-24">
-        @if (session('success'))
-            <div class="alert alert-success">{{ session('success') }}</div>
-        @endif
-        @if (session('error'))
-            <div class="alert alert-danger">{{ session('error') }}</div>
-        @endif
-
         <div class="row g-3 align-items-end mb-4" id="queueFilters">
             <div class="col-sm-6 col-lg-3">
                 <label for="queueStatusFilter" class="form-label">Lead status</label>

@@ -21,6 +21,15 @@ class CustomerController extends Controller
     {
         $query = User::where('role', 'customer')->with('customerAddresses');
 
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('email', 'like', "%{$term}%")
+                    ->orWhere('phone', 'like', "%{$term}%");
+            });
+        }
+
         if ($request->filled('city')) {
             $query->whereHas('customerAddresses', function ($q) use ($request) {
                 $q->where('city', 'like', '%'.$request->city.'%');
@@ -33,7 +42,7 @@ class CustomerController extends Controller
             });
         }
 
-        $customers = $query->orderBy('created_at', 'desc')->get();
+        $customers = $query->orderBy('created_at', 'desc')->paginate(25)->withQueryString();
 
         return view('admin.crm.customers.index', compact('customers'));
     }
