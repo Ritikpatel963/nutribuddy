@@ -677,12 +677,18 @@
                     $isHeight    = str_contains($ql, 'height');
                     $isWeight    = str_contains($ql, 'weight');
                     $isName      = str_contains($ql, 'name');
-                    $isAgeQ      = str_contains($ql, 'age') && $q->answer_type === 'Choice';
+                    $isAgeQ      = preg_match('/\bage\b/i', $ql) === 1 && $q->answer_type === 'Choice';
                     $isGenderQ   = str_contains($ql, 'gender') || str_contains($ql, 'sex');
                     $isMulti     = $q->answer_type === 'Multi'
                         || (str_contains($ql, 'region') && str_contains($ql, 'cuisine'))
                         || $q->sort_order === 22
                         || str_contains($ql, 'main goal');
+                    // Q12: diagnosed condition or medicine Yes/No -> text input
+                    $isDiagnosedConditionQ = ($q->sort_order === 12)
+                        || str_contains($ql, 'diagnosed condition');
+                    // Q19: food-frequency snapshot dropdown + Rarely/Daily
+                    $isFoodFreqQ = ($q->sort_order === 19)
+                        || str_contains($ql, 'food-frequency');
                     // Q32: periods question — hidden until gender is known, default hidden
                     $isPeriodsQ  = $q->sort_order === 32
                         || str_contains($ql, 'periods started');
@@ -876,6 +882,130 @@
                                 @endforeach
                             </div>
                             <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidWorry_{{ $q->id }}" required>
+                            <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
+                        </div>
+
+                    @elseif($isDiagnosedConditionQ)
+                        <div class="qz-q-head">
+                            <span class="qz-q-icon" aria-hidden="true">{!! $qzIconSvg($q) !!}</span>
+                            <div class="qz-q-head-text">
+                                <label class="qz-field-label">
+                                    {{ $q->question }} <span style="color:#e84040">*</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="qz-q-body">
+                            <div class="qz-choice-row" id="diagYesNoRow_{{ $q->id }}">
+                                <div class="qz-choice-chip"
+                                     data-val="Yes"
+                                     onclick="qzDiagSelectYesNo('{{ $q->id }}', 'Yes', this)">Yes</div>
+                                <div class="qz-choice-chip"
+                                     data-val="No"
+                                     onclick="qzDiagSelectYesNo('{{ $q->id }}', 'No', this)">No</div>
+                            </div>
+                            <div class="qz-diag-followup" id="diagFollowup_{{ $q->id }}">
+                                <label class="qz-field-label" for="diagTextInput_{{ $q->id }}">
+                                    Please mention the diagnosed condition or medicine <span style="color:#e84040">*</span>
+                                </label>
+                                <input type="text"
+                                       class="qz-text-input"
+                                       id="diagTextInput_{{ $q->id }}"
+                                       placeholder="e.g. Asthma, thyroid, iron syrup"
+                                       oninput="qzDiagTextChanged('{{ $q->id }}')">
+                            </div>
+                            <input type="hidden"
+                                   class="qz-form-field"
+                                   data-qid="{{ $q->id }}"
+                                   data-qz-scalar="true"
+                                   id="hidDiag_{{ $q->id }}"
+                                   required>
+                            <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
+                        </div>
+
+                    @elseif($isFoodFreqQ)
+                        @php
+                            $foodFreqItems = ['Fruit', 'Vegetables', 'Dal/pulses', 'Egg/Non Veg', 'Milk/curd', 'Junk/fried', 'Sugary drinks'];
+                        @endphp
+                        <div class="qz-q-head">
+                            <span class="qz-q-icon" aria-hidden="true">{!! $qzIconSvg($q) !!}</span>
+                            <div class="qz-q-head-text">
+                                <label class="qz-field-label">
+                                    {{ $q->question }} <span style="color:#e84040">*</span>
+                                </label>
+                                <div class="qz-h-helper">Select a food group, choose Rarely or Daily, and repeat as needed</div>
+                            </div>
+                        </div>
+                        <div class="qz-q-body">
+                            <div class="qz-diag-followup show" id="foodFreqWrap_{{ $q->id }}" style="margin-top:0;">
+                                <div class="qz-diag-controls">
+                                    <select class="qz-diag-select"
+                                            id="foodFreqSelect_{{ $q->id }}"
+                                            aria-label="Select food group"
+                                            onchange="qzFoodFreqChanged('{{ $q->id }}', this.value)">
+                                        <option value="">Select food item...</option>
+                                        @foreach($foodFreqItems as $foodFreqItem)
+                                            <option value="{{ $foodFreqItem }}">{{ $foodFreqItem }}</option>
+                                        @endforeach
+                                    </select>
+                                    <div class="qz-diag-freq-wrap" id="foodFreqBtns_{{ $q->id }}">
+                                        <button type="button"
+                                                class="qz-diag-freq-btn"
+                                                data-freq="Rarely"
+                                                onclick="qzFoodFreqSelect('{{ $q->id }}', 'Rarely')">Rarely</button>
+                                        <button type="button"
+                                                class="qz-diag-freq-btn"
+                                                data-freq="Daily"
+                                                onclick="qzFoodFreqSelect('{{ $q->id }}', 'Daily')">Daily</button>
+                                    </div>
+                                </div>
+                                <div class="qz-diag-tags" id="foodFreqTags_{{ $q->id }}"></div>
+                            </div>
+                            <input type="hidden"
+                                   class="qz-form-field"
+                                   data-qid="{{ $q->id }}"
+                                   data-qz-scalar="true"
+                                   id="hidFoodFreq_{{ $q->id }}"
+                                   required>
+                            <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
+                        </div>
+
+                    @elseif($isPeriodsQ)
+                        <div class="qz-q-head">
+                            <span class="qz-q-icon" aria-hidden="true">{!! $qzIconSvg($q) !!}</span>
+                            <div class="qz-q-head-text">
+                                <label class="qz-field-label">
+                                    {{ $q->question }} <span style="color:#e84040">*</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="qz-q-body">
+                            <div class="qz-choice-row" id="periodsRow_{{ $q->id }}">
+                                <div class="qz-choice-chip"
+                                     data-val="Not yet"
+                                     onclick="qzPeriodsSelect('{{ $q->id }}', 'Not yet', this)">Not yet</div>
+                                <div class="qz-choice-chip"
+                                     data-val="Yes"
+                                     onclick="qzPeriodsSelect('{{ $q->id }}', 'Yes', this)">Yes</div>
+                            </div>
+                            <div class="qz-diag-followup" id="periodsAgeWrap_{{ $q->id }}">
+                                <label class="qz-field-label" for="periodsAgeInput_{{ $q->id }}">
+                                    Age started (years) <span style="color:#e84040">*</span>
+                                </label>
+                                <input type="number"
+                                       min="6"
+                                       max="20"
+                                       step="1"
+                                       class="qz-text-input"
+                                       id="periodsAgeInput_{{ $q->id }}"
+                                       placeholder="e.g. 12"
+                                       oninput="qzPeriodsAgeChanged('{{ $q->id }}')">
+                            </div>
+                            <input type="hidden"
+                                   class="qz-form-field"
+                                   data-qid="{{ $q->id }}"
+                                   data-qz-scalar="true"
+                                   id="hidPeriods_{{ $q->id }}"
+                                   required>
                             <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
                         </div>
 
@@ -1132,8 +1262,6 @@
                             $qLowerStr = strtolower($q->question);
                             $isH2 = str_contains($qLowerStr, 'height');
                             $isW2 = str_contains($qLowerStr, 'weight');
-                            $isDiagnosedConditionQ = ($q->sort_order === 12)
-                                || str_contains($qLowerStr, 'diagnosed condition');
                         @endphp
 
                         @if($isH2)
@@ -1257,60 +1385,6 @@
                                 </div>
                                 {{-- Hidden value sent in form data; filled by qzHandleFileChange --}}
                                 <input type="hidden" class="qz-form-field" data-qid="{{ $q->id }}" id="hidFile_{{ $q->id }}">
-                                <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
-                            </div>
-
-                        @elseif($isDiagnosedConditionQ)
-                            @php
-                                $diagFoodItems = ['Fruit', 'Vegetables', 'Dal/pulses', 'Egg/Non Veg'];
-                            @endphp
-                            <div class="qz-q-head">
-                                <span class="qz-q-icon" aria-hidden="true">{!! $qzIconSvg($q) !!}</span>
-                                <div class="qz-q-head-text">
-                                    <label class="qz-field-label">
-                                        {{ $q->question }} <span style="color:#e84040">*</span>
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="qz-q-body">
-                                <div class="qz-choice-row" id="diagYesNoRow_{{ $q->id }}">
-                                    <div class="qz-choice-chip"
-                                         data-val="Yes"
-                                         onclick="qzDiagSelectYesNo('{{ $q->id }}', 'Yes', this)">Yes</div>
-                                    <div class="qz-choice-chip"
-                                         data-val="No"
-                                         onclick="qzDiagSelectYesNo('{{ $q->id }}', 'No', this)">No</div>
-                                </div>
-                                <div class="qz-diag-followup" id="diagFollowup_{{ $q->id }}">
-                                    <div class="qz-diag-controls">
-                                        <select class="qz-diag-select"
-                                                id="diagFoodSelect_{{ $q->id }}"
-                                                aria-label="Select item"
-                                                onchange="qzDiagFoodChanged('{{ $q->id }}', this.value)">
-                                            <option value="">Select option...</option>
-                                            @foreach($diagFoodItems as $diagItem)
-                                                <option value="{{ $diagItem }}">{{ $diagItem }}</option>
-                                            @endforeach
-                                        </select>
-                                        <div class="qz-diag-freq-wrap" id="diagFreqWrap_{{ $q->id }}">
-                                            <button type="button"
-                                                    class="qz-diag-freq-btn"
-                                                    data-freq="Rarely"
-                                                    onclick="qzDiagSelectFreq('{{ $q->id }}', 'Rarely')">Rarely</button>
-                                            <button type="button"
-                                                    class="qz-diag-freq-btn"
-                                                    data-freq="Daily"
-                                                    onclick="qzDiagSelectFreq('{{ $q->id }}', 'Daily')">Daily</button>
-                                        </div>
-                                    </div>
-                                    <div class="qz-diag-tags" id="diagTags_{{ $q->id }}"></div>
-                                </div>
-                                <input type="hidden"
-                                       class="qz-form-field"
-                                       data-qid="{{ $q->id }}"
-                                       data-qz-scalar="true"
-                                       id="hidDiag_{{ $q->id }}"
-                                       required>
                                 <div class="qz-error" id="qzErr_{{ $q->id }}">&#9888;&#xFE0F; This field is required.</div>
                             </div>
 
@@ -1690,6 +1764,12 @@ function qzUpdatePeriodsVisibility(genderVal) {
             });
             block.querySelectorAll('.qz-choice-chip.selected').forEach(function (chip) {
                 chip.classList.remove('selected');
+            });
+            block.querySelectorAll('.qz-diag-followup').forEach(function (wrap) {
+                wrap.classList.remove('show');
+            });
+            block.querySelectorAll('input[type="number"]').forEach(function (inp) {
+                inp.value = '';
             });
         }
     });
