@@ -149,12 +149,43 @@ class OrderPlacementService
             }
 
             $inventory = $inventoryQuery->first();
-            if (! $inventory || ! $inventory->track_stock) {
+            if ($inventory && $inventory->track_stock) {
+                $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
+                abort_if($available < $item->quantity, 422, 'Some cart items are out of stock.');
+            }
+
+            $product = $item->product?->loadMissing('comboItems.childVariant');
+            if (! $product || ! $product->is_combo) {
                 continue;
             }
 
-            $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
-            abort_if($available < $item->quantity, 422, 'Some cart items are out of stock.');
+            foreach ($product->comboItems as $comboItem) {
+                $childVariant = $comboItem->childVariant;
+                if (! $childVariant) {
+                    continue;
+                }
+
+                $requiredChildQty = max(1, (int) $comboItem->quantity) * (int) $item->quantity;
+                $childInventory = Inventory::query()
+                    ->lockForUpdate()
+                    ->where('product_id', $childVariant->product_id)
+                    ->where('product_variant_id', $childVariant->id)
+                    ->first()
+                    ?? Inventory::query()
+                        ->lockForUpdate()
+                        ->where('product_id', $childVariant->product_id)
+                        ->whereNull('product_variant_id')
+                        ->first();
+
+                if ($childInventory && $childInventory->track_stock) {
+                    $childAvailable = max(0, (int) $childInventory->stock_qty - (int) $childInventory->reserved_qty);
+                    abort_if(
+                        $childAvailable < $requiredChildQty,
+                        422,
+                        "Item '{$childVariant->name}' in combo '{$product->name}' is out of stock."
+                    );
+                }
+            }
         }
     }
 

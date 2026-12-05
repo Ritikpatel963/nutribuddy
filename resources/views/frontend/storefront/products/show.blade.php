@@ -30,6 +30,10 @@
         $defVariant =
             $variantProducts->firstWhere('is_default', true) ?:
             $variantProducts->first() ?:
+            $product->variants
+                ->where('is_active', true)
+                ->sortBy([['is_default', 'desc'], ['position', 'asc'], ['id', 'asc']])
+                ->first() ?:
             null;
 
         $initialPrice = $defVariant ? $defVariant->display_price : $product->display_price;
@@ -78,8 +82,25 @@
         $mainGalleryImage = $galleryImages->first();
         $mainGalleryImageUrl = $galleryUrls->first() ?: $fallbackProductImage;
         $familyCatalog = collect([$product])->concat($relatedProducts ?? collect())->unique('id')->values();
-        $familyProducts = $familyCatalog->take(3);
+        $familyProducts = isset($familyProducts)
+            ? collect($familyProducts)->values()
+            : $familyCatalog->filter(fn($candidate) => !$candidate->is_combo)->values();
+        $familyComboProducts = isset($familyComboProducts)
+            ? collect($familyComboProducts)->values()
+            : collect();
+        $storewideSubscriptionPlans = isset($storewideSubscriptionPlans)
+            ? collect($storewideSubscriptionPlans)->values()
+            : \App\Models\ProductSubscriptionPlan::query()
+                ->whereNull('product_id')
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('duration_months')
+                ->get();
+
         $familyProductImage = function ($familyProduct) use ($product, $productImageUrl) {
+            if (!$familyProduct) {
+                return asset('img/product2.png');
+            }
             $image = $familyProduct->id === $product->id
                 ? ($familyProduct->images->firstWhere('is_primary', true) ?: $familyProduct->images->first())
                 : ($familyProduct->primaryImage ?: $familyProduct->images->first());
@@ -87,52 +108,23 @@
 
             return $productImageUrl($imagePath) ?: asset('img/product2.png');
         };
-        $familyImageFor = function (string $productKey) use ($familyCatalog, $familyProductImage, $product) {
-            $familyProduct = $familyCatalog->first(fn($candidate) => str_contains(
-                strtolower($candidate->name . ' ' . $candidate->slug),
-                $productKey
-            ));
 
-            return $familyProductImage($familyProduct ?: $product);
+        $isComboChildrenAvailable = static function ($comboProduct): bool {
+            if (!$comboProduct || !$comboProduct->is_combo) {
+                return true;
+            }
+            foreach ($comboProduct->comboItems as $comboItem) {
+                $childVariant = $comboItem->childVariant;
+                $inv = $childVariant?->inventory;
+                if ($inv && $inv->track_stock) {
+                    $available = max(0, (int) $inv->stock_qty - (int) $inv->reserved_qty);
+                    if ($available < max(1, (int) $comboItem->quantity)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
         };
-        $familyComboPacks = [
-            [
-                'name' => 'Complete Care',
-                'tag' => 'Everyday essentials',
-                'description' => 'Brain Booster + Multivitamin Immunity',
-                'price' => 1199,
-                'mrp' => 1348,
-                'renewal' => 1089,
-                'products' => ['brain booster', 'immunity'],
-            ],
-            [
-                'name' => 'Exam Ready',
-                'tag' => 'Study-season routine',
-                'description' => 'Brain Booster + Tasty Kadha',
-                'price' => 949,
-                'mrp' => 1048,
-                'renewal' => 869,
-                'products' => ['brain booster', 'kadha'],
-            ],
-            [
-                'name' => 'Sibling Pack',
-                'tag' => 'For 2 kids',
-                'description' => '2 × Brain Booster Gummies',
-                'price' => 1249,
-                'mrp' => 1398,
-                'renewal' => 1129,
-                'products' => ['brain booster', 'brain booster'],
-            ],
-            [
-                'name' => 'Total Nutrition Kit',
-                'tag' => 'The full family',
-                'description' => 'Brain Booster + Immunity + Tasty Kadha',
-                'price' => 1499,
-                'mrp' => 1697,
-                'renewal' => 1389,
-                'products' => ['brain booster', 'immunity', 'kadha'],
-            ],
-        ];
         $variantAttributeGroups = [];
         if (!empty($product->variant_types)) {
             $variantAttributeGroups = $product->variant_types;
@@ -1521,7 +1513,7 @@
                         Individual products <span>{{ $familyProducts->count() }}</span>
                     </button>
                     <button type="button" role="tab" id="pdp-family-tab-combos" aria-selected="false" aria-controls="pdp-family-panel-combos" data-family-tab="combos" tabindex="-1">
-                        Combo packs <span>{{ count($familyComboPacks) }}</span>
+                        Combo packs <span>{{ $familyComboProducts->count() }}</span>
                     </button>
                 </div>
             </div>
@@ -1530,114 +1522,176 @@
                 <div class="pdp-family-track" data-family-track>
                     @foreach ($familyProducts as $familyProduct)
                         @php
-                            $familyVariant = $familyProduct->variants->firstWhere('is_default', true)
-                                ?: $familyProduct->variants->first(fn($variant) => $variant->is_active);
-                            $familyPrice = $familyVariant?->display_price ?? $familyProduct->display_price;
-                            $familyComparePrice = $familyVariant?->display_compare_price ?? $familyProduct->display_compare_price;
-                            $familyDescription = $familyProduct->short_description ?: $familyProduct->description;
+                            $famActiveVariants = $familyProduct->variants
+                                ->filter(fn($v) => $v->is_active)
+                                ->sortBy([['is_default', 'desc'], ['position', 'asc'], ['id', 'asc']])
+                                ->values();
+                            $famVariantsWithAttrs = $famActiveVariants
+                                ->filter(fn($v) => is_array($v->attributes) && count(array_filter($v->attributes, fn($val) => trim((string) $val) !== '')) > 0)
+                                ->values();
+                            $famPool = $famVariantsWithAttrs->isNotEmpty() ? $famVariantsWithAttrs : $famActiveVariants;
+                            $famDefaultVariant = $famPool->firstWhere('is_default', true)
+                                ?: $famPool->first()
+                                ?: $famActiveVariants->first();
 
-                            $famVariants = $familyProduct->variants->filter(fn($v) => $v->is_active && !empty($v->attributes));
-                            $famDefaultVariant = $familyProduct->variants->firstWhere('is_default', true)
-                                ?: $familyProduct->variants->first(fn($v) => $v->is_active)
-                                ?: $famVariants->first();
-                            $famDefAttrs = $famDefaultVariant?->attributes ?? [];
+                            $familyPrice = (float) ($famDefaultVariant?->display_price ?? $familyProduct->display_price);
+                            $familyComparePrice = (float) ($famDefaultVariant?->display_compare_price ?? ($familyProduct->display_compare_price ?? 0));
+                            $famDefAttrs = is_array($famDefaultVariant?->attributes) ? $famDefaultVariant->attributes : [];
 
+                            $famFlavourAttrName = null;
                             $famFlavors = collect();
-                            foreach ($famVariants as $v) {
-                                if (is_array($v->attributes)) {
-                                    foreach ($v->attributes as $k => $val) {
-                                        if (strcasecmp(trim((string) $k), 'flavour') === 0 || strcasecmp(trim((string) $k), 'flavor') === 0) {
-                                            $famFlavors->push(trim((string) $val));
-                                        }
-                                    }
-                                }
-                            }
-                            $famFlavors = $famFlavors->filter()->unique()->values();
-                            if ($famFlavors->isEmpty()) {
-                                $famFlavors = collect([$familyProduct->flavor ?: ($famDefAttrs['Flavour'] ?? $famDefAttrs['flavor'] ?? 'Lemon Ginger')]);
-                            }
-
+                            $famSizeAttrName = null;
                             $famSizes = collect();
-                            foreach ($famVariants as $v) {
-                                if (is_array($v->attributes)) {
-                                    foreach ($v->attributes as $k => $val) {
-                                        if ($isSizeAttribute($k)) {
-                                            $famSizes->push(trim((string) $val));
-                                        }
+                            $famAgeAttrName = null;
+                            $famAges = collect();
+
+                            foreach ($famVariantsWithAttrs as $v) {
+                                foreach ($v->attributes ?? [] as $k => $val) {
+                                    $cleanVal = trim((string) $val);
+                                    if ($cleanVal === '') {
+                                        continue;
+                                    }
+                                    $keyLower = strtolower(trim((string) $k));
+                                    if ($keyLower === 'flavour' || $keyLower === 'flavor') {
+                                        $famFlavourAttrName ??= (string) $k;
+                                        $famFlavors->push($cleanVal);
+                                    } elseif ($isSizeAttribute($k)) {
+                                        $famSizeAttrName ??= (string) $k;
+                                        $famSizes->push($cleanVal);
+                                    } elseif ($isAgeAttribute($k)) {
+                                        $famAgeAttrName ??= (string) $k;
+                                        $famAges->push($cleanVal);
                                     }
                                 }
-                            }
-                            $famSizes = $famSizes->filter()->unique()->values();
-                            if ($famSizes->isEmpty()) {
-                                $famSizes = collect([$familyProduct->pack_size ?: ($famDefAttrs['Pack Size'] ?? $famDefAttrs['Size'] ?? $famDefAttrs['size'] ?? '15pcs')]);
                             }
 
-                            $famAges = collect();
-                            foreach ($famVariants as $v) {
-                                if (is_array($v->attributes)) {
-                                    foreach ($v->attributes as $k => $val) {
-                                        if ($isAgeAttribute($k)) {
-                                            $famAges->push(trim((string) $val));
-                                        }
+                            $famFlavors = $famFlavors->filter()->unique()->values();
+                            if ($famFlavors->isEmpty() && trim((string) ($familyProduct->flavor ?? '')) !== '') {
+                                $famFlavors = collect([trim((string) $familyProduct->flavor)]);
+                            }
+
+                            $famSizes = $famSizes->filter()->unique()->values();
+                            if ($famSizes->isEmpty() && trim((string) ($familyProduct->pack_size ?? '')) !== '') {
+                                $famSizes = collect([trim((string) $familyProduct->pack_size)]);
+                            }
+
+                            $famAges = $famAges->filter()->unique()->values();
+                            if ($famAges->isEmpty() && trim((string) ($familyProduct->age_group ?? '')) !== '') {
+                                $famAges = collect([trim((string) $familyProduct->age_group)]);
+                            }
+
+                            $famDefFlavor = trim((string) (collect($famDefAttrs)->first(fn($val, $k) => in_array(strtolower(trim((string) $k)), ['flavour', 'flavor'], true)) ?? $famFlavors->first() ?? ''));
+                            $famDefSize = trim((string) (collect($famDefAttrs)->first(fn($val, $k) => $isSizeAttribute($k)) ?? $famSizes->first() ?? ''));
+                            $famDefAge = trim((string) (collect($famDefAttrs)->first(fn($val, $k) => $isAgeAttribute($k)) ?? $famAges->first() ?? ''));
+
+                            $famDefaultLabel = collect($famDefAttrs)
+                                ->filter(fn($val) => trim((string) $val) !== '')
+                                ->map(fn($val, $k) => $k . ': ' . trim((string) $val))
+                                ->implode(' / ');
+                            if ($famDefaultLabel === '' && $famDefaultVariant) {
+                                $famDefaultLabel = trim((string) ($famDefaultVariant->name ?? ''));
+                            }
+
+                            $famVariantsPayload = $famPool->map(function ($v) {
+                                $inv = $v->inventory;
+                                $sq = (int) ($inv?->stock_qty ?? 0);
+                                $ts = (bool) ($inv?->track_stock ?? false);
+                                $cleanAttrs = [];
+                                foreach ($v->attributes ?? [] as $k => $val) {
+                                    $cleanVal = trim((string) $val);
+                                    if ($cleanVal !== '') {
+                                        $cleanAttrs[(string) $k] = $cleanVal;
                                     }
                                 }
-                            }
-                            $famAges = $famAges->filter()->unique()->values();
-                            if ($famAges->isEmpty()) {
-                                $famAges = collect([$familyProduct->age_group ?: ($famDefAttrs['Suitable Age'] ?? $famDefAttrs['Age'] ?? $famDefAttrs['age'] ?? '4+')]);
-                            }
+                                return [
+                                    'id' => $v->id,
+                                    'name' => $v->name,
+                                    'attributes' => $cleanAttrs,
+                                    'price' => (float) $v->display_price,
+                                    'compare_price' => (float) ($v->display_compare_price ?? 0),
+                                    'available' => !$ts || (($inv?->is_in_stock ?? true) && ($sq - (int) ($inv?->reserved_qty ?? 0)) > 0),
+                                ];
+                            })->values()->all();
+
+                            $famDefaultInv = $famDefaultVariant?->inventory;
+                            $famIsAvailable = !$famDefaultInv || !$famDefaultInv->track_stock
+                                || (($famDefaultInv->is_in_stock ?? true) && ((int) $famDefaultInv->stock_qty - (int) $famDefaultInv->reserved_qty) > 0);
+                            $famImageUrl = $familyProductImage($familyProduct);
                         @endphp
-                        <article class="pdp-family-card">
+                        <article class="pdp-family-card"
+                            data-family-card
+                            data-product-id="{{ $familyProduct->id }}"
+                            data-product-name="{{ $familyProduct->name }}"
+                            data-product-url="{{ route('product.show', $familyProduct->slug) }}"
+                            data-product-image="{{ $famImageUrl }}"
+                            data-selected-variant-id="{{ $famDefaultVariant?->id }}"
+                            data-selected-variant-label="{{ $famDefaultLabel }}"
+                            data-selected-variant-price="{{ $familyPrice }}"
+                            data-variants='{{ json_encode($famVariantsPayload, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}'>
                             <a class="pdp-family-image" href="{{ route('product.show', $familyProduct->slug) }}" aria-label="Explore {{ $familyProduct->name }}">
-                                <img src="{{ $familyProductImage($familyProduct) }}" alt="{{ $familyProduct->name }}" loading="lazy" decoding="async">
+                                <img src="{{ $famImageUrl }}" alt="{{ $familyProduct->name }}" loading="lazy" decoding="async">
                             </a>
                             <div class="pdp-family-card-copy">
                                 <h3>{{ $familyProduct->name }}</h3>
-                                <p>{{ \Illuminate\Support\Str::limit(strip_tags((string) $familyDescription), 105) }}</p>
-                                <div class="pdp-family-variants" aria-label="Options for {{ $familyProduct->name }}">
-                                    <div class="pdp-family-variant-col">
-                                        <label class="pdp-family-variant-label" for="famFlavour_{{ $familyProduct->id }}">FLAVOUR</label>
-                                        <div class="pdp-family-select-wrap">
-                                            <select id="famFlavour_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Flavour">
-                                                @foreach ($famFlavors as $flavorOption)
-                                                    <option value="{{ $flavorOption }}">{{ $flavorOption }}</option>
-                                                @endforeach
-                                            </select>
-                                            <span class="pdp-family-chevron" aria-hidden="true"></span>
-                                        </div>
+
+                                @if ($famFlavors->isNotEmpty() || $famSizes->isNotEmpty() || $famAges->isNotEmpty())
+                                    <div class="pdp-family-variants" aria-label="Options for {{ $familyProduct->name }}">
+                                        @if ($famFlavors->isNotEmpty())
+                                            <div class="pdp-family-variant-col">
+                                                <label class="pdp-family-variant-label" for="famFlavour_{{ $familyProduct->id }}">FLAVOUR</label>
+                                                <div class="pdp-family-select-wrap">
+                                                    <select id="famFlavour_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Flavour"
+                                                        data-family-select
+                                                        data-attribute="{{ $famFlavourAttrName ?: '__static_flavour' }}">
+                                                        @foreach ($famFlavors as $flavorOption)
+                                                            <option value="{{ $flavorOption }}" {{ strcasecmp($famDefFlavor, $flavorOption) === 0 ? 'selected' : '' }}>{{ $flavorOption }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                    <span class="pdp-family-chevron" aria-hidden="true"></span>
+                                                </div>
+                                            </div>
+                                        @endif
+                                        @if ($famSizes->isNotEmpty())
+                                            <div class="pdp-family-variant-col">
+                                                <label class="pdp-family-variant-label" for="famSize_{{ $familyProduct->id }}">SIZE</label>
+                                                <div class="pdp-family-select-wrap">
+                                                    <select id="famSize_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Size"
+                                                        data-family-select
+                                                        data-attribute="{{ $famSizeAttrName ?: '__static_size' }}">
+                                                        @foreach ($famSizes as $sizeOption)
+                                                            <option value="{{ $sizeOption }}" {{ strcasecmp($famDefSize, $sizeOption) === 0 ? 'selected' : '' }}>{{ $sizeOption }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                    <span class="pdp-family-chevron" aria-hidden="true"></span>
+                                                </div>
+                                            </div>
+                                        @endif
+                                        @if ($famAges->isNotEmpty())
+                                            <div class="pdp-family-variant-col">
+                                                <label class="pdp-family-variant-label" for="famAge_{{ $familyProduct->id }}">SUITABLE AGE</label>
+                                                <div class="pdp-family-select-wrap">
+                                                    <select id="famAge_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Suitable Age"
+                                                        data-family-select
+                                                        data-attribute="{{ $famAgeAttrName ?: '__static_age' }}">
+                                                        @foreach ($famAges as $ageOption)
+                                                            <option value="{{ $ageOption }}" {{ strcasecmp($famDefAge, $ageOption) === 0 ? 'selected' : '' }}>{{ $ageOption }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                    <span class="pdp-family-chevron" aria-hidden="true"></span>
+                                                </div>
+                                            </div>
+                                        @endif
                                     </div>
-                                    <div class="pdp-family-variant-col">
-                                        <label class="pdp-family-variant-label" for="famSize_{{ $familyProduct->id }}">SIZE</label>
-                                        <div class="pdp-family-select-wrap">
-                                            <select id="famSize_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Size">
-                                                @foreach ($famSizes as $sizeOption)
-                                                    <option value="{{ $sizeOption }}">{{ $sizeOption }}</option>
-                                                @endforeach
-                                            </select>
-                                            <span class="pdp-family-chevron" aria-hidden="true"></span>
-                                        </div>
-                                    </div>
-                                    <div class="pdp-family-variant-col">
-                                        <label class="pdp-family-variant-label" for="famAge_{{ $familyProduct->id }}">SUITABLE AGE</label>
-                                        <div class="pdp-family-select-wrap">
-                                            <select id="famAge_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Suitable Age">
-                                                @foreach ($famAges as $ageOption)
-                                                    <option value="{{ $ageOption }}">{{ $ageOption }}</option>
-                                                @endforeach
-                                            </select>
-                                            <span class="pdp-family-chevron" aria-hidden="true"></span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="pdp-family-price">
-                                    <strong>₹{{ number_format((float) $familyPrice, 0) }}</strong>
-                                    @if ((float) $familyComparePrice > (float) $familyPrice)
-                                        <s>₹{{ number_format((float) $familyComparePrice, 0) }}</s>
+                                @endif
+                                <div class="pdp-family-price" data-family-price>
+                                    <strong>₹{{ number_format($familyPrice, 0) }}</strong>
+                                    @if ($familyComparePrice > $familyPrice)
+                                        <s>₹{{ number_format($familyComparePrice, 0) }}</s>
                                     @endif
                                 </div>
                                 <a class="pdp-family-link" href="{{ route('product.show', $familyProduct->slug) }}">View product <span aria-hidden="true">→</span></a>
-                                <button type="button" class="pdp-family-cart" onclick="handleAddToCart('{{ $familyProduct->id }}', this)">
-                                    Add to cart <span aria-hidden="true">+</span>
+                                <button type="button" class="pdp-family-cart" data-family-add-btn {{ $famIsAvailable ? '' : 'disabled' }}>
+                                    {{ $famIsAvailable ? 'Add to cart +' : 'Out of Stock' }}
                                 </button>
                             </div>
                         </article>
@@ -1653,30 +1707,120 @@
 
             <div class="pdp-family-panel" id="pdp-family-panel-combos" role="tabpanel" aria-labelledby="pdp-family-tab-combos" data-family-panel="combos" hidden>
                 <div class="pdp-family-track" data-family-track>
-                    @foreach ($familyComboPacks as $comboPack)
-                        <article class="pdp-family-card pdp-family-combo-card">
-                            <div class="pdp-family-combo-image" aria-label="{{ $comboPack['name'] }} product combination">
-                                @foreach ($comboPack['products'] as $comboProductKey)
-                                    <img src="{{ $familyImageFor($comboProductKey) }}" alt="" loading="lazy" decoding="async">
+                    @forelse ($familyComboProducts as $comboPack)
+                        @php
+                            $comboActiveVariants = $comboPack->variants
+                                ->filter(fn($v) => $v->is_active)
+                                ->sortBy([['is_default', 'desc'], ['position', 'asc'], ['id', 'asc']])
+                                ->values();
+                            $comboVariant = $comboActiveVariants->first();
+                            $comboPrice = (float) ($comboVariant?->display_price ?? $comboPack->display_price);
+                            $comboComparePrice = (float) ($comboVariant?->display_compare_price ?? ($comboPack->display_compare_price ?? 0));
+                            $comboSaving = max(0, $comboComparePrice - $comboPrice);
+
+                            $comboImages = collect();
+                            foreach ($comboPack->comboItems as $comboItem) {
+                                $childProd = $comboItem->childVariant?->product;
+                                if (!$childProd) {
+                                    continue;
+                                }
+                                $childImgUrl = $familyProductImage($childProd);
+                                $repeatCount = max(1, (int) $comboItem->quantity);
+                                for ($qIdx = 0; $qIdx < $repeatCount && $comboImages->count() < 3; $qIdx++) {
+                                    $comboImages->push([
+                                        'src' => $childImgUrl,
+                                        'alt' => $childProd->name,
+                                    ]);
+                                }
+                            }
+                            if ($comboImages->isEmpty()) {
+                                $comboImages->push([
+                                    'src' => $familyProductImage($comboPack),
+                                    'alt' => $comboPack->name,
+                                ]);
+                            }
+
+                            $comboItemsSummary = $comboPack->comboItems
+                                ->map(function ($comboItem) {
+                                    $childName = $comboItem->childVariant?->product?->name ?? $comboItem->childVariant?->name;
+                                    if (!$childName) {
+                                        return null;
+                                    }
+                                    $qtyPrefix = (int) $comboItem->quantity > 1 ? ((int) $comboItem->quantity . ' × ') : '';
+                                    return $qtyPrefix . $childName;
+                                })
+                                ->filter()
+                                ->implode(' + ');
+                            $comboDescription = $comboPack->combo_tagline
+                                ?: ($comboPack->short_description ? \Illuminate\Support\Str::limit(strip_tags((string) $comboPack->short_description), 105) : $comboItemsSummary);
+
+                            $comboTotalQty = max($comboPack->comboItems->sum('quantity'), $comboPack->comboItems->count());
+                            $comboFactLabel = trim((string) ($comboPack->age_group ?: ($comboPack->combo_badge ?: ($comboPack->category?->name ?? 'Combo pack'))));
+
+                            $comboPlans = $comboPack->subscriptionPlans->isNotEmpty()
+                                ? $comboPack->subscriptionPlans
+                                : $storewideSubscriptionPlans;
+                            $comboMinRenewal = $comboPlans->isNotEmpty()
+                                ? (float) $comboPlans->min('recurring_price')
+                                : null;
+
+                            $comboInv = $comboVariant?->inventory;
+                            $comboSelfAvailable = !$comboInv || !$comboInv->track_stock
+                                || (($comboInv->is_in_stock ?? true) && ((int) $comboInv->stock_qty - (int) $comboInv->reserved_qty) > 0);
+                            $comboIsAvailable = $comboSelfAvailable && $isComboChildrenAvailable($comboPack);
+                            $comboPrimaryImg = $comboImages->first()['src'] ?? $familyProductImage($comboPack);
+                        @endphp
+                        <article class="pdp-family-card pdp-family-combo-card"
+                            data-family-card
+                            data-product-id="{{ $comboPack->id }}"
+                            data-product-name="{{ $comboPack->name }}"
+                            data-product-url="{{ route('product.show', $comboPack->slug) }}"
+                            data-product-image="{{ $comboPrimaryImg }}"
+                            data-selected-variant-id="{{ $comboVariant?->id }}"
+                            data-selected-variant-label="{{ trim((string) ($comboVariant?->name ?? '')) }}"
+                            data-selected-variant-price="{{ $comboPrice }}"
+                            data-variants='[]'>
+                            <a class="pdp-family-combo-image" href="{{ route('product.show', $comboPack->slug) }}" aria-label="{{ $comboPack->name }} product combination">
+                                @foreach ($comboImages as $comboImage)
+                                    <img src="{{ $comboImage['src'] }}" alt="{{ $comboImage['alt'] }}" loading="lazy" decoding="async">
                                 @endforeach
-                            </div>
+                            </a>
                             <div class="pdp-family-card-copy">
-                                <h3>{{ $comboPack['name'] }}</h3>
-                                <p>{{ $comboPack['description'] }}</p>
+                                <h3>{{ $comboPack->name }}</h3>
+                                <p>{{ $comboDescription ?: $comboPack->name }}</p>
                                 <div class="pdp-family-facts">
-                                    <span>{{ $comboPack['products'] === ['brain booster', 'brain booster'] ? 'Ages 4+' : 'Family routine' }}</span>
-                                    <span>{{ count($comboPack['products']) }} products</span>
+                                    <span>{{ $comboFactLabel }}</span>
+                                    @if ($comboTotalQty > 0)
+                                        <span>{{ $comboTotalQty }} {{ $comboTotalQty === 1 ? 'product' : 'products' }}</span>
+                                    @endif
                                 </div>
-                                <div class="pdp-family-price">
-                                    <strong>₹{{ number_format($comboPack['price']) }}</strong>
-                                    <s>₹{{ number_format($comboPack['mrp']) }}</s>
-                                    <span class="pdp-family-saving">Save ₹{{ number_format($comboPack['mrp'] - $comboPack['price']) }}</span>
+                                <div class="pdp-family-price" data-family-price>
+                                    <strong>₹{{ number_format($comboPrice, 0) }}</strong>
+                                    @if ($comboComparePrice > $comboPrice)
+                                        <s>₹{{ number_format($comboComparePrice, 0) }}</s>
+                                    @endif
+                                    @if ($comboSaving > 0)
+                                        <span class="pdp-family-saving">Save ₹{{ number_format($comboSaving, 0) }}</span>
+                                    @endif
                                 </div>
-                                <p class="pdp-family-renewal">Subscribe from ₹{{ number_format($comboPack['renewal']) }}/month</p>
-                                <a class="pdp-family-link" href="{{ route('product') }}">Explore products <span aria-hidden="true">→</span></a>
+                                @if ($comboMinRenewal !== null && $comboMinRenewal > 0)
+                                    <p class="pdp-family-renewal">Subscribe from ₹{{ number_format($comboMinRenewal, 0) }}/month</p>
+                                @endif
+                                <a class="pdp-family-link" href="{{ route('product.show', $comboPack->slug) }}">Explore combo <span aria-hidden="true">→</span></a>
+                                <button type="button" class="pdp-family-cart" data-family-add-btn {{ $comboIsAvailable ? '' : 'disabled' }}>
+                                    {{ $comboIsAvailable ? 'Add to cart +' : 'Out of Stock' }}
+                                </button>
                             </div>
                         </article>
-                    @endforeach
+                    @empty
+                        <article class="pdp-family-card pdp-family-combo-card">
+                            <div class="pdp-family-card-copy">
+                                <h3>No combo packs available yet</h3>
+                                <p>Check back soon for new NutriBuddy bundle packs.</p>
+                                <a class="pdp-family-link" href="{{ route('product', ['type' => 'combos']) }}">Explore products <span aria-hidden="true">→</span></a>
+                            </div>
+                        </article>
+                    @endforelse
                 </div>
                 <div class="pdp-family-carousel-footer">
                     <div class="pdp-family-arrows">
