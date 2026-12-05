@@ -23,7 +23,44 @@
         ],
     ];
 
-    if (request()->routeIs('wallet')) {
+    if (request()->routeIs('nutrition.index', 'nutrition.child', 'nutrition.backup')) {
+        $heroChild = $child ?? ($user ? $user->children()->latest()->first() : null);
+        $hasApprovedChart = isset($dietPlan) && $dietPlan && ($dietPlan->review_status ?? null) === 'approved';
+        $heroPlanName = trim((string) ($planSlug ?? $assessment?->model_level ?? ($gateState['plan_name'] ?? '')));
+        $heroPlanLabel = $heroPlanName !== '' ? ucfirst(preg_replace('/\s+plan$/i', '', $heroPlanName)) : '';
+
+        if ($hasApprovedChart) {
+            $subtitleParts = array_filter([
+                $heroPlanLabel !== '' ? $heroPlanLabel . ' Plan' : null,
+                $assessment?->diet_type ? ucfirst((string) $assessment->diet_type) : null,
+                $dietPlan->reviewed_at ? 'Reviewed ' . $dietPlan->reviewed_at->format('d M Y') : null,
+            ]);
+            $hero = [
+                'title' => $heroChild?->name ? $heroChild->name . "'s Diet Chart" : 'Personalized Diet Chart',
+                'subtitle' => $subtitleParts ? implode(' · ', $subtitleParts) : 'Nutritionist-approved personalized meal plan and nutrient schedule.',
+                'stats' => [
+                    ['value' => $heroPlanLabel !== '' ? $heroPlanLabel : 'Active', 'label' => 'Active Plan'],
+                    ['value' => count($planDays ?? []) > 0 ? count($planDays) . ' Days' : '7 Days', 'label' => 'Meal Plan'],
+                ],
+            ];
+        } else {
+            $gateStatus = $gateState['status'] ?? null;
+            $statusValue = match ($gateStatus) {
+                'under_review' => 'Under Review',
+                'ready_to_generate' => 'Ready',
+                'needs_questionnaire' => 'Setup',
+                default => 'No Plan',
+            };
+            $hero = [
+                'title' => $heroChild?->name ? $heroChild->name . "'s Diet Chart" : 'Personalized Diet Chart',
+                'subtitle' => 'View your child’s personalized diet plan, daily meals, and nutrient targets.',
+                'stats' => [
+                    ['value' => $heroPlanLabel !== '' ? $heroPlanLabel : $statusValue, 'label' => $heroPlanLabel !== '' ? 'Plan' : 'Status'],
+                    ['value' => $gateStatus === 'under_review' ? 'Pending' : 'Diet Chart', 'label' => $gateStatus === 'under_review' ? 'Review' : 'Schedule'],
+                ],
+            ];
+        }
+    } elseif (request()->routeIs('wallet')) {
         $hero = [
             'title' => 'NB Coins Wallet',
             'subtitle' => 'Track your coin balance, rewards, and redemption history.',
@@ -42,12 +79,12 @@
             ],
         ];
     } elseif (request()->routeIs('supplement')) {
+        $supplementCount = isset($products) ? count($products) : 0;
         $hero = [
-            'title' => 'Supplement Schedule',
-            'subtitle' => 'Daily gummies and timing guidance in one place.',
+            'title' => 'Supplement Support',
+            'subtitle' => 'Recommended supplements, dosage, and timing guidance in one place.',
             'stats' => [
-                ['value' => '3', 'label' => 'Active'],
-                ['value' => 'Daily', 'label' => 'Routine'],
+                ['value' => number_format($supplementCount), 'label' => $supplementCount === 1 ? 'Product' : 'Products'],
             ],
         ];
     } elseif (request()->routeIs('child-profile')) {

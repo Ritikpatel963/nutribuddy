@@ -2,9 +2,11 @@
 
 namespace App\Services\Payments;
 
+use App\Models\DietSubscription;
 use App\Models\Product;
 use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductSubscriptionPlan;
+use App\Models\Subscription;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -324,6 +326,84 @@ class CashfreeSubscriptionService
         }
 
         return $response->json();
+    }
+
+    /**
+     * Execute a synchronized pause, resume, or cancel transition across Cashfree,
+     * Subscription, and DietSubscription so user and admin flows stay consistent.
+     */
+    public function transitionDietSubscription(
+        ?Subscription $subscription,
+        ?DietSubscription $dietSub,
+        string $action,
+        string $actor = 'user'
+    ): void {
+        $action = strtolower($action);
+        [$cfAction, $dietStatus, $gwStatus] = match ($action) {
+            'pause'  => ['PAUSE', 'paused', 'PAUSED'],
+            'resume' => ['ACTIVATE', 'active', 'ACTIVE'],
+            'cancel' => ['CANCEL', 'cancelled', 'CANCELLED'],
+            default  => throw new RuntimeException("Unsupported subscription action: {$action}."),
+        };
+
+        $currentGwStatus = strtoupper(str_replace(' ', '_', (string) $subscription?->status));
+        if ($action === 'resume') {
+            if (in_array($currentGwStatus, ['CUSTOMER_PAUSED', 'CUSTOMER_CANCELLED'], true)) {
+                $msg = $actor === 'admin'
+                    ? 'This subscription was paused/cancelled by the customer from their UPI app. Under NPCI/RBI rules, only the customer can resume it from their payment app.'
+                    : 'This subscription was paused/cancelled from your UPI app. Under NPCI/RBI rules, please resume or reactivate it directly from your UPI payment app.';
+                throw new RuntimeException($msg);
+            }
+
+            if ($actor === 'admin' && $dietSub && strtolower((string) $dietSub->paused_by) === 'user') {
+                throw new RuntimeException('This subscription was paused by the customer. Only the customer can resume it.');
+            }
+        }
+
+        $subId = $subscription?->cashfree_subscription_id ?? $dietSub?->razorpay_order_id;
+        if ($subId && str_starts_with($subId, 'sub_')) {
+            try {
+                $this->manageSubscription($subId, $cfAction);
+            } catch (\Throwable $e) {
+                if ($action === 'resume' && stripos($e->getMessage(), 'customer') !== false) {
+                    $msg = $actor === 'admin'
+                        ? 'This subscription was paused by the customer from their UPI app. Only the customer can resume it.'
+                        : 'This subscription was paused from your UPI app. Please resume it directly from your payment app.';
+                    throw new RuntimeException($msg, 0, $e);
+                }
+
+                throw new RuntimeException($e->getMessage(), 0, $e);
+            }
+        }
+
+        $trackPausedBy = $dietSub
+            && (array_key_exists('paused_by', $dietSub->getAttributes()) || DietSubscription::supportsPausedByColumn());
+
+        if ($action === 'cancel') {
+            $now = now();
+            $subscription?->update([
+                'cancel_at_period_end' => true,
+                'cancelled_at'         => $now,
+                'status'               => $gwStatus,
+            ]);
+            $dietUpdate = [
+                'status'       => $dietStatus,
+                'cancelled_at' => $now,
+            ];
+            if ($trackPausedBy) {
+                $dietUpdate['paused_by'] = null;
+            }
+            $dietSub?->update($dietUpdate);
+
+            return;
+        }
+
+        $subscription?->update(['status' => $gwStatus]);
+        $dietUpdate = ['status' => $dietStatus];
+        if ($trackPausedBy) {
+            $dietUpdate['paused_by'] = $action === 'pause' ? $actor : null;
+        }
+        $dietSub?->update($dietUpdate);
     }
 
     public function webhookTimestampIsValid(?string $timestamp, int $toleranceSeconds = 300): bool

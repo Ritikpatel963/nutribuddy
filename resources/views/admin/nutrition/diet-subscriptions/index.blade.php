@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', function () {
         paused: 'bg-warning-focus text-warning-main',
         expired: 'bg-danger-focus text-danger-main',
         pending: 'bg-warning-focus text-warning-main',
-        cancelled: 'bg-secondary-focus text-secondary-main',
+        cancelled: 'bg-danger-focus text-danger-main',
         suspended: 'bg-secondary-focus text-secondary-main',
         paid: 'bg-success-focus text-success-main',
         failed: 'bg-danger-focus text-danger-main'
