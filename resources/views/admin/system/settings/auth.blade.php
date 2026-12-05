@@ -144,14 +144,6 @@
 <div class="row g-4">
     <div class="col-12">
 
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2" style="border-radius: 12px;" role="alert">
-                <iconify-icon icon="solar:check-circle-bold" style="font-size: 1.2rem;"></iconify-icon>
-                {{ session('success') }}
-                <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
-            </div>
-        @endif
-
         @php
             $bothDisabled = $settings['phone_login_enabled'] !== '1' && $settings['google_login_enabled'] !== '1';
         @endphp

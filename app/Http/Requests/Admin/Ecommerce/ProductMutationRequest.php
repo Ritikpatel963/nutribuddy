@@ -33,7 +33,7 @@ abstract class ProductMutationRequest extends FormRequest
             'is_featured' => ['nullable', 'boolean'], 'variant_types' => ['nullable', 'string'],
             'flavor' => ['nullable', 'string', 'max:255'], 'pack_size' => ['nullable', 'string', 'max:255'],
             'age_group' => ['nullable', 'string', 'max:255'], 'dosage' => ['nullable', 'string', 'max:255'],
-            'routine' => ['nullable', 'string', 'max:255'], 'coins_reward' => ['nullable', 'integer', 'min:0'],
+            'routine' => ['nullable', 'string', 'max:255'],
             'ingredient_ids_present' => ['nullable', 'boolean'],
             'ingredient_ids' => ['nullable', 'array'],
             'ingredient_ids.*' => ['integer', Rule::exists('ingredients', 'id')->where('is_active', true)],

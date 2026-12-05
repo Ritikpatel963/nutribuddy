@@ -18,6 +18,8 @@ class OrderReturn extends Model
         'media_paths',
         'status',
         'refund_amount',
+        'restock_to_batch',
+        'restocked_at',
         'admin_note',
     ];
 
@@ -25,6 +27,8 @@ class OrderReturn extends Model
     {
         return [
             'refund_amount' => 'decimal:2',
+            'restock_to_batch' => 'boolean',
+            'restocked_at' => 'datetime',
             'media_paths' => 'array',
         ];
     }

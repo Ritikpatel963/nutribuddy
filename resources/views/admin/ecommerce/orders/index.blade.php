@@ -28,7 +28,6 @@
         }
     </style>
 
-    @include('admin.partials.messages')
 
     <div class="card border-0 radius-12 mb-24">
         <div class="card-body p-24">
@@ -80,7 +79,7 @@
         </div>
         <div class="card-body p-24">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable">
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Order Details</th>
@@ -250,12 +249,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            if (document.getElementById('dataTable')) {
-                new DataTable('#dataTable', {
-                    order: [[0, 'desc']]
-                });
-            }
-
             const editModal = document.getElementById('editOrderStatusModal');
             if (editModal) {
                 editModal.addEventListener('show.bs.modal', function(event) {

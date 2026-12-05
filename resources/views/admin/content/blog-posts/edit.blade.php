@@ -42,7 +42,6 @@
             word-break: break-word;
         }
     </style>
-    @include('admin.partials.messages')
 
     <div class="card mb-24">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">

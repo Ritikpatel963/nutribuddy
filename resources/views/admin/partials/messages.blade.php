@@ -1,5 +1,6 @@
+@once
 @if ($errors->any())
-    <div class="alert alert-danger bg-danger-50 text-danger-700 border-danger-200 alert-dismissible fade show radius-8 mb-20" role="alert">
+    <div id="admin-validation-summary" class="alert alert-danger bg-danger-50 text-danger-700 border-danger-200 alert-dismissible fade show radius-8 mb-20" role="alert">
         <div class="d-flex align-items-center gap-2 mb-2">
             <iconify-icon icon="lucide:alert-circle" class="fs-5 text-danger flex-shrink-0"></iconify-icon>
             <strong>Please resolve the following errors:</strong>
@@ -44,9 +45,12 @@
 
 <script>
     (function () {
+        if (window.__nbAdminToastReady) return;
+        window.__nbAdminToastReady = true;
+
         window.nbAdminToast = function (message, type = 'success', title = '') {
             const container = document.getElementById('admin-toast-container');
-            if (!container) return;
+            if (!container || !message) return;
 
             const typeConfig = {
                 success: { title: 'Success', icon: '✓', color: '#16a34a', bg: '#f0fdf4' },
@@ -58,23 +62,37 @@
             const config = typeConfig[type] || typeConfig.info;
             const toastEl = document.createElement('div');
             toastEl.className = `admin-nb-toast toast-${type} p-3 d-flex align-items-start gap-3`;
-            toastEl.innerHTML = `
-                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 fw-bold" 
-                     style="width: 28px; height: 28px; background: ${config.bg}; color: ${config.color}; border: 1px solid ${config.color}; font-size: 14px;">
-                    ${config.icon}
-                </div>
-                <div class="flex-grow-1 min-w-0">
-                    <div class="fw-bold text-dark font-sm mb-1">${title || config.title}</div>
-                    <div class="text-secondary font-xs" style="line-height: 1.4;">${message}</div>
-                </div>
-                <button type="button" class="btn-close flex-shrink-0" style="font-size: 10px; margin-top: 2px;" aria-label="Close"></button>
-            `;
 
-            toastEl.querySelector('.btn-close').addEventListener('click', () => {
+            const iconEl = document.createElement('div');
+            iconEl.className = 'rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 fw-bold';
+            iconEl.style.cssText = `width: 28px; height: 28px; background: ${config.bg}; color: ${config.color}; border: 1px solid ${config.color}; font-size: 14px;`;
+            iconEl.textContent = config.icon;
+
+            const bodyEl = document.createElement('div');
+            bodyEl.className = 'flex-grow-1 min-w-0';
+
+            const titleEl = document.createElement('div');
+            titleEl.className = 'fw-bold text-dark font-sm mb-1';
+            titleEl.textContent = title || config.title;
+
+            const msgEl = document.createElement('div');
+            msgEl.className = 'text-secondary font-xs';
+            msgEl.style.lineHeight = '1.4';
+            msgEl.textContent = String(message);
+
+            bodyEl.append(titleEl, msgEl);
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'btn-close flex-shrink-0';
+            closeBtn.style.cssText = 'font-size: 10px; margin-top: 2px;';
+            closeBtn.setAttribute('aria-label', 'Close');
+            closeBtn.addEventListener('click', () => {
                 toastEl.classList.add('hiding');
                 setTimeout(() => toastEl.remove(), 300);
             });
 
+            toastEl.append(iconEl, bodyEl, closeBtn);
             container.appendChild(toastEl);
 
             setTimeout(() => {
@@ -94,8 +112,9 @@
         @if (session('warning'))
             window.nbAdminToast(@json(session('warning')), 'warning');
         @endif
-        @if ($errors->any())
-            window.nbAdminToast(@json($errors->first()), 'error', 'Validation Error');
+        @if (session('info'))
+            window.nbAdminToast(@json(session('info')), 'info');
         @endif
     })();
 </script>
+@endonce

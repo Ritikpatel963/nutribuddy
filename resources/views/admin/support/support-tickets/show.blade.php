@@ -5,7 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="row g-4">
         <div class="col-lg-8">

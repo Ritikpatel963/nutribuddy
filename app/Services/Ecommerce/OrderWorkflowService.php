@@ -4,9 +4,11 @@ namespace App\Services\Ecommerce;
 
 use App\Events\OrderPaid;
 use App\Models\Order;
+use App\Services\InventoryBatchService;
 use App\Support\OrderFlow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 
 /** Coordinates order state changes, payment effects, and audit history. */
 class OrderWorkflowService
@@ -22,6 +24,18 @@ class OrderWorkflowService
 
             if (! OrderFlow::canAdminMoveTo($order->status, $data['status'])) {
                 return false;
+            }
+
+            if (in_array($data['status'], ['packed', 'shipped', 'delivered'], true)) {
+                $batchCheck = app(InventoryBatchService::class)->hasCompleteBatchAllocations($order);
+                if (! $batchCheck['complete']) {
+                    throw ValidationException::withMessages([
+                        'status' => [
+                            'Select inventory batches for all batch-tracked items before marking order as '
+                            .ucfirst($data['status']).': '.implode(', ', $batchCheck['missing']),
+                        ],
+                    ]);
+                }
             }
 
             $previousStatus = $order->status;

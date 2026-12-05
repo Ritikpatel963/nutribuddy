@@ -8,19 +8,22 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     @if ($errors->has('admin_reply'))
         <div class="alert alert-danger">{{ $errors->first('admin_reply') }}</div>
     @endif
 
-    <div class="card basic-data-table">
-        <div class="card-header">
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
             <h5 class="card-title mb-0">Product Reviews Management</h5>
+            @include('admin.partials.index-search', [
+                'action' => route('admin.ecommerce.reviews.index'),
+                'placeholder' => 'Search product, customer, comment...',
+            ])
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Product</th>
@@ -159,6 +162,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $reviews])
         </div>
     </div>
 
@@ -211,10 +215,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            if (document.getElementById('dataTable')) {
-                new DataTable('#dataTable');
-            }
-
             document.querySelectorAll('.review-toggle').forEach(function(toggle) {
                 toggle.addEventListener('change', function() {
                     const id = this.dataset.id;

@@ -8,6 +8,5 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
     @include('admin.content.podcast-shorts._form', ['short' => $short])
 @endsection

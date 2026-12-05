@@ -6,21 +6,31 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Ecommerce\StoreProductVariantRequest;
 use App\Http\Requests\Admin\Ecommerce\UpdateProductVariantInventoryRequest;
 use App\Http\Requests\Admin\Ecommerce\UpdateProductVariantRequest;
-use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Ecommerce\ProductVariantService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ProductVariantController extends Controller
 {
     use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $query = ProductVariant::with(['product', 'inventory', 'batches.manufacturingBatch']);
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('sku', 'like', "%{$term}%")
+                    ->orWhereHas('product', fn ($pq) => $pq->where('name', 'like', "%{$term}%"));
+            });
+        }
+
         return view('admin.ecommerce.variants.index', [
-            'variants' => ProductVariant::with(['product', 'inventory'])->latest()->get(),
-            'products' => Product::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'variants' => $query->latest()->paginate(25)->withQueryString(),
         ]);
     }
 

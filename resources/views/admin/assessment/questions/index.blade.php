@@ -25,14 +25,6 @@
     </button>
   </div>
 
-  {{-- Flash Messages --}}
-  @if(session('success'))
-    <div class="aqt-alert success" id="aqt-flash">✅ {{ session('success') }}</div>
-  @endif
-  @if(session('error'))
-    <div class="aqt-alert error" id="aqt-flash">❌ {{ session('error') }}</div>
-  @endif
-
   @if($questions->isEmpty())
     <div class="aqt-empty">
       <div class="aqt-empty-icon">🩺</div>

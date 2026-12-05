@@ -61,7 +61,6 @@
             </span>
             <div>
                 <h5 class="card-title mb-0">Subscribe & Save Plans</h5>
-                <small class="text-secondary">Configure recurring subscription tiers, month 1 intro discounts, and bonus gifts.</small>
             </div>
         </div>
         <div class="form-check form-switch d-flex align-items-center gap-2 m-0">

@@ -25,7 +25,9 @@ use App\Http\Controllers\Admin\Ecommerce\CouponController as AdminCouponControll
 use App\Http\Controllers\Admin\Ecommerce\CouponReportController;
 use App\Http\Controllers\Admin\Ecommerce\IngredientCategoryController as AdminIngredientCategoryController;
 use App\Http\Controllers\Admin\Ecommerce\IngredientController as AdminIngredientController;
+use App\Http\Controllers\Admin\Ecommerce\InventoryController as AdminInventoryController;
 use App\Http\Controllers\Admin\Ecommerce\OrderAwbController;
+use App\Http\Controllers\Admin\Ecommerce\OrderBatchAllocationController;
 use App\Http\Controllers\Admin\Ecommerce\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\Ecommerce\OrderReturnController;
 use App\Http\Controllers\Admin\Ecommerce\OrderShipmentController;
@@ -149,6 +151,9 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::resource('products', AdminProductController::class)->only(['index', 'show']);
         Route::resource('ingredients', AdminIngredientController::class)->only(['index', 'show']);
         Route::resource('variants', AdminProductVariantController::class)->only(['index', 'show']);
+        Route::get('inventory', [AdminInventoryController::class, 'index'])->name('inventory.index');
+        Route::get('inventory/masters/{manufacturingBatch}', [AdminInventoryController::class, 'showMasterBatch'])->name('inventory.masters.show');
+        Route::get('inventory/batches/{batch}', [AdminInventoryController::class, 'showBatch'])->name('inventory.batches.show');
         Route::resource('tax-rates', AdminTaxRateController::class)->only(['index', 'show']);
     });
 
@@ -174,6 +179,14 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::resource('ingredients', AdminIngredientController::class)->except(['index', 'show']);
         Route::resource('variants', AdminProductVariantController::class)->except(['index', 'show']);
         Route::patch('variants/{variant}/inventory', [AdminProductVariantController::class, 'updateInventory'])->name('variants.inventory.update');
+        Route::post('inventory/masters', [AdminInventoryController::class, 'storeMasterBatch'])->name('inventory.masters.store');
+        Route::put('inventory/masters/{manufacturingBatch}', [AdminInventoryController::class, 'updateMasterBatch'])->name('inventory.masters.update');
+        Route::patch('inventory/masters/{manufacturingBatch}/toggle', [AdminInventoryController::class, 'toggleMasterStatus'])->name('inventory.masters.toggle');
+        Route::delete('inventory/masters/{manufacturingBatch}', [AdminInventoryController::class, 'destroyMasterBatch'])->name('inventory.masters.destroy');
+        Route::post('inventory/batches', [AdminInventoryController::class, 'storeBatch'])->name('inventory.batches.store');
+        Route::put('inventory/batches/{batch}', [AdminInventoryController::class, 'updateBatch'])->name('inventory.batches.update');
+        Route::patch('inventory/batches/{batch}/toggle', [AdminInventoryController::class, 'toggleBatchStatus'])->name('inventory.batches.toggle');
+        Route::delete('inventory/batches/{batch}', [AdminInventoryController::class, 'destroyBatch'])->name('inventory.batches.destroy');
         Route::resource('tax-rates', AdminTaxRateController::class)->except(['index', 'show']);
     });
 
@@ -188,6 +201,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
 
     // -- Promotions --
     Route::middleware('permission:view promotions|manage promotions,admin')->group(function () {
+        Route::get('coupons/customers/search', [AdminCouponController::class, 'searchCustomers'])->name('coupons.customers.search');
         Route::get('coupons/report', CouponReportController::class)->name('coupons.report');
         Route::resource('coupons', AdminCouponController::class)->only(['index', 'show']);
         Route::get('newsletter/export', [AdminNewsletterSubscriberController::class, 'export'])->name('newsletter.export');
@@ -266,6 +280,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::post('orders/{order}/shipping/cancel', [OrderShipmentController::class, 'cancel'])->name('orders.shipping.cancel');
         Route::post('orders/{order}/shipping/ndr', [OrderShipmentController::class, 'ndr'])->name('orders.shipping.ndr');
         Route::patch('orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.update-status');
+        Route::put('orders/{order}/batches', [OrderBatchAllocationController::class, 'update'])->name('orders.batches.allocate');
         Route::put('orders/{order}/awb', [OrderAwbController::class, 'update'])->name('orders.awb.update');
         Route::resource('order-returns', OrderReturnController::class)->except(['index', 'show']);
         Route::resource('invoices', InvoiceController::class)->except(['index', 'show']); // typically invoices aren't edited but preserving existing routes

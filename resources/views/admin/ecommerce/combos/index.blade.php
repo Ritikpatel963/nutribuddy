@@ -18,7 +18,11 @@
                     </div>
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @include('admin.partials.index-search', [
+                    'action' => route('admin.ecommerce.combos.index'),
+                    'placeholder' => 'Search combo or SKU...',
+                ])
                 <a href="{{ route('admin.ecommerce.products.index') }}" class="btn btn-sm btn-outline-secondary">
                     <iconify-icon icon="solar:box-outline"></iconify-icon> Standard Products
                 </a>
@@ -38,7 +42,7 @@
                 </div>
             @else
                 <div class="table-responsive">
-                    <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                    <table class="table bordered-table mb-0">
                         <thead>
                             <tr>
                                 <th style="width: 70px;">Image</th>
@@ -150,6 +154,7 @@
                         </tbody>
                     </table>
                 </div>
+                @include('admin.partials.pagination', ['items' => $combos])
             @endif
         </div>
     </div>

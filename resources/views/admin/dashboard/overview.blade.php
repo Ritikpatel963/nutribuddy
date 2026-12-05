@@ -13,6 +13,7 @@
         'revenue' => $revenueChart['revenue'] ?? [],
         'orders' => $revenueChart['orders'] ?? [],
         'aov' => $revenueChart['aov'] ?? [],
+        'subscriptions' => $revenueChart['subscriptions'] ?? [],
         'zones' => $zoneSales ?? [],
     ];
 
@@ -119,7 +120,7 @@ document.addEventListener('DOMContentLoaded', function () {
   renderSpark('#sparkRevenue', revenue, '#2f5d3a');
   renderSpark('#sparkOrders', orders, '#3a6e8f');
   renderSpark('#sparkAov', aov, '#d6a32e');
-  renderSpark('#sparkSubscriptions', [0, 0, 0, 0, 0, 0], '#c1452b');
+  renderSpark('#sparkSubscriptions', data.subscriptions || [0], '#c1452b');
   renderTrend('revenue');
 });
 </script>
@@ -222,7 +223,14 @@ SCRIPT;
                     <div class="card-body p-20">
                         <p class="text-sm nb-muted fw-bold mb-8">Active Subscriptions</p>
                         <h5 id="kpiSubscriptions" class="mb-8 fw-bold">{{ number_format($stats['active_subscriptions']) }}</h5>
-                        <span class="badge bg-secondary-100 text-secondary-600 rounded-pill fw-bold">Module not connected</span>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge {{ $subscriptionDelta['class'] }} rounded-pill fw-bold">
+                                <i class="{{ $subscriptionDelta['arrow'] }}"></i> {{ number_format($subscriptionDelta['value'], 1) }}%
+                            </span>
+                            <span class="text-xs nb-muted">
+                                {{ number_format($stats['active_product_subscriptions'] ?? 0) }} Product · {{ number_format($stats['active_diet_subscriptions'] ?? 0) }} Diet
+                            </span>
+                        </div>
                         <div class="nb-kpi-spark" id="sparkSubscriptions"></div>
                     </div>
                 </div>
@@ -255,16 +263,22 @@ SCRIPT;
                             <span class="badge bg-success-focus text-success-main rounded-pill">Live</span>
                         </div>
                         @foreach ([
-                            'Orders today' => number_format($snapshot['orders_today']),
-                            'Revenue today' => '₹' . number_format($snapshot['revenue_today'], 0),
-                            'Pending fulfillment' => number_format($snapshot['pending_fulfillment']),
-                            'In transit' => number_format($snapshot['in_transit']),
-                            'Returns to process' => number_format($snapshot['returns_to_process']),
-                            'Reviews awaiting reply' => number_format($snapshot['reviews_awaiting_reply']),
-                        ] as $label => $value)
+                            ['label' => 'Orders today', 'value' => number_format($snapshot['orders_today']), 'url' => route('admin.ecommerce.orders.index'), 'badge' => null],
+                            ['label' => 'Revenue today', 'value' => '₹' . number_format($snapshot['revenue_today'], 0), 'url' => null, 'badge' => null],
+                            ['label' => 'Pending fulfillment', 'value' => number_format($snapshot['pending_fulfillment']), 'url' => route('admin.ecommerce.orders.index'), 'badge' => $snapshot['pending_fulfillment'] > 0 ? 'text-warning-600' : null],
+                            ['label' => 'In transit', 'value' => number_format($snapshot['in_transit']), 'url' => route('admin.ecommerce.orders.index'), 'badge' => null],
+                            ['label' => 'Returns to process', 'value' => number_format($snapshot['returns_to_process']), 'url' => route('admin.ecommerce.order-returns.index'), 'badge' => $snapshot['returns_to_process'] > 0 ? 'text-danger-600' : null],
+                            ['label' => 'Batches expiring (<= 30d)', 'value' => number_format($snapshot['expiring_batches'] ?? 0), 'url' => route('admin.ecommerce.inventory.index', ['expiry_status' => 'expiring_soon']), 'badge' => ($snapshot['expiring_batches'] ?? 0) > 0 ? 'text-warning-600' : null],
+                            ['label' => 'Low stock SKUs (<= 10)', 'value' => number_format($snapshot['low_stock_items'] ?? 0), 'url' => route('admin.ecommerce.inventory.index'), 'badge' => ($snapshot['low_stock_items'] ?? 0) > 0 ? 'text-danger-600' : null],
+                            ['label' => 'Reviews awaiting reply', 'value' => number_format($snapshot['reviews_awaiting_reply']), 'url' => route('admin.ecommerce.reviews.index'), 'badge' => null],
+                        ] as $row)
                             <div class="d-flex align-items-center justify-content-between py-10 border-bottom">
-                                <span class="text-sm nb-muted">{{ $label }}</span>
-                                <span class="fw-bold">{{ $value }}</span>
+                                @if ($row['url'])
+                                    <a href="{{ $row['url'] }}" class="text-sm nb-muted text-decoration-none hover-text-primary">{{ $row['label'] }}</a>
+                                @else
+                                    <span class="text-sm nb-muted">{{ $row['label'] }}</span>
+                                @endif
+                                <span class="fw-bold {{ $row['badge'] ?? '' }}">{{ $row['value'] }}</span>
                             </div>
                         @endforeach
                     </div>

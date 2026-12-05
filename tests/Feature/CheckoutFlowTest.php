@@ -59,7 +59,6 @@ class CheckoutFlowTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => 500,
-            'coins_reward' => 100,
             'shipping_price' => 50,
             'is_active' => true,
         ]);

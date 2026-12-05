@@ -36,10 +36,11 @@ class ProductVariantService
             [
                 'product_id' => $variant->product_id,
                 'track_stock' => (bool) ($data['track_stock'] ?? true),
-                'stock_qty' => $data['stock_qty'] ?? 0,
-                'reserved_qty' => $data['reserved_qty'] ?? 0,
+                'is_batch_tracked' => true,
+                'stock_qty' => 0,
+                'reserved_qty' => 0,
                 'low_stock_threshold' => $data['low_stock_threshold'] ?? 5,
-                'is_in_stock' => (bool) ($data['is_in_stock'] ?? true),
+                'is_in_stock' => false,
             ]
         );
         Product::whereKey($variant->product_id)->update(['is_variant_enabled' => true, 'product_type' => 'variable']);
@@ -70,32 +71,31 @@ class ProductVariantService
         ]);
 
         if ($hasStock) {
-            Inventory::updateOrCreate(
+            $inventory = Inventory::firstOrCreate(
                 ['product_variant_id' => $variant->id],
-                [
-                    'product_id' => $variant->product_id,
-                    'track_stock' => (bool) ($data['track_stock'] ?? false),
-                    'stock_qty' => $data['stock_qty'],
-                    'low_stock_threshold' => $data['low_stock_threshold'] ?? 5,
-                    'is_in_stock' => (bool) ($data['is_in_stock'] ?? false),
-                ]
+                ['product_id' => $variant->product_id, 'track_stock' => true, 'is_batch_tracked' => true, 'stock_qty' => 0, 'is_in_stock' => false]
             );
+            $inventory->update([
+                'track_stock' => (bool) ($data['track_stock'] ?? $inventory->track_stock),
+                'low_stock_threshold' => $data['low_stock_threshold'] ?? $inventory->low_stock_threshold ?? 5,
+                'is_batch_tracked' => true,
+            ]);
+            app(\App\Services\InventoryBatchService::class)->recalculateSellableStock($variant->product_id, $variant->id);
         }
     }
 
     public function updateInventory(ProductVariant $variant, array $data): void
     {
-        Inventory::updateOrCreate(
+        $inventory = Inventory::firstOrCreate(
             ['product_variant_id' => $variant->id],
-            [
-                'product_id' => $variant->product_id,
-                'track_stock' => (bool) ($data['track_stock'] ?? false),
-                'stock_qty' => $data['stock_qty'],
-                'reserved_qty' => $data['reserved_qty'] ?? 0,
-                'low_stock_threshold' => $data['low_stock_threshold'] ?? 5,
-                'is_in_stock' => (bool) ($data['is_in_stock'] ?? false),
-            ]
+            ['product_id' => $variant->product_id, 'track_stock' => true, 'is_batch_tracked' => true, 'stock_qty' => 0, 'is_in_stock' => false]
         );
+        $inventory->update([
+            'track_stock' => (bool) ($data['track_stock'] ?? $inventory->track_stock),
+            'low_stock_threshold' => $data['low_stock_threshold'] ?? $inventory->low_stock_threshold ?? 5,
+            'is_batch_tracked' => true,
+        ]);
+        app(\App\Services\InventoryBatchService::class)->recalculateSellableStock($variant->product_id, $variant->id);
     }
 
     public function delete(ProductVariant $variant): void

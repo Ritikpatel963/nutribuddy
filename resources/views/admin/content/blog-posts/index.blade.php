@@ -10,12 +10,15 @@
             min-height: 300px;
         }
     </style>
-    @include('admin.partials.messages')
 
-    <div class="card basic-data-table">
+    <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
             <h5 class="card-title mb-0">Post List</h5>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @include('admin.partials.index-search', [
+                    'action' => route('admin.ecommerce.blog-posts.index'),
+                    'placeholder' => 'Search post title...',
+                ])
                 <a href="{{ route('admin.ecommerce.blog-posts.create') }}" class="btn btn-sm btn-primary-600 d-inline-flex align-items-center gap-1">
                     <iconify-icon icon="lucide:plus"></iconify-icon> Create Post
                 </a>
@@ -29,7 +32,7 @@
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Post Title</th>
@@ -87,15 +90,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $posts])
         </div>
     </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // Initialize DataTable
-            if (document.getElementById('dataTable')) {
-                new DataTable('#dataTable');
-            }
-        });
-    </script>
 @endsection

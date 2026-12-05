@@ -99,6 +99,11 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function batchAllocations(): HasMany
+    {
+        return $this->hasMany(OrderItemBatchAllocation::class);
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

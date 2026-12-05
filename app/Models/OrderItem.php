@@ -61,4 +61,9 @@ class OrderItem extends Model
     {
         return $this->hasMany(OrderReturnItem::class);
     }
+
+    public function batchAllocations(): HasMany
+    {
+        return $this->hasMany(OrderItemBatchAllocation::class);
+    }
 }

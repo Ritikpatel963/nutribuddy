@@ -4,6 +4,7 @@ namespace App\Services\Shipping;
 
 use App\Models\Order;
 use App\Models\OrderShipmentEvent;
+use App\Services\InventoryBatchService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -34,6 +35,14 @@ class ShipmentService
         $order->loadMissing('items');
         if ($order->items->isEmpty()) {
             throw new RuntimeException('This order has no items.');
+        }
+
+        $batchCheck = app(InventoryBatchService::class)->hasCompleteBatchAllocations($order);
+        if (! $batchCheck['complete']) {
+            throw new RuntimeException(
+                'Select inventory batches for all batch-tracked items before sending to Shiprocket: '
+                .implode(', ', $batchCheck['missing'])
+            );
         }
 
         $response = $this->shiprocket->createOrder($order);

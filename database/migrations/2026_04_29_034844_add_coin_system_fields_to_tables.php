@@ -11,12 +11,6 @@ return new class extends Migration
      */
     public function up(): void
     {
-        if (!Schema::hasColumn('products', 'coins_reward')) {
-            Schema::table('products', function (Blueprint $table) {
-                $table->integer('coins_reward')->default(0)->after('base_price');
-            });
-        }
-
         if (!Schema::hasColumn('users', 'coins_balance')) {
             Schema::table('users', function (Blueprint $table) {
                 $table->integer('coins_balance')->default(0)->after('role');
@@ -62,14 +56,6 @@ return new class extends Migration
             Schema::table('users', function (Blueprint $table) {
                 if (Schema::hasColumn('users', 'coins_balance')) {
                     $table->dropColumn('coins_balance');
-                }
-            });
-        }
-
-        if (Schema::hasTable('products')) {
-            Schema::table('products', function (Blueprint $table) {
-                if (Schema::hasColumn('products', 'coins_reward')) {
-                    $table->dropColumn('coins_reward');
                 }
             });
         }

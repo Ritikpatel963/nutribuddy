@@ -1,6 +1,6 @@
 @php
     $formProduct = $product ?? null;
-    $faqTitle = old('faq_title', $formProduct?->faq_title ?? 'Parents <span class="acc">Ask</span> Us 🙋');
+    $faqTitle = old('faq_title', $formProduct?->faq_title ?? 'Parents <span class="acc">Ask</span> Us');
     $savedFaqs = $formProduct?->faqs;
     $initialFaqs = old('faqs', is_array($savedFaqs) && count($savedFaqs) > 0 ? $savedFaqs : []);
 
@@ -37,62 +37,119 @@
 @endphp
 
 <style>
-    .faq-admin-card {
+    .nb-faq-card {
         border: 1px solid #e2e8f0;
         border-radius: 12px;
-        transition: box-shadow 0.2s ease, border-color 0.2s ease;
+        background: #ffffff;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+        overflow: hidden;
     }
-    .faq-admin-card:hover {
+
+    .nb-faq-card:hover {
         border-color: #cbd5e1;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
     }
-    .faq-admin-card .faq-ans-textarea {
-        font-size: 14px;
-        line-height: 1.6;
-        min-height: 85px;
+
+    .nb-faq-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 14px;
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .nb-faq-card.is-collapsed .nb-faq-head {
+        border-bottom-color: transparent;
+        background: #ffffff;
+    }
+
+    .nb-faq-card.is-collapsed .nb-faq-body {
+        display: none;
+    }
+
+    .nb-faq-num {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: #ecfdf5;
+        color: #065f46;
+        font-size: 12px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .nb-faq-body {
+        padding: 14px;
+    }
+
+    .nb-faq-body textarea {
+        font-size: 13.5px;
+        line-height: 1.55;
+        min-height: 82px;
         resize: vertical;
+    }
+
+    .nb-faq-chevron {
+        transition: transform 0.2s ease;
+    }
+
+    .nb-faq-card:not(.is-collapsed) .nb-faq-chevron {
+        transform: rotate(180deg);
     }
 </style>
 
 <div class="card border-0 radius-12 mb-24 shadow-sm">
     <div class="card-header bg-base border-bottom d-flex justify-content-between align-items-center py-16 px-24 flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center gap-2">
             <span class="badge bg-warning-50 text-warning-600 p-2 rounded-2 d-flex align-items-center justify-content-center" style="width:36px;height:36px;">
-                <iconify-icon icon="lucide:help-circle" class="fs-4"></iconify-icon>
+                <iconify-icon icon="lucide:help-circle" class="fs-5"></iconify-icon>
             </span>
             <div>
-                <h5 class="card-title mb-0">Frequently Asked Questions (FAQ Section)</h5>
-                <small class="text-secondary">Custom questions &amp; answers displayed on this product's detail page accordion. If left empty, standard parent FAQs will display.</small>
+                <div class="d-flex align-items-center gap-2">
+                    <h5 class="card-title mb-0">Product FAQs</h5>
+                    <span class="badge bg-light text-secondary border rounded-pill" id="faqCountBadge">0 custom</span>
+                </div>
             </div>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-outline-secondary btn-sm px-3 d-inline-flex align-items-center gap-1" id="loadDefaultFaqsBtn">
-                <iconify-icon icon="lucide:sparkles" style="font-size: 15px;"></iconify-icon> Load Default 7 FAQs
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="toggleAllFaqsBtn" style="display:none;">
+                Expand All
             </button>
-            <button type="button" class="btn btn-primary-600 btn-sm px-3 d-inline-flex align-items-center gap-1" id="addFaqBtn">
-                <iconify-icon icon="lucide:plus" style="font-size: 16px;"></iconify-icon> Add Question
+            <button type="button" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" id="loadDefaultFaqsBtn">
+                <iconify-icon icon="lucide:sparkles" style="font-size: 14px;"></iconify-icon> Load Defaults
+            </button>
+            <button type="button" class="btn btn-primary-600 btn-sm d-inline-flex align-items-center gap-1" id="addFaqBtn">
+                <iconify-icon icon="lucide:plus" style="font-size: 15px;"></iconify-icon> Add Question
             </button>
         </div>
     </div>
 
     <div class="card-body p-24">
-        <!-- FAQ HEADING -->
-        <div class="mb-24">
-            <label class="form-label fw-bold">FAQ Section Heading (HTML allowed for styling)</label>
-            <input type="text" name="faq_title" value="{{ $faqTitle }}" class="form-control" placeholder='Parents &lt;span class="acc"&gt;Ask&lt;/span&gt; Us 🙋'>
-            <small class="text-muted">Use <code>&lt;span class="acc"&gt;Word&lt;/span&gt;</code> to highlight in pink accent.</small>
+        <div class="mb-20">
+            <label class="form-label fw-bold d-flex align-items-center gap-1">
+                <span>FAQ Section Heading</span>
+                <iconify-icon icon="lucide:info" class="text-secondary" data-bs-toggle="tooltip" title='Optional: wrap highlighted word in <span class="acc">...</span>'></iconify-icon>
+            </label>
+            <input type="text" name="faq_title" value="{{ $faqTitle }}" class="form-control" placeholder='Parents <span class="acc">Ask</span> Us'>
         </div>
 
-        <div id="faqItemsContainer" class="d-flex flex-column gap-3">
-            <!-- Dynamic FAQ cards injected here -->
-        </div>
+        <div id="faqItemsContainer" class="d-flex flex-column gap-2"></div>
 
-        <div id="noFaqItemsMsg" class="text-center py-5 text-muted bg-light-50 rounded border border-dashed" style="display: none;">
-            <iconify-icon icon="lucide:help-circle" class="fs-1 opacity-25"></iconify-icon>
-            <p class="mt-2 mb-2 small">No custom questions added yet. The storefront will show the 7 standard NutriBuddy FAQs.</p>
-            <button type="button" class="btn btn-primary-600 btn-sm" onclick="document.getElementById('addFaqBtn').click()">
-                <iconify-icon icon="lucide:plus" style="font-size:14px;"></iconify-icon> Add Custom Question
-            </button>
+        <div id="noFaqItemsMsg" class="text-center py-4 text-muted bg-light-soft rounded-12 border border-dashed" style="display: none;">
+            <iconify-icon icon="lucide:help-circle" class="fs-2 opacity-25"></iconify-icon>
+            <p class="mt-2 mb-3 small">Using the 7 default store FAQs. Add custom questions or load defaults to customize for this product.</p>
+            <div class="d-flex justify-content-center gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('loadDefaultFaqsBtn').click()">
+                    Load Default 7 FAQs
+                </button>
+                <button type="button" class="btn btn-primary-600 btn-sm" onclick="document.getElementById('addFaqBtn').click()">
+                    + Add Custom Question
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -103,127 +160,146 @@ document.addEventListener('DOMContentLoaded', function () {
     const noFaqMsg = document.getElementById('noFaqItemsMsg');
     const addFaqBtn = document.getElementById('addFaqBtn');
     const loadDefaultBtn = document.getElementById('loadDefaultFaqsBtn');
+    const toggleAllBtn = document.getElementById('toggleAllFaqsBtn');
+    const countBadge = document.getElementById('faqCountBadge');
+
+    if (!faqContainer) return;
 
     let faqIndex = 0;
-
     const defaultFaqsList = @json($standardDefaultFaqs);
     const initialFaqsList = @json($initialFaqs);
 
-    function syncFaqMsg() {
-        if (faqContainer && noFaqMsg) {
-            noFaqMsg.style.display = faqContainer.children.length > 0 ? 'none' : 'block';
+    function syncFaqState() {
+        const count = faqContainer.children.length;
+        if (noFaqMsg) {
+            noFaqMsg.style.display = count > 0 ? 'none' : 'block';
         }
-        reindexFaqCards();
-    }
-
-    function reindexFaqCards() {
-        if (!faqContainer) return;
-        const cards = faqContainer.querySelectorAll('.faq-admin-card');
-        cards.forEach((card, idx) => {
-            const badge = card.querySelector('.faq-number-badge');
-            if (badge) {
-                badge.textContent = `Q ${idx + 1}`;
-            }
+        if (toggleAllBtn) {
+            toggleAllBtn.style.display = count > 1 ? 'inline-flex' : 'none';
+            const anyCollapsed = !!faqContainer.querySelector('.nb-faq-card.is-collapsed');
+            toggleAllBtn.textContent = anyCollapsed ? 'Expand All' : 'Collapse All';
+        }
+        if (countBadge) {
+            countBadge.textContent = count > 0 ? `${count} question${count === 1 ? '' : 's'}` : 'Using defaults';
+        }
+        faqContainer.querySelectorAll('.nb-faq-card').forEach((card, idx) => {
+            const badge = card.querySelector('.nb-faq-num');
+            if (badge) badge.textContent = String(idx + 1).padStart(2, '0');
         });
     }
 
-    function escapeHtml(str) {
-        if (!str) return '';
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
-    }
-
-    function addFaqItem(question = '', answer = '') {
+    function addFaqItem(question = '', answer = '', startExpanded = false) {
         const index = faqIndex++;
         const card = document.createElement('div');
-        card.className = 'faq-admin-card p-20 bg-white shadow-xs';
-        card.dataset.cardIndex = index;
+        card.className = 'nb-faq-card' + (startExpanded ? '' : ' is-collapsed');
 
         card.innerHTML = `
-            <div class="d-flex justify-content-between align-items-center mb-12">
-                <div class="d-flex align-items-center gap-2 flex-grow-1 me-3">
-                    <span class="badge bg-primary-50 text-primary-600 border px-2 py-1 fs-7 faq-number-badge fw-bold">Q</span>
-                    <input type="text" name="faqs[${index}][question]" value="${escapeHtml(question)}"
-                        class="form-control form-control-sm fw-bold border-1 text-dark"
-                        placeholder="e.g. Are NutriBuddy gummies safe for children?" required>
-                </div>
-                <div class="d-flex align-items-center gap-1">
-                    <button type="button" class="btn btn-outline-secondary btn-sm p-1 px-2 move-faq-up-btn" title="Move Up">
+            <div class="nb-faq-head">
+                <span class="nb-faq-num">01</span>
+                <input type="text" name="faqs[${index}][question]" class="form-control form-control-sm fw-semibold bg-white faq-question-input" placeholder="Enter question..." required>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" class="btn btn-light btn-sm px-2 toggle-faq-btn" title="Expand / Collapse">
+                        <iconify-icon icon="lucide:chevron-down" class="nb-faq-chevron" style="font-size: 14px;"></iconify-icon>
+                    </button>
+                    <button type="button" class="btn btn-light btn-sm px-2 move-faq-up-btn" title="Move Up">
                         <iconify-icon icon="lucide:arrow-up" style="font-size: 14px;"></iconify-icon>
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm p-1 px-2 move-faq-down-btn" title="Move Down">
+                    <button type="button" class="btn btn-light btn-sm px-2 move-faq-down-btn" title="Move Down">
                         <iconify-icon icon="lucide:arrow-down" style="font-size: 14px;"></iconify-icon>
                     </button>
-                    <button type="button" class="btn btn-outline-danger btn-sm p-1 px-2 delete-faq-btn" title="Delete Question">
+                    <button type="button" class="btn btn-soft-danger btn-sm px-2 delete-faq-btn" title="Delete">
                         <iconify-icon icon="lucide:trash-2" style="font-size: 14px;"></iconify-icon>
                     </button>
                 </div>
             </div>
-            <div>
-                <label class="form-label text-muted small fw-semibold mb-1">Answer</label>
-                <textarea name="faqs[${index}][answer]" class="form-control faq-ans-textarea" rows="2" placeholder="Write the answer here...">${escapeHtml(answer)}</textarea>
+            <div class="nb-faq-body">
+                <label class="form-label small text-secondary fw-semibold mb-1">Answer</label>
+                <textarea name="faqs[${index}][answer]" class="form-control faq-answer-input" rows="2" placeholder="Write clear, helpful answer..."></textarea>
             </div>
         `;
 
-        card.querySelector('.delete-faq-btn').addEventListener('click', function () {
-            card.remove();
-            syncFaqMsg();
-        });
+        const qInput = card.querySelector('.faq-question-input');
+        const aInput = card.querySelector('.faq-answer-input');
+        qInput.value = question;
+        aInput.value = answer;
 
-        card.querySelector('.move-faq-up-btn').addEventListener('click', function () {
-            const prev = card.previousElementSibling;
-            if (prev) {
-                faqContainer.insertBefore(card, prev);
-                reindexFaqCards();
+        qInput.addEventListener('focus', () => {
+            if (card.classList.contains('is-collapsed')) {
+                card.classList.remove('is-collapsed');
+                syncFaqState();
             }
         });
 
-        card.querySelector('.move-faq-down-btn').addEventListener('click', function () {
+        card.querySelector('.toggle-faq-btn').addEventListener('click', () => {
+            card.classList.toggle('is-collapsed');
+            syncFaqState();
+        });
+
+        card.querySelector('.delete-faq-btn').addEventListener('click', () => {
+            card.remove();
+            syncFaqState();
+        });
+
+        card.querySelector('.move-faq-up-btn').addEventListener('click', () => {
+            const prev = card.previousElementSibling;
+            if (prev) {
+                faqContainer.insertBefore(card, prev);
+                syncFaqState();
+            }
+        });
+
+        card.querySelector('.move-faq-down-btn').addEventListener('click', () => {
             const next = card.nextElementSibling;
             if (next) {
                 faqContainer.insertBefore(next, card);
-                reindexFaqCards();
+                syncFaqState();
             }
         });
 
         faqContainer.appendChild(card);
-        syncFaqMsg();
+        syncFaqState();
+        return card;
     }
 
     if (addFaqBtn) {
-        addFaqBtn.addEventListener('click', function () {
-            addFaqItem('', '');
-            const inputs = faqContainer.querySelectorAll('input[type="text"]');
-            if (inputs.length > 0) {
-                inputs[inputs.length - 1].focus();
-            }
+        addFaqBtn.addEventListener('click', () => {
+            const card = addFaqItem('', '', true);
+            const qInput = card.querySelector('.faq-question-input');
+            if (qInput) qInput.focus();
         });
     }
 
     if (loadDefaultBtn) {
-        loadDefaultBtn.addEventListener('click', function () {
-            if (faqContainer.children.length > 0 && !confirm('Load the 7 default questions? Existing customized questions will not be removed.')) {
+        loadDefaultBtn.addEventListener('click', () => {
+            if (faqContainer.children.length > 0 && !confirm('Append the 7 standard NutriBuddy FAQs?')) {
                 return;
             }
-            defaultFaqsList.forEach(item => {
-                // Strip paragraph tags if present for textarea editing
-                const cleanAnswer = item.answer.replace(/<\/?p>/gi, '').trim();
-                addFaqItem(item.question, cleanAnswer);
+            defaultFaqsList.forEach((item, idx) => {
+                const cleanAnswer = String(item.answer || '').replace(/<\/?p>/gi, '').trim();
+                addFaqItem(item.question, cleanAnswer, faqContainer.children.length === 0 && idx === 0);
             });
         });
     }
 
-    // Populate initial items
+    if (toggleAllBtn) {
+        toggleAllBtn.addEventListener('click', () => {
+            const shouldExpand = !!faqContainer.querySelector('.nb-faq-card.is-collapsed');
+            faqContainer.querySelectorAll('.nb-faq-card').forEach((card) => {
+                card.classList.toggle('is-collapsed', !shouldExpand);
+            });
+            syncFaqState();
+        });
+    }
+
     if (Array.isArray(initialFaqsList) && initialFaqsList.length > 0) {
-        initialFaqsList.forEach(item => {
+        initialFaqsList.forEach((item, idx) => {
             const q = typeof item === 'object' && item !== null ? (item.question || '') : '';
             const a = typeof item === 'object' && item !== null ? (item.answer || '') : '';
-            const cleanA = a.replace(/<\/?p>/gi, '').trim();
-            addFaqItem(q, cleanA);
+            const cleanA = String(a).replace(/<\/?p>/gi, '').trim();
+            addFaqItem(q, cleanA, idx === 0);
         });
     } else {
-        syncFaqMsg();
+        syncFaqState();
     }
 });
 </script>

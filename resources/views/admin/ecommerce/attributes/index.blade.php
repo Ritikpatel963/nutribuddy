@@ -5,7 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="card mb-24">
         <div class="card-header">

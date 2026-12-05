@@ -7,6 +7,7 @@ use App\Models\OrderReturn;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Ecommerce\UpdateOrderReturnRequest;
 use App\Services\Ecommerce\OrderReturnAdminService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 
 class OrderReturnController extends Controller
@@ -16,12 +17,28 @@ class OrderReturnController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $returns = OrderReturn::with(['order.user', 'items'])
-            ->orderBy('created_at', 'desc')
-            ->get();
-            
+        $query = OrderReturn::with(['order' => fn ($q) => $q->withCount('items')->with('user'), 'items']);
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('return_number', 'like', "%{$term}%")
+                    ->orWhereHas('order', function ($oq) use ($term) {
+                        $oq->where('order_number', 'like', "%{$term}%")
+                            ->orWhere('customer_name', 'like', "%{$term}%")
+                            ->orWhere('customer_email', 'like', "%{$term}%");
+                    });
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->input('status'));
+        }
+
+        $returns = $query->orderBy('created_at', 'desc')->paginate(25)->withQueryString();
+
         return view('admin.ecommerce.returns.index', compact('returns'));
     }
 

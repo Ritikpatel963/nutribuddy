@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Order;
+use App\Services\InventoryBatchService;
 use App\Services\Shipping\ShipmentService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -37,6 +38,13 @@ class PushOrderToShiprocket implements ShouldQueue
 
         // Don't push if the order is gone, cancelled, or already pushed
         if (! $order || $order->status === 'cancelled' || ! empty($order->shiprocket_order_id)) {
+            return;
+        }
+
+        // Wait for admin to manually assign batches for batch-tracked items before pushing to Shiprocket
+        if (! app(InventoryBatchService::class)->hasCompleteBatchAllocations($order)['complete']) {
+            Log::info("Order {$order->order_number} Shiprocket push deferred until manual batch allocation.");
+
             return;
         }
 

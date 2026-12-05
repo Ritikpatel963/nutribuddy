@@ -66,7 +66,6 @@
                 <h5 class="card-title mb-0">NB Coins Configuration</h5>
             </div>
             <div class="card-body p-24">
-                @include('admin.partials.messages')
 
                 <form action="{{ route('admin.ecommerce.loyalty.settings.update') }}" method="POST">
                     @csrf

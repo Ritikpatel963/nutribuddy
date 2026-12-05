@@ -5,15 +5,27 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
-    <div class="card basic-data-table">
-        <div class="card-header">
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
             <h5 class="card-title mb-0">Return Requests</h5>
+            @component('admin.partials.index-search', [
+                'action' => route('admin.ecommerce.order-returns.index'),
+                'placeholder' => 'Search return #, order #, customer...',
+            ])
+                <select name="status" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+                    <option value="">All Statuses</option>
+                    @foreach (\App\Support\OrderFlow::RETURN_STATUSES as $statusOption)
+                        <option value="{{ $statusOption }}" {{ request('status') === $statusOption ? 'selected' : '' }}>
+                            {{ ucfirst($statusOption) }}
+                        </option>
+                    @endforeach
+                </select>
+            @endcomponent
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Return Details</th>
@@ -101,6 +113,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $returns])
         </div>
     </div>
 
@@ -140,10 +153,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            if (document.getElementById('dataTable')) {
-                new DataTable('#dataTable');
-            }
-
             const editModal = document.getElementById('editReturnStatusModal');
             if (editModal) {
                 editModal.addEventListener('show.bs.modal', function(event) {
