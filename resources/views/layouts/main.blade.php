@@ -573,17 +573,23 @@
             <button type="button" class="nb-variant-modal__close" data-nb-variant-close aria-label="Close">&times;</button>
             <div class="nb-variant-modal__grid">
                 <div class="nb-variant-modal__options">
-                    <span class="nb-variant-modal__eyebrow">Choose Option</span>
+                    <div class="nb-variant-modal__top-row">
+                        <span class="nb-variant-modal__eyebrow">Choose Option</span>
+                        <div class="nb-variant-modal__stock" id="nbVariantModalStock">Available</div>
+                    </div>
                     <h3 id="nbVariantModalTitle">Select your pack</h3>
                     <div class="nb-variant-modal__groups" id="nbVariantModalGroups"></div>
-                    <div class="nb-variant-modal__stock" id="nbVariantModalStock">Available</div>
+                    <div class="nb-variant-modal__more-wrap">
+                        <a href="{{ route('product') }}" class="nb-variant-modal__more-btn" id="nbVariantModalDetailsLink">
+                            More Details <span aria-hidden="true">&rarr;</span>
+                        </a>
+                    </div>
                 </div>
                 <div class="nb-variant-modal__summary">
                     <div class="nb-variant-modal__image">
                         <img src="{{ asset('img/product2.png') }}" alt="" id="nbVariantModalImage">
                     </div>
                     <div class="nb-variant-modal__name" id="nbVariantModalName">Product</div>
-                    <div class="nb-variant-modal__selected" id="nbVariantModalSelected">Product option</div>
                     <div class="nb-variant-modal__price" id="nbVariantModalPrice">Rs. 0</div>
                     <button type="button" class="nb-variant-modal__add" id="nbVariantModalAdd">Add to Cart</button>
                 </div>

@@ -16,41 +16,185 @@
 })();
 
 (() => {
-    const form = document.querySelector('[data-nb-podcast-question-form]');
-    const feedback = document.querySelector('[data-nb-podcast-question-feedback]');
+    const notify = (message, type, title) => {
+        if (typeof window.nbToast === 'function') {
+            window.nbToast(message, type, title);
+        }
+    };
 
-    if (!form) {
-        return;
-    }
+    const getCsrfToken = (form) => {
+        const metaToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const inputToken = form.querySelector('input[name="_token"]')?.value || '';
+        return inputToken || metaToken;
+    };
 
-    form.addEventListener('submit', (event) => {
-        event.preventDefault();
+    const refreshCsrfToken = async (form) => {
+        const pageResponse = await fetch(window.location.href, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'text/html' }
+        });
+        if (!pageResponse.ok) {
+            return '';
+        }
+        const html = await pageResponse.text();
+        const match = html.match(/<meta\s+name=["']csrf-token["']\s+content=["']([^"']+)["']/i);
+        const freshToken = match ? match[1] : '';
+        if (freshToken) {
+            const metaEl = document.querySelector('meta[name="csrf-token"]');
+            if (metaEl) metaEl.setAttribute('content', freshToken);
+            const inputEl = form.querySelector('input[name="_token"]');
+            if (inputEl) inputEl.value = freshToken;
+        }
+        return freshToken;
+    };
 
-        const questionInput = form.querySelector('input[name="question"]');
-        const question = questionInput ? questionInput.value.trim() : '';
+    const sendFormPost = (action, form) => {
+        const token = getCsrfToken(form);
+        return fetch(action, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(token ? { 'X-CSRF-TOKEN': token } : {})
+            },
+            body: new FormData(form)
+        });
+    };
 
-        if (!question) {
-            if (typeof window.nbToast === 'function') {
-                window.nbToast('Please enter your question or topic of interest.', 'warning', 'Topic Needed');
-            }
-            if (questionInput) {
-                questionInput.focus();
-            }
+    const bindPodcastLeadForm = ({
+        formSelector,
+        feedbackSelector,
+        successTitle,
+        validate
+    }) => {
+        const form = document.querySelector(formSelector);
+        const feedback = document.querySelector(feedbackSelector);
+
+        if (!form) {
             return;
         }
 
-        const successMessage = 'Thank you! Your question has been noted for our next podcast episode.';
+        const submitButton = form.querySelector('button[type="submit"]');
 
-        if (feedback) {
-            feedback.textContent = successMessage;
-            feedback.hidden = false;
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            const invalid = validate(form);
+            if (invalid) {
+                notify(invalid.message, 'warning', invalid.title);
+                if (invalid.focusEl) {
+                    invalid.focusEl.focus();
+                }
+                return;
+            }
+
+            const action = form.getAttribute('action');
+            if (!action) {
+                return;
+            }
+
+            if (submitButton) {
+                submitButton.disabled = true;
+            }
+            if (feedback) {
+                feedback.hidden = true;
+                feedback.textContent = '';
+            }
+
+            try {
+                let response = await sendFormPost(action, form);
+
+                if (response.status === 419) {
+                    const freshToken = await refreshCsrfToken(form);
+                    if (freshToken) {
+                        response = await sendFormPost(action, form);
+                    }
+                }
+
+                const payload = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    const firstFieldErrors = payload.errors ? Object.values(payload.errors)[0] : null;
+                    const errorMessage = response.status === 419
+                        ? 'Your session expired. Please refresh the page and submit again.'
+                        : ((Array.isArray(firstFieldErrors) && firstFieldErrors[0])
+                            || payload.message
+                            || 'Unable to submit right now. Please check your details and try again.');
+
+                    if (feedback) {
+                        feedback.textContent = errorMessage;
+                        feedback.hidden = false;
+                    }
+                    notify(errorMessage, 'error', 'Submission Failed');
+                    return;
+                }
+
+                const successMessage = payload.message || 'Thank you! Your submission has been saved.';
+
+                if (feedback) {
+                    feedback.textContent = successMessage;
+                    feedback.hidden = false;
+                }
+                notify(successMessage, 'success', successTitle);
+                form.reset();
+            } catch (error) {
+                const networkMessage = 'Network error while saving your submission. Please try again.';
+                if (feedback) {
+                    feedback.textContent = networkMessage;
+                    feedback.hidden = false;
+                }
+                notify(networkMessage, 'error', 'Connection Error');
+            } finally {
+                if (submitButton) {
+                    submitButton.disabled = false;
+                }
+            }
+        });
+    };
+
+    bindPodcastLeadForm({
+        formSelector: '[data-nb-podcast-question-form]',
+        feedbackSelector: '[data-nb-podcast-question-feedback]',
+        successTitle: 'Question Submitted',
+        validate: (form) => {
+            const questionInput = form.querySelector('input[name="question"]');
+            if (!questionInput || !questionInput.value.trim()) {
+                return {
+                    message: 'Please enter your question or topic of interest.',
+                    title: 'Topic Needed',
+                    focusEl: questionInput
+                };
+            }
+            return null;
         }
+    });
 
-        if (typeof window.nbToast === 'function') {
-            window.nbToast(successMessage, 'success', 'Question Submitted');
+    bindPodcastLeadForm({
+        formSelector: '[data-nb-guest-form]',
+        feedbackSelector: '[data-nb-guest-feedback]',
+        successTitle: 'Application Submitted',
+        validate: (form) => {
+            const requiredSelectors = [
+                'input[name="guest_name"]',
+                'input[name="expertise"]',
+                'input[name="email"]',
+                'input[name="phone"]',
+                'textarea[name="topic"]'
+            ];
+            const fields = requiredSelectors.map((sel) => form.querySelector(sel));
+            const firstMissing = fields.find((el) => !el || !el.value.trim());
+
+            if (firstMissing) {
+                return {
+                    message: 'Please complete all required guest application fields.',
+                    title: 'Missing Details',
+                    focusEl: firstMissing
+                };
+            }
+            return null;
         }
-
-        form.reset();
     });
 })();
 
@@ -61,12 +205,14 @@
         filterAttr,
         categoryAttr,
         viewAllSelector,
-        gridSelector
+        gridSelector,
+        emptyNoticeSelector
     }) => {
         const filterButtons = Array.from(document.querySelectorAll(filterSelector));
         const cards = Array.from(document.querySelectorAll(cardSelector));
         const viewAllButton = viewAllSelector ? document.querySelector(viewAllSelector) : null;
         const grid = gridSelector ? document.querySelector(gridSelector) : null;
+        const emptyNotice = emptyNoticeSelector ? document.querySelector(emptyNoticeSelector) : null;
 
         if (!cards.length) {
             return;
@@ -79,10 +225,19 @@
                 button.setAttribute('aria-selected', String(active));
             });
 
+            let visibleCount = 0;
             cards.forEach((card) => {
                 const categories = (card.dataset[categoryAttr] || '').split(/\s+/).filter(Boolean);
-                card.hidden = category !== 'all' && !categories.includes(category);
+                const matches = category === 'all' || categories.includes(category);
+                card.hidden = !matches;
+                if (matches) {
+                    visibleCount += 1;
+                }
             });
+
+            if (emptyNotice) {
+                emptyNotice.hidden = visibleCount > 0;
+            }
         };
 
         filterButtons.forEach((button) => {
@@ -106,7 +261,9 @@
         cardSelector: '[data-nb-short-card]',
         filterAttr: 'nbShortsFilter',
         categoryAttr: 'nbShortCategories',
-        gridSelector: '[data-nb-shorts-grid]'
+        viewAllSelector: '[data-nb-shorts-view-all]',
+        gridSelector: '[data-nb-shorts-grid]',
+        emptyNoticeSelector: '[data-nb-shorts-empty]'
     });
 
     initTopicFilter({
@@ -116,48 +273,5 @@
         categoryAttr: 'nbEpisodeCategories',
         viewAllSelector: '[data-nb-library-view-all]',
         gridSelector: '[data-nb-library-grid]'
-    });
-})();
-
-(() => {
-    const form = document.querySelector('[data-nb-guest-form]');
-    const feedback = document.querySelector('[data-nb-guest-feedback]');
-
-    if (!form) {
-        return;
-    }
-
-    form.addEventListener('submit', (event) => {
-        event.preventDefault();
-
-        const nameInput = form.querySelector('input[name="guest_name"]');
-        const expertiseInput = form.querySelector('input[name="expertise"]');
-        const emailInput = form.querySelector('input[name="email"]');
-        const phoneInput = form.querySelector('input[name="phone"]');
-        const topicInput = form.querySelector('textarea[name="topic"]');
-
-        const requiredInputs = [nameInput, expertiseInput, emailInput, phoneInput, topicInput];
-        const firstMissing = requiredInputs.find((input) => !input || !input.value.trim());
-
-        if (firstMissing) {
-            if (typeof window.nbToast === 'function') {
-                window.nbToast('Please complete all required guest application fields.', 'warning', 'Missing Details');
-            }
-            firstMissing.focus();
-            return;
-        }
-
-        const successMessage = 'Thank you! Your guest application has been received. Our team will reach out soon.';
-
-        if (feedback) {
-            feedback.textContent = successMessage;
-            feedback.hidden = false;
-        }
-
-        if (typeof window.nbToast === 'function') {
-            window.nbToast(successMessage, 'success', 'Application Submitted');
-        }
-
-        form.reset();
     });
 })();

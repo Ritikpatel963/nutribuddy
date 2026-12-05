@@ -27,7 +27,7 @@ class IngredientShowcaseContentTest extends TestCase
             ->assertSee('img/mulethi.webp', false)
             ->assertSee('<h3 class="ing-name">Mulethi</h3>', false)
             ->assertSee('data-ing="8"', false)
-            ->assertSee('img/veggi.jpeg', false)
+            ->assertSee('img/veggi.png', false)
             ->assertSee('<h3 class="ing-name">Vegetable Extract</h3>', false)
             ->assertSee('home-ing-tabs-wrapper', false)
             ->assertSee('data-home-ing-nav="prev"', false)

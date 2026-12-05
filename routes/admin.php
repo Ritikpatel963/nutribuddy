@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\Access\AccessControlController;
+use App\Http\Controllers\Admin\Administration\PodcastLeadController as AdminPodcastLeadController;
 use App\Http\Controllers\Admin\Assessment\AssessmentQuestionController;
 use App\Http\Controllers\Admin\Assessment\AssessmentSectionController;
 use App\Http\Controllers\Admin\Auth\TwoFactorController;
@@ -8,6 +9,9 @@ use App\Http\Controllers\Admin\Billing\InvoiceController;
 use App\Http\Controllers\Admin\Content\BlogCategoryController as AdminBlogCategoryController;
 use App\Http\Controllers\Admin\Content\BlogPostController as AdminBlogPostController;
 use App\Http\Controllers\Admin\Content\BlogPostImageController;
+use App\Http\Controllers\Admin\Content\PodcastEpisodeController;
+use App\Http\Controllers\Admin\Content\PodcastShortCategoryController;
+use App\Http\Controllers\Admin\Content\PodcastShortController;
 use App\Http\Controllers\Admin\Content\ReviewController;
 use App\Http\Controllers\Admin\Content\VideoReviewController;
 use App\Http\Controllers\Admin\CRM\ContactLeadController as AdminContactLeadController;
@@ -80,6 +84,20 @@ Route::middleware('auth:admin')->prefix('admin')->name('admin.')->group(function
         Route::post('access-control/users', [AccessControlController::class, 'storeUser'])->name('access-control.users.store');
         Route::put('access-control/users/{admin}', [AccessControlController::class, 'updateUser'])->name('access-control.users.update');
         Route::delete('access-control/users/{admin}', [AccessControlController::class, 'destroyUser'])->name('access-control.users.destroy');
+    });
+});
+
+Route::middleware('auth:admin')->prefix('admin')->name('admin.')->group(function () {
+    Route::middleware('permission:view content|manage content,admin')->group(function () {
+        Route::resource('podcasts', PodcastEpisodeController::class)->only(['index']);
+        Route::resource('podcast-shorts', PodcastShortController::class)->only(['index']);
+        Route::resource('podcast-short-categories', PodcastShortCategoryController::class)->only(['index']);
+    });
+
+    Route::middleware('permission:manage content,admin')->group(function () {
+        Route::resource('podcasts', PodcastEpisodeController::class)->except(['index', 'show']);
+        Route::resource('podcast-shorts', PodcastShortController::class)->except(['index', 'show']);
+        Route::resource('podcast-short-categories', PodcastShortCategoryController::class)->except(['index', 'show']);
     });
 });
 
@@ -294,9 +312,12 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
 
     Route::middleware('permission:view administration|manage administration,admin')->group(function () {
         Route::get('side-section', [SideSectionController::class, 'index'])->name('side-section.index');
+        Route::get('podcast-leads', [AdminPodcastLeadController::class, 'index'])->name('podcast-leads.index');
     });
     Route::middleware('permission:manage administration,admin')->group(function () {
         Route::post('side-section', [SideSectionController::class, 'update'])->name('side-section.update');
+        Route::put('podcast-leads/{podcastLead}', [AdminPodcastLeadController::class, 'update'])->name('podcast-leads.update');
+        Route::delete('podcast-leads/{podcastLead}', [AdminPodcastLeadController::class, 'destroy'])->name('podcast-leads.destroy');
     });
 });
 

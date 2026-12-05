@@ -30,7 +30,7 @@ class SecurityHeaders
                 "img-src 'self' data: blob: https:",
                 "font-src 'self' data: https://fonts.gstatic.com",
                 "connect-src 'self' https://sandbox.cashfree.com https://api.cashfree.com https://*.cashfree.com https://*.razorpay.com https://cdn.ckeditor.com https://cdn.jsdelivr.net https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com",
-                "frame-src 'self' https://www.youtube.com https://sandbox.cashfree.com https://api.cashfree.com https://*.cashfree.com https://*.razorpay.com",
+                "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://sandbox.cashfree.com https://api.cashfree.com https://*.cashfree.com https://*.razorpay.com",
                 "object-src 'none'",
                 "base-uri 'self'",
                 "form-action 'self' https://sandbox.cashfree.com https://api.cashfree.com https://*.cashfree.com https://*.razorpay.com",

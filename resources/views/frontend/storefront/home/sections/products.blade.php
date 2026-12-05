@@ -94,6 +94,7 @@
                 @endphp
                 <div class="pc pc-{{ $catSlug }} {{ $selectedVariant ? 'has-variants' : 'no-variants' }}"
                     data-selected-variant-id="{{ $selectedVariant?->id }}" data-selected-variant-label="{{ $selectedLabel }}"
+                    data-age-group="{{ trim((string) ($product->age_group ?? '')) }}"
                     data-variants='{{ json_encode($frontendVariants, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}'>
                     <div class="pc-head pc-head-{{ $catSlug }}">
                         <a href="{{ route('product.show', $product->slug) }}" class="pc-emoji p-image">

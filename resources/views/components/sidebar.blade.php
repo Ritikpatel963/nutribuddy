@@ -249,6 +249,10 @@
                                 class="ri-circle-fill circle-icon text-orange w-auto"></i> Contact Leads</a>
                     </li>
                     <li>
+                        <a href="{{ route('admin.ecommerce.podcast-leads.index') }}"><i
+                                class="ri-circle-fill circle-icon text-purple w-auto"></i> Podcast Leads</a>
+                    </li>
+                    <li>
                         <a href="{{ route('admin.ecommerce.side-section.index') }}"><i
                                 class="ri-circle-fill circle-icon text-info-600 w-auto"></i> Header & Footer</a>
                     </li>
@@ -294,6 +298,18 @@
                     <li>
                         <a href="{{ route('admin.ecommerce.blog-posts.trash') }}"><i
                                 class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Blog Trash</a>
+                    </li>
+                    <li>
+                        <a href="{{ route('admin.podcasts.index') }}"><i
+                                class="ri-circle-fill circle-icon text-purple w-auto"></i> Podcasts</a>
+                    </li>
+                    <li>
+                        <a href="{{ route('admin.podcast-shorts.index') }}"><i
+                                class="ri-circle-fill circle-icon text-pink w-auto"></i> Podcast Shorts</a>
+                    </li>
+                    <li>
+                        <a href="{{ route('admin.podcast-short-categories.index') }}"><i
+                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Short Categories</a>
                     </li>
                 </ul>
             </li>

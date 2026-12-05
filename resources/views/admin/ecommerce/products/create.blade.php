@@ -382,12 +382,7 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="https://cdn.ckeditor.com/ckeditor5/41.1.0/classic/ckeditor.js"></script>
     <script>
-        if (document.querySelector('#editor')) {
-            ClassicEditor.create(document.querySelector('#editor')).catch(e => console.error(e));
-        }
-
         // ============================================================
         // TAGS MANAGEMENT
         // ============================================================

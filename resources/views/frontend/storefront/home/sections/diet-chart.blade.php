@@ -6,12 +6,6 @@
     </div>
 
     <div class="stepper-wrap">
-        <div class="stepper-progress" aria-label="Diet chart steps">
-            <div class="sp-step active" data-home-diet-step="1"><div class="sp-ball">1</div><div class="sp-label">Child details</div></div>
-            <div class="sp-line"><div class="sp-line-fill"></div></div>
-            <div class="sp-step" data-home-diet-step="2"><div class="sp-ball">2</div><div class="sp-label">Choose a plan</div></div>
-        </div>
-
         <div class="diet-card home-diet-card">
             <div id="homeDietQuestionStep">
                 <div class="step-head">

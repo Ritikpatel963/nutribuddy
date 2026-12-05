@@ -533,6 +533,9 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
         $editResponse = $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.products.edit', $product));
         $editResponse->assertStatus(200);
         $editResponse->assertSee('Subscribe & Save Plans', false);
+        $editResponse->assertSee('inputId: \'cardImageInput\'', false);
+        $editResponse->assertDontSee("['inputId' =>", false);
+        $this->assertSame(1, substr_count($editResponse->getContent(), 'https://cdn.ckeditor.com/ckeditor5/41.1.0/classic/ckeditor.js'));
 
         // Dedicated Combo Pages
         $comboProduct = Product::create([

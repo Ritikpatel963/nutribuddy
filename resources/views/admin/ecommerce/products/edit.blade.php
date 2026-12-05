@@ -458,12 +458,7 @@
     @endforeach
 
     <!-- SCRIPTS -->
-    <script src="https://cdn.ckeditor.com/ckeditor5/41.1.0/classic/ckeditor.js"></script>
     <script>
-        if (document.querySelector('#editor')) {
-            ClassicEditor.create(document.querySelector('#editor')).catch(e => console.error(e));
-        }
-
         // ============================================================
         // TAGS MANAGEMENT
         // ============================================================
@@ -476,32 +471,41 @@
             noTagsMessage.style.display = tagsWrapper.children.length > 0 ? 'none' : 'block';
         }
 
-        function addTagRow(iconPath = '', text = '') {
+        function addTagRow(iconPath = '', text = '', previewUrl = '') {
             const index = tagCount++;
             const row = document.createElement('div');
             row.className = 'tag-row admin-feature-row d-grid align-items-center gap-3 px-3 py-2 border-bottom';
+            let previewMarkup = `<iconify-icon icon="lucide:image" class="fs-4 text-muted"></iconify-icon>`;
+            if (previewUrl) {
+                previewMarkup = `<img src="${previewUrl}" class="w-100 h-100 object-fit-contain">`;
+            } else if (iconPath && !iconPath.includes('/')) {
+                previewMarkup = `<span class="fs-5 lh-1">${iconPath}</span>`;
+            } else if (iconPath) {
+                previewMarkup = `<img src="/storage/${iconPath.replace(/^\/+/, '')}" class="w-100 h-100 object-fit-contain">`;
+            }
+
             row.innerHTML = `
                 <div class="position-relative flex-shrink-0">
                     <div class="tag-icon-preview rounded-2 border bg-light d-flex align-items-center justify-content-center overflow-hidden" style="width:48px;height:48px;">
-                        ${iconPath
-                            ? `<img src="/storage/${iconPath}" class="w-100 h-100 object-fit-contain">`
-                            : `<iconify-icon icon="lucide:image" class="fs-4 text-muted"></iconify-icon>`}
+                        ${previewMarkup}
                     </div>
                     <label class="position-absolute bottom-0 end-0 mb-n1 me-n1 bg-primary text-white rounded-circle d-flex align-items-center justify-content-center cursor-pointer" style="width:18px;height:18px;" title="Upload icon">
                         <iconify-icon icon="lucide:pencil" style="font-size:9px;"></iconify-icon>
                         <input type="file" name="tag_images[${index}]" class="d-none tag-image-input" accept="image/*">
                     </label>
-                    <input type="hidden" name="tags[${index}][icon]" value="${iconPath}" class="tag-icon-hidden">
+                    <input type="hidden" name="tags[${index}][icon]" value="" class="tag-icon-hidden">
                 </div>
                 <div class="min-w-0">
-                    <input type="text" name="tags[${index}][text]" value="${text}"
-                        class="form-control form-control-sm"
+                    <input type="text" name="tags[${index}][text]" value=""
+                        class="form-control form-control-sm tag-text-input"
                         placeholder="e.g. No Added Sugar" required>
                 </div>
                 <button type="button" class="admin-feature-delete remove-tag-row" title="Delete feature" aria-label="Delete feature">
                     <i class="fas fa-trash"></i>
                 </button>
             `;
+            row.querySelector('.tag-icon-hidden').value = iconPath;
+            row.querySelector('.tag-text-input').value = text;
             tagsWrapper.appendChild(row);
             syncNoTagsMessage();
 
@@ -535,7 +539,11 @@
 
         @if(!empty($currentTags) && is_array($currentTags))
             @foreach($currentTags as $tag)
-                addTagRow('{{ addslashes($tag['icon'] ?? '') }}', '{{ addslashes($tag['text'] ?? '') }}');
+                @php
+                    $tagIconVal = trim((string) ($tag['icon'] ?? ''));
+                    $tagIconPreview = \App\Models\Product::resolveImageUrl($tagIconVal) ?? '';
+                @endphp
+                addTagRow(@json($tagIconVal), @json((string) ($tag['text'] ?? '')), @json($tagIconPreview));
             @endforeach
         @endif
 
@@ -624,8 +632,8 @@
 
         // Live preview for Default Card Image & Hover Card Image
         [
-            ['inputId' => 'cardImageInput', 'wrapId' => 'cardImagePreviewWrap', 'imgId' => 'cardImagePreviewImg', 'removeId' => 'removeCardImage'],
-            ['inputId' => 'cardHoverInput', 'wrapId' => 'cardHoverPreviewWrap', 'imgId' => 'cardHoverPreviewImg', 'removeId' => 'removeCardHoverImage'],
+            { inputId: 'cardImageInput', wrapId: 'cardImagePreviewWrap', imgId: 'cardImagePreviewImg', removeId: 'removeCardImage' },
+            { inputId: 'cardHoverInput', wrapId: 'cardHoverPreviewWrap', imgId: 'cardHoverPreviewImg', removeId: 'removeCardHoverImage' },
         ].forEach(({ inputId, wrapId, imgId, removeId }) => {
             const input = document.getElementById(inputId);
             const wrap = document.getElementById(wrapId);

@@ -1408,6 +1408,15 @@
     border: 0;
 }
 
+.nb-shorts-empty {
+    margin: 24px 0 0;
+    text-align: center;
+    font-family: 'Nunito', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--pud, #5B21B6);
+}
+
 .nb-shorts-actions {
     display: flex;
     justify-content: center;
@@ -1430,6 +1439,7 @@
     font-weight: 800;
     line-height: 1.2;
     text-decoration: none;
+    cursor: pointer;
     box-shadow: 0 8px 22px rgba(91, 33, 182, 0.08);
     transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }

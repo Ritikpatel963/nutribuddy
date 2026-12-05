@@ -425,21 +425,6 @@ function initNutriBuddy() {
   }
 
   function resolveCartItemMeta(productId, productVariantId = null, sourceEl = null) {
-    const productPageName = document.querySelector('.pdp-name');
-    const productPagePrice = document.querySelector('.price-now');
-    const productPageImage = document.getElementById('mainPdpImage');
-    const selectedVariant = document.querySelector('#pdpVariantSelected, .qty-opt.active .flavor-name, .qty-opt.active');
-
-    if (productPageName && productPagePrice) {
-      return {
-        product_name: productPageName.textContent.trim(),
-        variant_name: productVariantId ? (selectedVariant?.textContent || '').trim() : '',
-        image: normalizeCartImage(productPageImage?.getAttribute('src') || ''),
-        unit_price: extractDisplayedPrice(productPagePrice.textContent || ''),
-        product_url: window.location.pathname
-      };
-    }
-
     const variantModal = sourceEl ? sourceEl.closest('.nb-variant-modal') : null;
     if (variantModal) {
       return {
@@ -462,6 +447,21 @@ function initNutriBuddy() {
         image: normalizeCartImage(card.querySelector('.default-img, .hover-img, img')?.getAttribute('src') || ''),
         unit_price: extractDisplayedPrice(cardPriceNow?.textContent || card.querySelector('.pc-price')?.textContent || ''),
         product_url: card.querySelector('.pc-name a, .pc-emoji')?.getAttribute('href') || '/product'
+      };
+    }
+
+    const productPageName = document.querySelector('.pdp-name');
+    const productPagePrice = document.querySelector('.price-now');
+    const productPageImage = document.getElementById('mainPdpImage');
+    const selectedVariant = document.querySelector('#pdpVariantSelected, .qty-opt.active .flavor-name, .qty-opt.active');
+
+    if (productPageName && productPagePrice) {
+      return {
+        product_name: productPageName.textContent.trim(),
+        variant_name: productVariantId ? (selectedVariant?.textContent || '').trim() : '',
+        image: normalizeCartImage(productPageImage?.getAttribute('src') || ''),
+        unit_price: extractDisplayedPrice(productPagePrice.textContent || ''),
+        product_url: window.location.pathname
       };
     }
 
@@ -1010,7 +1010,7 @@ function initNutriBuddy() {
   const variantModalGroups = document.getElementById('nbVariantModalGroups');
   const variantModalImage = document.getElementById('nbVariantModalImage');
   const variantModalName = document.getElementById('nbVariantModalName');
-  const variantModalSelected = document.getElementById('nbVariantModalSelected');
+  const variantModalDetailsLink = document.getElementById('nbVariantModalDetailsLink');
   const variantModalPrice = document.getElementById('nbVariantModalPrice');
   const variantModalStock = document.getElementById('nbVariantModalStock');
   const variantModalAdd = document.getElementById('nbVariantModalAdd');
@@ -1020,6 +1020,7 @@ function initNutriBuddy() {
   let activeVariantModalAttrs = {};
   let activeVariantModalSelection = null;
   let variantModalAddInFlight = false;
+  let variantModalCloseTimer = null;
 
   function parseProductCardVariants(card) {
     if (!card) return [];
@@ -1047,34 +1048,99 @@ function initNutriBuddy() {
   }
 
   function buildVariantAttributeGroups(variants) {
-    return variants.reduce((groups, variant) => {
+    const groups = variants.reduce((acc, variant) => {
       Object.entries(variant?.attributes || {}).forEach(([name, value]) => {
         const cleanValue = String(value ?? '').trim();
         if (!name || !cleanValue) return;
-        groups[name] ||= [];
-        if (!groups[name].includes(cleanValue)) groups[name].push(cleanValue);
+        acc[name] ||= [];
+        if (!acc[name].includes(cleanValue)) acc[name].push(cleanValue);
       });
-      return groups;
+      return acc;
+    }, {});
+
+    if (!Object.keys(groups).length && variants.length) {
+      const packNames = variants.map(v => String(v?.name ?? '').trim()).filter(Boolean);
+      if (packNames.length) groups.Pack = Array.from(new Set(packNames));
+    }
+
+    return groups;
+  }
+
+  function normalizeVariantAttrMap(attributes) {
+    if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return {};
+    return Object.entries(attributes).reduce((acc, [key, value]) => {
+      const cleanKey = String(key ?? '').trim();
+      const cleanValue = String(value ?? '').trim();
+      if (cleanKey && cleanValue !== '') acc[cleanKey] = cleanValue;
+      return acc;
     }, {});
   }
 
   function findCardVariantByAttributes(variants, selectedAttrs) {
-    const keys = Object.keys(selectedAttrs || {});
-    if (!keys.length) return variants.find(variant => variant.available) || variants[0] || null;
-    return variants.find(variant => keys.every(key => String(variant.attributes?.[key] ?? '') === String(selectedAttrs[key] ?? ''))) || null;
+    const entries = Object.entries(selectedAttrs || {}).filter(([, val]) => String(val ?? '').trim() !== '');
+    if (!entries.length) return variants.find(variant => variant.available) || variants[0] || null;
+    if (entries.length === 1 && entries[0][0] === '__pack') {
+      const targetPack = String(entries[0][1] ?? '').trim();
+      return variants.find(variant => String(variant?.name ?? '').trim() === targetPack) || variants[0] || null;
+    }
+    return variants.find(variant => {
+      const attrs = normalizeVariantAttrMap(variant?.attributes);
+      return entries.every(([key, value]) => String(attrs[key] ?? '') === String(value ?? '').trim());
+    }) || null;
+  }
+
+  function resolveVariantSelectionOnChange(variants, currentAttrs, changedKey, changedValue) {
+    const cleanValue = String(changedValue ?? '').trim();
+    const nextAttrs = { ...currentAttrs, [changedKey]: cleanValue };
+    const exactMatch = findCardVariantByAttributes(variants, nextAttrs);
+    if (exactMatch) {
+      return { variant: exactMatch, attrs: nextAttrs };
+    }
+
+    if (changedKey === '__pack') {
+      const packMatch = variants.find(v => String(v?.name ?? '').trim() === cleanValue) || variants[0] || null;
+      return {
+        variant: packMatch,
+        attrs: packMatch?.name ? { __pack: String(packMatch.name).trim() } : {}
+      };
+    }
+
+    const matchingByChangedKey = variants.filter(v => {
+      const attrs = normalizeVariantAttrMap(v?.attributes);
+      return String(attrs[changedKey] ?? '') === cleanValue;
+    });
+    const fallbackVariant = matchingByChangedKey.find(v => v.available) || matchingByChangedKey[0] || null;
+    return {
+      variant: fallbackVariant,
+      attrs: fallbackVariant ? normalizeVariantAttrMap(fallbackVariant.attributes) : nextAttrs
+    };
   }
 
   function updateVariantModalAvailability() {
     if (!variantModalGroups) return;
-    variantModalGroups.querySelectorAll('.nb-variant-modal__option').forEach(button => {
-      const attr = button.dataset.attribute;
-      const value = button.dataset.value;
-      const trial = { ...activeVariantModalAttrs, [attr]: value };
-      const isPossible = activeVariantModalVariants.some(variant => {
-        return Object.keys(trial).every(key => String(variant.attributes?.[key] ?? '') === String(trial[key] ?? ''));
+    variantModalGroups.querySelectorAll('.nb-variant-modal__select').forEach(select => {
+      const attr = select.dataset.attribute;
+      if (!attr || attr === '__static_age') {
+        select.disabled = variantModalAddInFlight;
+        return;
+      }
+
+      if (attr === '__pack') {
+        select.disabled = variantModalAddInFlight;
+        select.value = String(activeVariantModalAttrs.__pack ?? '');
+        return;
+      }
+
+      select.disabled = variantModalAddInFlight;
+      Array.from(select.options).forEach(opt => {
+        const trial = { ...activeVariantModalAttrs, [attr]: String(opt.value ?? '').trim() };
+        const isPossible = activeVariantModalVariants.some(variant => {
+          const attrs = normalizeVariantAttrMap(variant?.attributes);
+          return Object.keys(trial).every(key => String(attrs[key] ?? '') === String(trial[key] ?? ''));
+        });
+        opt.disabled = !isPossible;
       });
-      button.disabled = variantModalAddInFlight || !isPossible;
-      button.classList.toggle('is-active', String(activeVariantModalAttrs[attr] ?? '') === String(value));
+      select.value = String(activeVariantModalAttrs[attr] ?? '');
     });
   }
 
@@ -1085,7 +1151,6 @@ function initNutriBuddy() {
     const comparePrice = Number(variant?.compare_price || 0);
     const isAvailable = !!variant?.available;
 
-    if (variantModalSelected) variantModalSelected.textContent = label;
     if (variantModalPrice) {
       variantModalPrice.innerHTML = comparePrice > price
         ? `${formatVariantMoney(price)} <s>${formatVariantMoney(comparePrice)}</s>`
@@ -1111,42 +1176,91 @@ function initNutriBuddy() {
     }
   }
 
-  function renderVariantModalGroups(groups) {
+  function createVariantSelectBlock(labelText, attrKey, values, selectedValue) {
+    const block = document.createElement('div');
+    block.className = 'nb-variant-modal__group';
+
+    const label = document.createElement('label');
+    label.className = 'nb-variant-modal__label';
+    label.textContent = labelText;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'nb-variant-modal__select-wrap';
+
+    const select = document.createElement('select');
+    select.className = 'nb-variant-modal__select';
+    select.dataset.attribute = attrKey;
+    select.setAttribute('aria-label', labelText);
+
+    values.forEach(value => {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = value;
+      opt.selected = String(selectedValue ?? '') === String(value);
+      select.appendChild(opt);
+    });
+
+    if (attrKey !== '__static_age') {
+      select.addEventListener('change', () => {
+        if (variantModalAddInFlight) return;
+        const resolved = resolveVariantSelectionOnChange(
+          activeVariantModalVariants,
+          activeVariantModalAttrs,
+          attrKey,
+          select.value
+        );
+        activeVariantModalAttrs = resolved.attrs;
+        updateVariantModalAvailability();
+        applyVariantModalSelection(resolved.variant);
+      });
+    }
+
+    const chevron = document.createElement('span');
+    chevron.className = 'nb-variant-modal__chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+
+    wrap.appendChild(select);
+    wrap.appendChild(chevron);
+    block.appendChild(label);
+    block.appendChild(wrap);
+    return block;
+  }
+
+  function renderVariantModalGroups(groups, ageGroup = '') {
     if (!variantModalGroups) return;
     variantModalGroups.innerHTML = '';
 
-    if (activeVariantModalVariants.length <= 1) return;
+    const hasRealAttributes = activeVariantModalVariants.some(
+      variant => Object.keys(normalizeVariantAttrMap(variant?.attributes)).length > 0
+    );
+    let hasAgeGroup = false;
 
     Object.entries(groups).forEach(([attr, values]) => {
-      const block = document.createElement('div');
-      block.className = 'nb-variant-modal__group';
-      block.innerHTML = `<div class="nb-variant-modal__label">${escapeCartText(attr)}</div><div class="nb-variant-modal__row"></div>`;
-      const row = block.querySelector('.nb-variant-modal__row');
-
-      values.forEach(value => {
-        const option = document.createElement('button');
-        option.type = 'button';
-        option.className = 'nb-variant-modal__option';
-        option.dataset.attribute = attr;
-        option.dataset.value = value;
-        option.textContent = value;
-        option.addEventListener('click', () => {
-          if (variantModalAddInFlight) return;
-          activeVariantModalAttrs[attr] = value;
-          updateVariantModalAvailability();
-          applyVariantModalSelection(findCardVariantByAttributes(activeVariantModalVariants, activeVariantModalAttrs));
-        });
-        row.appendChild(option);
-      });
-
-      variantModalGroups.appendChild(block);
+      const isAgeAttr = /^(suitable\s*age|age(\s*group)?)$/i.test(attr.trim());
+      if (isAgeAttr) hasAgeGroup = true;
+      const attrKey = attr === 'Pack' && !hasRealAttributes ? '__pack' : attr;
+      const displayLabel = isAgeAttr ? 'Suitable Age' : attr;
+      variantModalGroups.appendChild(
+        createVariantSelectBlock(displayLabel, attrKey, values, activeVariantModalAttrs[attrKey] ?? values[0])
+      );
     });
+
+    if (!hasAgeGroup && ageGroup) {
+      variantModalGroups.appendChild(
+        createVariantSelectBlock('Suitable Age', '__static_age', [ageGroup], ageGroup)
+      );
+    }
   }
 
   function openVariantModal(card, triggerBtn) {
     if (!variantModal || !variantModalAdd) return false;
     const variants = parseProductCardVariants(card);
     if (!variants.length) return false;
+
+    if (variantModalCloseTimer) {
+      clearTimeout(variantModalCloseTimer);
+      variantModalCloseTimer = null;
+    }
 
     activeVariantModalCard = card;
     activeVariantModalTrigger = triggerBtn;
@@ -1157,15 +1271,22 @@ function initNutriBuddy() {
     const defaultVariant = variants.find(variant => String(variant.id) === String(currentVariantId)) ||
       variants.find(variant => variant.available) ||
       variants[0];
-    activeVariantModalAttrs = { ...(defaultVariant?.attributes || {}) };
+    const defaultAttrMap = normalizeVariantAttrMap(defaultVariant?.attributes);
+    activeVariantModalAttrs = Object.keys(defaultAttrMap).length
+      ? defaultAttrMap
+      : (defaultVariant?.name ? { __pack: String(defaultVariant.name).trim() } : {});
 
     const productName = card.querySelector('.pc-name')?.textContent?.trim() || 'Product';
     const productImage = card.querySelector('.default-img, .hover-img, img')?.getAttribute('src') || '/img/product2.png';
     const productUrl = card.querySelector('.pc-name a, .pc-emoji')?.getAttribute('href') || '/product';
+    const ageGroup = (card.dataset.ageGroup || '').trim();
     if (variantModalName) variantModalName.textContent = productName;
     if (variantModalImage) {
       variantModalImage.src = productImage;
       variantModalImage.alt = productName;
+    }
+    if (variantModalDetailsLink) {
+      variantModalDetailsLink.setAttribute('href', productUrl);
     }
 
     variantModal.dataset.productId = triggerBtn?.getAttribute('data-id') || '';
@@ -1173,7 +1294,7 @@ function initNutriBuddy() {
     variantModal.dataset.productImage = productImage;
     variantModal.dataset.productUrl = productUrl;
 
-    renderVariantModalGroups(buildVariantAttributeGroups(variants));
+    renderVariantModalGroups(buildVariantAttributeGroups(variants), ageGroup);
     updateVariantModalAvailability();
     applyVariantModalSelection(defaultVariant);
 
@@ -1185,6 +1306,10 @@ function initNutriBuddy() {
 
   function closeVariantModal() {
     if (!variantModal) return;
+    if (variantModalCloseTimer) {
+      clearTimeout(variantModalCloseTimer);
+      variantModalCloseTimer = null;
+    }
     variantModalAddInFlight = false;
     variantModal.classList.remove('open');
     variantModal.setAttribute('aria-hidden', 'true');
@@ -1211,20 +1336,26 @@ function initNutriBuddy() {
   if (variantModalAdd) {
     variantModalAdd.addEventListener('click', async () => {
       const productId = variantModal?.dataset.productId || activeVariantModalTrigger?.getAttribute('data-id');
-      const variant = activeVariantModalSelection;
+      const selectedVariantId = variantModal?.dataset.selectedVariantId || '';
+      const variant = activeVariantModalSelection ||
+        activeVariantModalVariants.find(v => String(v?.id || '') === String(selectedVariantId));
       if (!productId || !variant?.id || variantModalAdd.disabled || variantModalAddInFlight) return;
 
       variantModalAddInFlight = true;
       updateVariantModalAvailability();
       applyVariantModalSelection(variant);
 
-      const added = await addToCart(productId, 1, variant.id, variantModalAdd);
-      if (!added) {
-        variantModalAddInFlight = false;
-        updateVariantModalAvailability();
-        applyVariantModalSelection(activeVariantModalSelection);
-        return;
+      let added = false;
+      try {
+        added = await addToCart(productId, 1, variant.id, variantModalAdd);
+      } finally {
+        if (!added) {
+          variantModalAddInFlight = false;
+          updateVariantModalAvailability();
+          applyVariantModalSelection(activeVariantModalSelection || variant);
+        }
       }
+      if (!added) return;
 
       if (activeVariantModalCard) {
         activeVariantModalCard.dataset.selectedVariantId = String(variant.id);
@@ -1232,8 +1363,10 @@ function initNutriBuddy() {
       }
       if (activeVariantModalTrigger) activeVariantModalTrigger.dataset.variantId = String(variant.id);
 
-      variantModalAdd.textContent = 'Added';
-      setTimeout(closeVariantModal, 450);
+      variantModalAdd.textContent = 'Added ✓';
+      if (typeof nbToast === 'function') nbToast('Added to cart!', 'success');
+      if (variantModalCloseTimer) clearTimeout(variantModalCloseTimer);
+      variantModalCloseTimer = setTimeout(closeVariantModal, 450);
     });
   }
 
@@ -2161,15 +2294,37 @@ function initNutriBuddy() {
       }
       _flashCartBtn(sourceEl);
 
-      const res = await fetch('/user/cart', {
+      const sendAddRequest = (token) => fetch('/user/cart', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
-          ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}),
+          ...(token ? { 'X-CSRF-TOKEN': token } : {}),
         },
-        body: JSON.stringify({ product_id: productId, product_variant_id: productVariantId, quantity })
+        body: JSON.stringify({
+          product_id: Number(productId) || productId,
+          product_variant_id: productVariantId ? (Number(productVariantId) || productVariantId) : null,
+          quantity: Number(quantity) || 1
+        })
       });
+
+      let res = await sendAddRequest(csrf);
+      if (res.status === 419) {
+        const pageResponse = await fetch(window.location.href, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'text/html' }
+        }).catch(() => null);
+        const html = pageResponse && pageResponse.ok ? await pageResponse.text().catch(() => '') : '';
+        const match = html.match(/<meta\s+name=["']csrf-token["']\s+content=["']([^"']+)["']/i);
+        const freshCsrf = match ? match[1] : '';
+        if (freshCsrf) {
+          const csrfMetaEl = document.querySelector('meta[name="csrf-token"]');
+          if (csrfMetaEl) csrfMetaEl.setAttribute('content', freshCsrf);
+          res = await sendAddRequest(freshCsrf);
+        }
+      }
 
       const responseIsJson = isJsonResponse(res);
       const isGuestFallback = isAuthRedirectResponse(res);

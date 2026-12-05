@@ -435,7 +435,14 @@
         <div class="cod-otp-backdrop" onclick="closeCodOtpModal()"></div>
         <div class="cod-otp-card">
             <button type="button" class="cod-otp-close" onclick="closeCodOtpModal()" aria-label="Close">&times;</button>
-            <div class="cod-otp-icon">📦</div>
+            <div class="cod-otp-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m7.5 4.27 9 5.15" />
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                    <path d="m3.3 7 8.7 5 8.7-5" />
+                    <path d="M12 22V12" />
+                </svg>
+            </div>
             <h3 class="cod-otp-title">Confirm Cash on Delivery</h3>
             <p class="cod-otp-subtitle">
                 Please enter the 6-digit verification code sent to <strong id="codOtpMaskedPhone">your phone</strong> to confirm your order.
@@ -447,7 +454,7 @@
             <div class="cod-otp-error" id="codOtpError" style="display: none;"></div>
 
             <button type="button" class="cod-otp-submit-btn" id="codOtpSubmitBtn" onclick="submitCodOtp()">
-                Verify & Place Order
+                Verify &amp; Place Order
             </button>
 
             <div class="cod-otp-resend-wrap">
@@ -470,19 +477,19 @@
         .cod-otp-backdrop {
             position: absolute;
             inset: 0;
-            background: rgba(6, 60, 54, 0.45);
+            background: rgba(26, 10, 62, 0.48);
             backdrop-filter: blur(4px);
         }
         .cod-otp-card {
             position: relative;
             background: #ffffff;
-            border-radius: 20px;
+            border-radius: 24px;
             max-width: 420px;
             width: 100%;
             padding: 32px 28px;
             text-align: center;
-            box-shadow: 0 20px 45px rgba(6, 60, 54, 0.18);
-            border: 1px solid rgba(6, 60, 54, 0.08);
+            box-shadow: 0 24px 60px rgba(26, 10, 62, 0.22);
+            border: 1.5px solid #ebe4f7;
             animation: codModalPop 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
             z-index: 1;
         }
@@ -494,14 +501,14 @@
             position: absolute;
             top: 16px;
             right: 16px;
-            background: #f1f5f9;
-            border: none;
-            width: 32px;
-            height: 32px;
+            background: #f5f0ff;
+            border: 1px solid #e4d8fa;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
             font-size: 20px;
             line-height: 1;
-            color: #64748b;
+            color: #5B21B6;
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -509,76 +516,89 @@
             transition: background 0.15s, color 0.15s;
         }
         .cod-otp-close:hover {
-            background: #e2e8f0;
-            color: #0f172a;
+            background: #ede4ff;
+            color: #1A0A3E;
         }
         .cod-otp-icon {
-            font-size: 40px;
-            margin-bottom: 12px;
+            width: 60px;
+            height: 60px;
+            margin: 0 auto 14px;
+            border-radius: 18px;
+            background: linear-gradient(135deg, #fff0f6 0%, #f3ecff 100%);
+            border: 1.5px solid #eadcf8;
+            color: #7C3AED;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 20px rgba(124, 58, 237, 0.12);
         }
         .cod-otp-title {
-            font-size: 1.25rem;
-            font-weight: 800;
-            color: #063c36;
+            font-family: 'Fredoka One', cursive;
+            font-size: 1.35rem;
+            font-weight: 400;
+            color: #1A0A3E;
             margin-bottom: 8px;
-            letter-spacing: -0.3px;
         }
         .cod-otp-subtitle {
+            font-family: 'Nunito', sans-serif;
             font-size: 0.9rem;
-            color: #64748b;
-            margin-bottom: 24px;
-            line-height: 1.45;
+            font-weight: 700;
+            color: #6b6b80;
+            margin-bottom: 22px;
+            line-height: 1.5;
         }
         .cod-otp-subtitle strong {
-            color: #063c36;
+            color: #1A0A3E;
         }
         .cod-otp-input-wrap {
             margin-bottom: 12px;
         }
         .cod-otp-input {
             width: 100%;
-            height: 52px;
+            height: 54px;
             text-align: center;
+            font-family: 'Nunito', sans-serif;
             font-size: 1.6rem;
             font-weight: 800;
             letter-spacing: 12px;
-            color: #063c36;
-            background: #f8fafc;
-            border: 2px solid #cbd5e1;
-            border-radius: 12px;
+            color: #1A0A3E;
+            background: #faf8ff;
+            border: 1.5px solid #ddd0f6;
+            border-radius: 14px;
             outline: none;
             transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
             box-sizing: border-box;
             padding-left: 12px;
         }
         .cod-otp-input:focus {
-            border-color: #00b37e;
+            border-color: #7C3AED;
             background: #ffffff;
-            box-shadow: 0 0 0 4px rgba(0, 179, 126, 0.15);
+            box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.14);
         }
         .cod-otp-error {
             color: #dc2626;
             font-size: 0.85rem;
-            font-weight: 600;
+            font-weight: 700;
             margin-bottom: 14px;
             line-height: 1.35;
         }
         .cod-otp-submit-btn {
             width: 100%;
-            height: 48px;
-            background: linear-gradient(135deg, #00b37e, #047857);
+            height: 50px;
+            background: linear-gradient(135deg, #FF4D8F 0%, #7C3AED 100%);
             color: #ffffff;
             border: none;
-            border-radius: 12px;
+            border-radius: 14px;
+            font-family: 'Nunito', sans-serif;
             font-size: 1rem;
-            font-weight: 700;
+            font-weight: 800;
             cursor: pointer;
-            box-shadow: 0 4px 14px rgba(0, 179, 126, 0.28);
+            box-shadow: 0 10px 24px rgba(124, 58, 237, 0.26);
             transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
         }
         .cod-otp-submit-btn:hover {
             transform: translateY(-1px);
-            box-shadow: 0 6px 18px rgba(0, 179, 126, 0.35);
+            box-shadow: 0 12px 28px rgba(255, 77, 143, 0.32);
         }
         .cod-otp-submit-btn:disabled {
             opacity: 0.65;
@@ -587,20 +607,22 @@
         }
         .cod-otp-resend-wrap {
             margin-top: 16px;
-            font-size: 0.85rem;
-            color: #64748b;
+            font-family: 'Nunito', sans-serif;
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: #6b6b80;
         }
         .cod-otp-resend-btn {
             background: none;
             border: none;
-            color: #00b37e;
-            font-weight: 700;
+            color: #7C3AED;
+            font-weight: 800;
             cursor: pointer;
             padding: 0;
             text-decoration: underline;
         }
         .cod-otp-resend-btn:hover {
-            color: #047857;
+            color: #5B21B6;
         }
     </style>
 

@@ -128,6 +128,7 @@ class ProductSectionRegressionTest extends TestCase
         ]);
         $response->assertDontSee('Choose Your Option');
         $response->assertDontSee('Choose the flavour, size, and suitable age before adding to cart.');
+        $response->assertDontSee('pdp-reference-features', false);
     }
 
     public function test_product_detail_page_loads_with_variants_and_inventory(): void
@@ -147,6 +148,13 @@ class ProductSectionRegressionTest extends TestCase
             ],
             'problem_subtitle' => 'Algal DHA, Brahmi & Shankhpushpi, with essential nutrients.',
             'coins_reward' => 91,
+            'tags' => [
+                ['icon' => 'img/btn-leafimg.png', 'text' => 'No Added Colours'],
+                ['icon' => 'img/btn-leafimg.png', 'text' => 'No Refined Sugar'],
+                ['icon' => 'img/btn-leafimg.png', 'text' => 'No Preservatives'],
+                ['icon' => 'img/btn-leafimg.png', 'text' => 'No Gelatin'],
+                ['icon' => 'img/btn-leafimg.png', 'text' => '100% Vegetarian'],
+            ],
         ]);
 
         ProductImage::create([
@@ -336,7 +344,7 @@ class ProductSectionRegressionTest extends TestCase
         $response->assertSee('No Refined');
         $response->assertSee('Sugar');
         $response->assertSee('Preservatives');
-        $response->assertSee('No<br>Gelatin', false);
+        $response->assertSee('No Gelatin');
         $response->assertSee('Vegetarian');
         $response->assertSee('pdp-subtitle');
         $response->assertSee('Algal DHA, Brahmi & Shankhpushpi, with essential nutrients.');
