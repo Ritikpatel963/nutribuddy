@@ -171,10 +171,38 @@ class CartService
         $inventory = Inventory::where('product_id', $productId)
             ->when($variantId, fn ($q) => $q->where('product_variant_id', $variantId), fn ($q) => $q->whereNull('product_variant_id'))
             ->first();
-        if (! $inventory || ! $inventory->track_stock) {
+        if ($inventory && $inventory->track_stock) {
+            $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
+            abort_if($available < $requestedQuantity, 422, 'Requested quantity is not available in stock.');
+        }
+
+        $product = Product::with('comboItems.childVariant')->find($productId);
+        if (! $product || ! $product->is_combo) {
             return;
         }
-        $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
-        abort_if($available < $requestedQuantity, 422, 'Requested quantity is not available in stock.');
+
+        foreach ($product->comboItems as $comboItem) {
+            $childVariant = $comboItem->childVariant;
+            if (! $childVariant) {
+                continue;
+            }
+
+            $requiredChildQty = max(1, (int) $comboItem->quantity) * $requestedQuantity;
+            $childInventory = Inventory::where('product_id', $childVariant->product_id)
+                ->where('product_variant_id', $childVariant->id)
+                ->first()
+                ?? Inventory::where('product_id', $childVariant->product_id)
+                    ->whereNull('product_variant_id')
+                    ->first();
+
+            if ($childInventory && $childInventory->track_stock) {
+                $childAvailable = max(0, (int) $childInventory->stock_qty - (int) $childInventory->reserved_qty);
+                abort_if(
+                    $childAvailable < $requiredChildQty,
+                    422,
+                    "Item '{$childVariant->name}' in this combo does not have enough stock."
+                );
+            }
+        }
     }
 }

@@ -855,6 +855,194 @@
 
             const initialFamilyPanel = activeFamilyPanel();
             if (initialFamilyPanel) updateFamilyPanel(initialFamilyPanel);
+
+            const normalizeFamilyAttrMap = attrs => {
+                if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) return {};
+                return Object.entries(attrs).reduce((acc, [key, value]) => {
+                    const cleanKey = String(key ?? '').trim();
+                    const cleanVal = String(value ?? '').trim();
+                    if (cleanKey && cleanVal !== '') acc[cleanKey] = cleanVal;
+                    return acc;
+                }, {});
+            };
+
+            const formatFamilyVariantLabel = variant => {
+                const attrs = normalizeFamilyAttrMap(variant?.attributes);
+                const parts = Object.entries(attrs).map(([k, v]) => `${k}: ${v}`);
+                return parts.join(' / ') || String(variant?.name || '').trim();
+            };
+
+            const addFamilyGuestCartFallback = (card, productId, variantId) => {
+                const key = 'nb_pending_cart';
+                let items = [];
+                try {
+                    const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+                    items = Array.isArray(parsed) ? parsed : [];
+                } catch (_) {
+                    items = [];
+                }
+
+                const productKey = String(Number(productId || 0));
+                const variantKey = String(Number(variantId || 0));
+                const meta = {
+                    product_name: card.dataset.productName || 'Product',
+                    variant_name: variantId ? (card.dataset.selectedVariantLabel || '') : '',
+                    image: card.dataset.productImage || '/img/product2.png',
+                    unit_price: Number(card.dataset.selectedVariantPrice || 0),
+                    product_url: card.dataset.productUrl || '/product',
+                };
+
+                const found = items.find(it =>
+                    String(Number(it.product_id || 0)) === productKey &&
+                    String(Number(it.product_variant_id || 0)) === variantKey
+                );
+                if (found) {
+                    found.quantity = Number(found.quantity || 0) + 1;
+                    found.product_name = meta.product_name;
+                    found.variant_name = meta.variant_name;
+                    found.image = meta.image;
+                    found.unit_price = meta.unit_price;
+                    found.product_url = meta.product_url;
+                } else {
+                    items.push({
+                        product_id: Number(productId),
+                        product_variant_id: variantId ? Number(variantId) : null,
+                        quantity: 1,
+                        ...meta,
+                    });
+                }
+
+                localStorage.setItem(key, JSON.stringify(items));
+                const cartCountEl = document.getElementById('cartCount');
+                if (cartCountEl) {
+                    const totalCount = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+                    cartCountEl.textContent = String(totalCount);
+                }
+                return true;
+            };
+
+            familySection.querySelectorAll('[data-family-card]').forEach(card => {
+                const selects = Array.from(card.querySelectorAll('[data-family-select]'));
+                const priceEl = card.querySelector('[data-family-price]');
+                const addBtn = card.querySelector('[data-family-add-btn]');
+                const variants = (() => {
+                    try {
+                        const parsed = JSON.parse(card.dataset.variants || '[]');
+                        return Array.isArray(parsed) ? parsed : [];
+                    } catch (_) {
+                        return [];
+                    }
+                })();
+
+                const syncCardWithVariant = variant => {
+                    if (!variant) return;
+                    const price = Number(variant.price || 0);
+                    const comparePrice = Number(variant.compare_price || 0);
+                    const isAvailable = !!variant.available;
+                    const attrs = normalizeFamilyAttrMap(variant.attributes);
+
+                    card.dataset.selectedVariantId = String(variant.id || '');
+                    card.dataset.selectedVariantLabel = formatFamilyVariantLabel(variant);
+                    card.dataset.selectedVariantPrice = String(price);
+
+                    selects.forEach(select => {
+                        const attrKey = String(select.dataset.attribute || '').trim();
+                        if (!attrKey || attrKey.startsWith('__static_')) return;
+
+                        const matchedKey = Object.keys(attrs).find(k => k.toLowerCase() === attrKey.toLowerCase());
+                        if (matchedKey) {
+                            const matchingOpt = Array.from(select.options).find(
+                                opt => String(opt.value).trim().toLowerCase() === String(attrs[matchedKey]).trim().toLowerCase()
+                            );
+                            if (matchingOpt) select.value = matchingOpt.value;
+                        }
+                    });
+
+                    if (priceEl) {
+                        const formattedPrice = `₹${price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+                        const formattedCompare = comparePrice > price
+                            ? ` <s>₹${comparePrice.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</s>`
+                            : '';
+                        priceEl.innerHTML = `<strong>${formattedPrice}</strong>${formattedCompare}`;
+                    }
+
+                    if (addBtn) {
+                        addBtn.disabled = !isAvailable;
+                        addBtn.textContent = isAvailable ? 'Add to cart +' : 'Out of Stock';
+                    }
+                };
+
+                selects.forEach(select => {
+                    select.addEventListener('change', () => {
+                        if (!variants.length) return;
+                        const attrKey = String(select.dataset.attribute || '').trim();
+                        if (!attrKey || attrKey.startsWith('__static_')) return;
+
+                        const desiredEntries = selects
+                            .map(sel => [String(sel.dataset.attribute || '').trim(), String(sel.value || '').trim()])
+                            .filter(([k, v]) => k && !k.startsWith('__static_') && v !== '');
+
+                        const exactMatch = variants.find(v => {
+                            const vAttrs = normalizeFamilyAttrMap(v.attributes);
+                            return desiredEntries.every(([k, val]) => {
+                                const foundKey = Object.keys(vAttrs).find(vk => vk.toLowerCase() === k.toLowerCase());
+                                return foundKey && String(vAttrs[foundKey]).toLowerCase() === val.toLowerCase();
+                            });
+                        });
+
+                        if (exactMatch) {
+                            syncCardWithVariant(exactMatch);
+                            return;
+                        }
+
+                        const changedVal = String(select.value || '').trim().toLowerCase();
+                        const byChangedKey = variants.filter(v => {
+                            const vAttrs = normalizeFamilyAttrMap(v.attributes);
+                            const foundKey = Object.keys(vAttrs).find(vk => vk.toLowerCase() === attrKey.toLowerCase());
+                            return foundKey && String(vAttrs[foundKey]).toLowerCase() === changedVal;
+                        });
+                        const fallbackMatch = byChangedKey.find(v => v.available) || byChangedKey[0] || null;
+                        if (fallbackMatch) syncCardWithVariant(fallbackMatch);
+                    });
+                });
+
+                if (addBtn) {
+                    addBtn.addEventListener('click', async () => {
+                        const productId = card.dataset.productId;
+                        const variantId = card.dataset.selectedVariantId || null;
+                        if (!productId || addBtn.disabled) return;
+
+                        const origText = addBtn.textContent;
+                        addBtn.disabled = true;
+                        addBtn.textContent = 'Adding...';
+
+                        let added = false;
+                        try {
+                            if (typeof window.addToCart === 'function') {
+                                added = await window.addToCart(productId, 1, variantId, addBtn);
+                                if (!added && !pdpIsLoggedIn) {
+                                    added = addFamilyGuestCartFallback(card, productId, variantId);
+                                }
+                            } else if (!pdpIsLoggedIn) {
+                                added = addFamilyGuestCartFallback(card, productId, variantId);
+                            }
+                        } finally {
+                            if (added) {
+                                addBtn.textContent = 'Added ✓';
+                                if (typeof nbToast === 'function') nbToast('Added to cart!', 'success');
+                                setTimeout(() => {
+                                    addBtn.textContent = origText;
+                                    addBtn.disabled = false;
+                                }, 1200);
+                            } else {
+                                addBtn.textContent = origText;
+                                addBtn.disabled = false;
+                                if (typeof nbToast === 'function') nbToast('Unable to add item to cart.', 'warning');
+                            }
+                        }
+                    });
+                }
+            });
         }
 
         const addToCartBtn = document.getElementById('pdpAddToCartBtn');
