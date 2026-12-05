@@ -18,6 +18,9 @@ class HomePageDataService
             $featuredProducts = collect();
             try {
                 $featuredProducts = Product::where('is_active', true)
+                    ->where(function ($query) {
+                        $query->where('is_combo', false)->orWhereNull('is_combo');
+                    })
                     ->with(['primaryImage', 'category', 'images', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
                     ->withCount(['reviews' => fn ($query) => $query->where('is_active', true)])
                     ->withAvg(['reviews' => fn ($query) => $query->where('is_active', true)], 'rating')
