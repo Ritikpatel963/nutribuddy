@@ -55,6 +55,19 @@ class DietSubscription extends Model
             });
     }
 
+    /**
+     * Subscriptions that hold a child slot (active or temporarily paused, not expired).
+     * Used to prevent duplicate purchases on a paused plan and ensure upgrades cancel paused mandates.
+     */
+    public function scopeHolding($query)
+    {
+        return $query->whereIn('status', ['active', 'paused'])
+            ->whereIn('payment_status', ['paid', 'free'])
+            ->where(function ($q) {
+                $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -240,7 +240,7 @@
                                 onclick="selectWebsiteChildTarget(this)"
                                 style="border:1.5px solid {{ (string) $initialSiteChildTarget === (string) $chOpt->id ? '#654da8' : '#dbe3ec' }};background:{{ (string) $initialSiteChildTarget === (string) $chOpt->id ? '#f3effc' : '#fff' }};color:{{ (string) $initialSiteChildTarget === (string) $chOpt->id ? '#4c358f' : '#334155' }};padding:8px 15px;border-radius:999px;font-weight:700;font-size:.86rem;cursor:pointer;">
                             {{ $chOpt->name }}
-                            <span style="opacity:.75;font-weight:600;">({{ $chInfo ? $chInfo['name'] : 'No Plan' }})</span>
+                            <span style="opacity:.75;font-weight:600;">({{ $chInfo ? ($chInfo['label'] ?? $chInfo['name']) : 'No Plan' }})</span>
                         </button>
                     @endforeach
                     <button type="button"

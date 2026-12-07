@@ -69,7 +69,12 @@
                             @endif
                         </div>
                         <div class="d-flex gap-2 mt-2 flex-wrap justify-content-end">
-                            @if ($subItem->status === 'active')
+                            @php
+                                $isFreeBasicPlan = strtolower((string) ($subItem->subscriptionPlan?->slug ?? $subItem->model ?? '')) === 'basic'
+                                    && (float) $subItem->amount_paid <= 0
+                                    && ! str_starts_with((string) $subItem->razorpay_order_id, 'sub_');
+                            @endphp
+                            @if ($subItem->status === 'active' && ! $isFreeBasicPlan)
                                 <button class="cp-manage-btn" style="background:#f59e0b;" onclick="handleSubAction('pause', {{ $subItem->id }})">
                                     ⏸️ Pause Plan
                                 </button>
@@ -497,7 +502,7 @@
                 const actionLabels = {
                     pause: 'pause your subscription? Your AutoPay recurring charge will be paused.',
                     resume: 'resume your subscription? AutoPay recurring charges will be reactivated.',
-                    cancel: 'cancel your subscription? AutoPay recurring mandate will be cancelled permanently.'
+                    cancel: 'cancel your subscription immediately? Your AutoPay recurring mandate will be cancelled permanently and diet plan access will stop.'
                 };
                 const modalTitles = {
                     pause: 'Pause Subscription?',

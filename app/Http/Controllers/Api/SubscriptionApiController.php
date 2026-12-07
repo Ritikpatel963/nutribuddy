@@ -575,8 +575,22 @@ class SubscriptionApiController extends Controller
             return response()->json(['success' => false, 'message' => $notFoundMessage], 404);
         }
 
+        if ($action === 'pause' && $dietSub && ! $subscription) {
+            $slug = strtolower((string) ($dietSub->subscriptionPlan?->slug ?? $dietSub->model ?? ''));
+            $isFreeBasic = $slug === 'basic'
+                && (float) $dietSub->amount_paid <= 0
+                && ! str_starts_with((string) $dietSub->razorpay_order_id, 'sub_');
+            if ($isFreeBasic) {
+                return response()->json(['success' => false, 'message' => 'Free Basic plans cannot be paused.'], 422);
+            }
+        }
+
         try {
             $this->cashfree->transitionDietSubscription($subscription, $dietSub, $action, 'user');
+
+            if ($action === 'resume' && $dietSub) {
+                $this->chartService->generateNextMonthlyChartIfDue($dietSub->fresh());
+            }
 
             if ($action === 'cancel' && $dietSub && $user->email) {
                 Mail::to($user->email)->queue(new DietSubscriptionCancelledCustomerMail($dietSub));

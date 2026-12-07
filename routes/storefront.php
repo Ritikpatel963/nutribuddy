@@ -27,27 +27,29 @@ Route::get('/diet-chart', function () {
 
     if (auth()->check()) {
         $user = auth()->user();
-        $usableSubs = \App\Models\DietSubscription::query()
+        $holdingSubs = \App\Models\DietSubscription::query()
             ->where('user_id', $user->id)
-            ->usable()
+            ->holding()
             ->with('subscriptionPlan')
             ->get();
 
-        $hasActivePlan = $usableSubs->isNotEmpty() || \App\Models\DietSubscription::where('user_id', $user->id)
-            ->where('status', 'completed')
-            ->whereIn('payment_status', ['paid', 'free'])
-            ->exists();
+        $hasActivePlan = $holdingSubs->contains(fn ($s) => $s->status === 'active')
+            || \App\Models\DietSubscription::where('user_id', $user->id)
+                ->where('status', 'completed')
+                ->whereIn('payment_status', ['paid', 'free'])
+                ->exists();
 
         $children = $user->children()->latest('id')->get();
-        foreach ($usableSubs as $sub) {
+        foreach ($holdingSubs as $sub) {
             if (! $sub->child_id) {
                 continue;
             }
             $slug = strtolower((string) ($sub->subscriptionPlan?->slug ?: $sub->model));
             $rank = \App\Support\PlanAccess::rank($slug);
             $name = $sub->subscriptionPlan?->name ?: ucfirst($slug);
+            $label = $sub->status === 'paused' ? "{$name} · Paused" : $name;
             if (! isset($childActivePlans[$sub->child_id]) || $rank > $childActivePlans[$sub->child_id]['rank']) {
-                $childActivePlans[$sub->child_id] = ['slug' => $slug, 'rank' => $rank, 'name' => $name];
+                $childActivePlans[$sub->child_id] = ['slug' => $slug, 'rank' => $rank, 'name' => $name, 'label' => $label];
             }
         }
     }

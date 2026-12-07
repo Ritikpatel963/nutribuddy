@@ -666,4 +666,279 @@ class MonthlyRolloverAndCheckInLifecycleTest extends TestCase
         \Illuminate\Support\Facades\Http::assertSent(fn ($request) => str_contains($request->url(), '/subscriptions/sub_plus_old_1/manage')
             && ($request['action'] ?? null) === 'CANCEL');
     }
+
+    public function test_paused_subscription_blocks_duplicate_purchase_and_shows_paused_in_storefront(): void
+    {
+        $user = User::factory()->create();
+        $plusPlan = $this->createPlusPlan();
+        $proPlan = SubscriptionPlan::firstOrCreate(['slug' => 'pro'], [
+            'name' => 'Pro', 'price' => 499, 'monthly_price' => 499, 'is_active' => true,
+        ]);
+        [$child] = $this->makeChildWithPlusAssessment($user);
+
+        DietSubscription::create([
+            'user_id'              => $user->id,
+            'child_id'             => $child->id,
+            'subscription_plan_id' => $plusPlan->id,
+            'model'                => 'Plus (Monthly)',
+            'status'               => 'paused',
+            'payment_status'       => 'paid',
+            'amount_paid'          => 299,
+            'starts_at'            => now()->subDays(5),
+            'expires_at'           => now()->addDays(25),
+        ]);
+
+        // Re-purchasing Plus for a paused child must be blocked with a clear 422 message.
+        $this->actingAs($user)
+            ->postJson(route('diet.payment.create'), [
+                'plan_slug' => 'plus',
+                'gateway'   => 'cashfree',
+                'cycle'     => 'monthly',
+                'child_id'  => $child->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'This child has a paused subscription for this plan. Please resume or cancel it from Subscriptions.');
+
+        // Main website /diet-chart reflects the paused status on the child pill and allows upgrade.
+        $this->actingAs($user)
+            ->get(route('diet_chart'))
+            ->assertOk()
+            ->assertSee('(Plus · Paused)')
+            ->assertSee('✓ Active Plan')
+            ->assertSee('Upgrade to ' . $proPlan->name);
+    }
+
+    public function test_free_basic_plan_hides_pause_button_and_rejects_api_pause(): void
+    {
+        $user = User::factory()->create();
+        $basicPlan = SubscriptionPlan::firstOrCreate(['slug' => 'basic'], [
+            'name' => 'Basic', 'price' => 0, 'monthly_price' => 0, 'is_active' => true,
+        ]);
+        $child = Child::create(['user_id' => $user->id, 'name' => 'Free Kid', 'sex' => 'girl']);
+
+        $basicSub = DietSubscription::create([
+            'user_id'              => $user->id,
+            'child_id'             => $child->id,
+            'subscription_plan_id' => $basicPlan->id,
+            'model'                => 'Basic',
+            'status'               => 'active',
+            'payment_status'       => 'free',
+            'amount_paid'          => 0,
+            'starts_at'            => now(),
+            'expires_at'           => null,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('subscription'))
+            ->assertOk()
+            ->assertDontSee("handleSubAction('pause', {$basicSub->id})", false)
+            ->assertSee("handleSubAction('cancel', {$basicSub->id})", false);
+
+        $this->actingAs($user)
+            ->postJson(route('subscription.pause'), ['subscription_id' => $basicSub->id])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Free Basic plans cannot be paused.');
+    }
+
+    public function test_pause_resume_and_upi_customer_paused_lifecycle_guards(): void
+    {
+        config([
+            'services.cashfree.app_id'     => 'test-app',
+            'services.cashfree.secret_key' => 'test-secret',
+            'services.cashfree.env'        => 'sandbox',
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://sandbox.cashfree.com/pg/subscriptions/*/manage' => \Illuminate\Support\Facades\Http::response([
+                'status' => 'SUCCESS',
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        $plusPlan = $this->createPlusPlan();
+        [$child, $assessment] = $this->makeChildWithPlusAssessment($user);
+
+        // Month 1 approved chart already ended yesterday so resume should immediately generate Month 2.
+        DietPlan::create([
+            'child_assessment_id' => $assessment->id,
+            'version'             => 1,
+            'status'              => 'active',
+            'review_status'       => 'approved',
+            'plan_data'           => [
+                'schedule' => [
+                    'start_date' => now()->subDays(31)->toDateString(),
+                    'days'       => 30,
+                ],
+            ],
+        ]);
+
+        $gwSub = Subscription::create([
+            'user_id'                  => $user->id,
+            'plan_id'                  => $plusPlan->id,
+            'child_id'                 => $child->id,
+            'cashfree_subscription_id' => 'sub_pause_resume_1',
+            'status'                   => 'ACTIVE',
+            'current_period_start'     => now()->subDays(31),
+            'current_period_end'       => now()->addDays(29),
+        ]);
+
+        $dietSub = DietSubscription::create([
+            'user_id'              => $user->id,
+            'child_id'             => $child->id,
+            'subscription_plan_id' => $plusPlan->id,
+            'model'                => 'Plus (Quarterly)',
+            'status'               => 'active',
+            'payment_status'       => 'paid',
+            'razorpay_order_id'    => 'sub_pause_resume_1',
+            'amount_paid'          => 799,
+            'starts_at'            => now()->subDays(31),
+            'expires_at'           => now()->addDays(59),
+        ]);
+
+        // 1. Pause
+        $this->actingAs($user)
+            ->postJson(route('subscription.pause'), ['subscription_id' => $dietSub->id])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $dietSub->refresh();
+        $gwSub->refresh();
+        $this->assertSame('paused', $dietSub->status);
+        $this->assertSame('user', $dietSub->paused_by);
+        $this->assertSame('PAUSED', $gwSub->status);
+
+        // 2. Resume triggers Month 2 generation immediately.
+        $generator = \Mockery::mock(DietChartGeneratorService::class);
+        $generator->shouldReceive('generateDietChart')
+            ->once()
+            ->andReturnUsing(function (ChildAssessment $a) {
+                $plan2 = DietPlan::create([
+                    'child_assessment_id' => $a->id,
+                    'version'             => 2,
+                    'status'              => 'pending_review',
+                    'review_status'       => 'pending_review',
+                    'plan_data'           => [
+                        'schedule' => ['start_date' => now()->toDateString(), 'days' => 30],
+                    ],
+                ]);
+
+                return ['success' => true, 'diet_plan_id' => $plan2->id];
+            });
+        $this->app->instance(DietChartGeneratorService::class, $generator);
+
+        $this->actingAs($user)
+            ->postJson(route('subscription.resume'), ['subscription_id' => $dietSub->id])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $dietSub->refresh();
+        $gwSub->refresh();
+        $this->assertSame('active', $dietSub->status);
+        $this->assertNull($dietSub->paused_by);
+        $this->assertSame('ACTIVE', $gwSub->status);
+        $this->assertSame(2, DietPlan::where('child_assessment_id', $assessment->id)->count());
+
+        // 3. UPI CUSTOMER_PAUSED blocks website/API resume with NPCI/RBI message.
+        $gwSub->update(['status' => 'CUSTOMER_PAUSED']);
+        $dietSub->update(['status' => 'paused', 'paused_by' => 'user']);
+
+        $this->actingAs($user)
+            ->postJson(route('subscription.resume'), ['subscription_id' => $dietSub->id])
+            ->assertUnprocessable()
+            ->assertJsonPath('success', false);
+    }
+
+    public function test_back_to_back_checkins_archive_previous_pending_review_chart(): void
+    {
+        $user = User::factory()->create();
+        $plusPlan = $this->createPlusPlan();
+        [$child, $assessment] = $this->makeChildWithPlusAssessment($user);
+
+        DietSubscription::create([
+            'user_id'              => $user->id,
+            'child_id'             => $child->id,
+            'subscription_plan_id' => $plusPlan->id,
+            'model'                => 'Plus (Quarterly)',
+            'status'               => 'active',
+            'payment_status'       => 'paid',
+            'amount_paid'          => 799,
+            'starts_at'            => now()->subDays(10),
+            'expires_at'           => now()->addDays(80),
+        ]);
+
+        // Pre-existing unreviewed chart on initial assessment.
+        $oldPendingPlan = DietPlan::create([
+            'child_assessment_id' => $assessment->id,
+            'version'             => 1,
+            'status'              => 'pending_review',
+            'review_status'       => 'pending_review',
+            'plan_data'           => ['schedule' => ['start_date' => now()->toDateString(), 'days' => 30]],
+        ]);
+
+        $generator = \Mockery::mock(DietChartGeneratorService::class);
+        $generator->shouldReceive('generateDietChart')
+            ->once()
+            ->andReturnUsing(function (ChildAssessment $newAssessment) {
+                $newPlan = DietPlan::create([
+                    'child_assessment_id' => $newAssessment->id,
+                    'version'             => 1,
+                    'status'              => 'pending_review',
+                    'review_status'       => 'pending_review',
+                    'plan_data'           => ['schedule' => ['start_date' => now()->toDateString(), 'days' => 30]],
+                ]);
+
+                return ['success' => true, 'diet_plan_id' => $newPlan->id];
+            });
+        $this->app->instance(DietChartGeneratorService::class, $generator);
+
+        $this->actingAs($user)
+            ->postJson('/nutrition/check-in', [
+                'child_id'      => $child->id,
+                'weight_kg'     => 19.0,
+                'height_cm'     => 108.0,
+                'illness_count' => 0,
+                'focus_level'   => 'same',
+                'energy_level'  => 'high',
+                'life_events'   => ['nothing'],
+            ])
+            ->assertOk();
+
+        $this->assertSame('archived', $oldPendingPlan->fresh()->status);
+        $this->assertSame(
+            1,
+            DietPlan::whereHas('assessment', fn ($q) => $q->where('child_id', $child->id))
+                ->where('status', 'pending_review')
+                ->count()
+        );
+    }
+
+    public function test_by_question_order_isolates_offset_question_ids_from_sort_order_collisions(): void
+    {
+        // Question with id=3 has sort_order=7 (Allergies array), while sort_order=3 (Gender) is absent.
+        QuestionnaireQuestion::create(['id' => 1, 'model' => '1 Basic', 'section' => 'S', 'question' => 'Extra 1', 'answer_type' => 'Text', 'sort_order' => 98]);
+        QuestionnaireQuestion::create(['id' => 2, 'model' => '1 Basic', 'section' => 'S', 'question' => 'Extra 2', 'answer_type' => 'Text', 'sort_order' => 99]);
+        $allergiesQ = QuestionnaireQuestion::create(['id' => 3, 'model' => '1 Basic', 'section' => 'S', 'question' => 'Allergies', 'answer_type' => 'Multi', 'sort_order' => 7]);
+        $favQ = QuestionnaireQuestion::create(['id' => 18, 'model' => '2 Plus', 'section' => 'S', 'question' => 'Fav', 'answer_type' => 'Text', 'sort_order' => 17]);
+        $dislikeQ = QuestionnaireQuestion::create(['id' => 17, 'model' => '2 Plus', 'section' => 'S', 'question' => 'Dislike', 'answer_type' => 'Text', 'sort_order' => 18]);
+
+        $user = User::factory()->create();
+        $child = Child::create(['user_id' => $user->id, 'name' => 'OffsetKid', 'sex' => 'girl']);
+        $assessment = ChildAssessment::create([
+            'child_id'          => $child->id,
+            'model_level'       => 'plus',
+            'current_weight_kg' => 18,
+            'current_height_cm' => 105,
+        ]);
+
+        $profile = app(\App\Services\Nutrition\ChildProfileService::class)->normalize($assessment, [
+            $allergiesQ->id => ['Nuts & seeds'],
+            $favQ->id       => 'Ragi Idli',
+            $dislikeQ->id   => 'karela',
+        ]);
+
+        $this->assertSame('girl', $profile['gender']);
+        $this->assertSame(['nuts'], $profile['allergies']);
+        $this->assertSame(['ragi idli'], $profile['favourite_foods']);
+        $this->assertSame(['karela'], $profile['disliked_foods']);
+    }
 }

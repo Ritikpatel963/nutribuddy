@@ -22,12 +22,12 @@ class DietPaymentService
             ->where('is_active', true)
             ->firstOrFail();
 
-        // What does this child already have? (skipped when no child is attached yet)
+        // What does this child already hold (active or paused)? (skipped when no child is attached yet)
         $existing = ! empty($data['child_id'])
             ? DietSubscription::query()
                 ->where('user_id', $user->id)
                 ->where('child_id', $data['child_id'])
-                ->usable()
+                ->holding()
                 ->with('subscriptionPlan')
                 ->get()
             : collect();
@@ -55,15 +55,22 @@ class DietPaymentService
         }
 
         // Paid plans: no downgrades, and no re-payment when the child already holds
-        // an active subscription at the same rank or higher.
+        // an active or paused subscription at the same rank or higher.
         // (Same rank = renewal attempt for a plan that has not expired yet.)
         $newRank     = PlanAccess::rank($plan->slug);
         $highestRank = PlanAccess::rank(PlanAccess::highestSlug($existing));
 
         if ($newRank > 0 && $highestRank > 0 && $newRank <= $highestRank) {
+            $hasActiveCovering = $existing->contains(
+                fn (DietSubscription $s) => $s->status === 'active'
+                    && PlanAccess::rank($s->subscriptionPlan?->slug) >= $newRank
+            );
+
             return [
                 'success' => false,
-                'message' => 'This child already has an active subscription for this plan.',
+                'message' => $hasActiveCovering
+                    ? 'This child already has an active subscription for this plan.'
+                    : 'This child has a paused subscription for this plan. Please resume or cancel it from Subscriptions.',
                 '_status' => 422,
             ];
         }
@@ -428,7 +435,7 @@ class DietPaymentService
             ->where('user_id', $subscription->user_id)
             ->where('child_id', $subscription->child_id)
             ->where('id', '!=', $subscription->id)
-            ->usable()
+            ->holding()
             ->with('subscriptionPlan')
             ->get()
             ->filter(fn (DietSubscription $old) => PlanAccess::rank($old->subscriptionPlan?->slug) < $newRank);

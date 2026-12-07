@@ -49,6 +49,16 @@ class PostPaymentChartService
             return true;
         }
 
+        // Archive older unreviewed plans on previous assessments so repeated check-ins do not stack stale pending charts.
+        if ($subscription->child_id) {
+            DietPlan::query()
+                ->whereHas('assessment', fn ($q) => $q->where('child_id', $subscription->child_id))
+                ->where('child_assessment_id', '!=', $assessment->id)
+                ->where('review_status', '!=', 'approved')
+                ->where('status', '!=', 'archived')
+                ->update(['status' => 'archived']);
+        }
+
         $answers = $this->loadAssessmentAnswers($assessment);
 
         try {
