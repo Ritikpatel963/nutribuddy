@@ -19,6 +19,7 @@ Route::post('/broadcast/question', [BroadcastController::class, 'storeQuestion']
 Route::post('/broadcast/guest', [BroadcastController::class, 'storeGuest'])->middleware('throttle:form-submit')->name('broadcast.guest.store');
 Route::get('/product', [ProductController::class, 'index'])->name('product');
 Route::get('/product/{slug}', [ProductController::class, 'show'])->name('product.show');
+Route::get('/pincode/check', [ProductController::class, 'checkPincode'])->name('storefront.pincode.check');
 Route::get('/diet-chart', function () {
     $plans = \App\Models\SubscriptionPlan::where('is_active', true)->get()->keyBy('slug');
     $hasActivePlan = false;

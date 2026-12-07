@@ -224,20 +224,20 @@
                                 </div>
 
                                 @if ($product->is_combo && $product->comboItems->isNotEmpty())
-                                    <div class="pc-combo-summary" style="font-size:0.75rem;color:#6b21a8;font-weight:700;margin:4px 0 2px;">
+                                    <!-- <div class="pc-combo-summary" style="font-size:0.75rem;color:#6b21a8;font-weight:700;margin:4px 0 2px;">
                                         <span style="background:#f3e8ff;padding:2px 8px;border-radius:12px;border:1px solid #d8b4fe;">
                                             {{ $product->comboItems->count() }} Items Bundle
                                         </span>
                                         @if ($product->combo_tagline)
                                             <span style="color:#64748b;font-weight:500;display:block;margin-top:2px;">{{ $product->combo_tagline }}</span>
                                         @endif
-                                    </div>
+                                    </div> -->
                                 @endif
 
                                 @if ($product->subscriptionPlans->isNotEmpty())
-                                    <div class="pc-sub-teaser" style="font-size:0.75rem;color:#059669;font-weight:700;margin-bottom:6px;">
+                                    <!-- <div class="pc-sub-teaser" style="font-size:0.75rem;color:#059669;font-weight:700;margin-bottom:6px;">
                                         Subscribe from ₹{{ number_format($product->subscriptionPlans->min('recurring_price'), 0) }}<small>/mo</small>
-                                    </div>
+                                    </div> -->
                                 @endif
 
                                 <div class="pc-foot">
@@ -606,6 +606,13 @@
             }
         }
 
+        @media (max-width: 900px) {
+            html:has(.plp-page),
+            body:has(.plp-page) {
+                overflow-x: clip;
+            }
+        }
+
         @media (max-width: 700px) {
             .plp-page {
                 padding-top: 28px;
@@ -777,9 +784,15 @@
 
             .plp-toolbar {
                 align-items: stretch;
+                border: 1px solid rgba(13, 0, 32, .06);
                 border-radius: 16px;
+                box-shadow: 0 10px 26px rgba(13, 0, 32, .10);
                 gap: 12px;
                 padding: 14px;
+                position: -webkit-sticky;
+                position: sticky;
+                top: 84px;
+                z-index: 30;
             }
 
             .plp-toolbar-actions {
@@ -828,6 +841,12 @@
                 position: absolute;
                 right: 3px;
                 top: 3px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .plp-toolbar {
+                top: 80px;
             }
         }
 

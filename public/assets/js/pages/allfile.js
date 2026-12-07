@@ -28,7 +28,13 @@
     const pdpSelectedAttributes = config.selectedAttributes || {};
     const pdpIsLoggedIn = Boolean(config.isLoggedIn);
     const pdpFallbackCartMeta = config.fallbackCartMeta || {};
-    const checkoutUrl = config.checkoutUrl || '/checkout';
+    const pdpI18n = config.i18n || {};
+    const currencySymbol = config.currencySymbol || '';
+    const currencyLocale = config.currencyLocale || 'en-IN';
+    const maxCartQty = Math.max(1, Number(config.maxCartQty || 99));
+    const initialAvailable = config.initialAvailable !== undefined ? Boolean(config.initialAvailable) : true;
+    const defaultProductImage = config.defaultProductImage || '';
+    const checkoutUrl = config.checkoutUrl || '';
 
     function isSubscriptionPreviewSelected() {
         return document.querySelector('input[name="pdpPurchaseOption"]:checked')?.value === 'subscribe';
@@ -223,9 +229,16 @@
     }
 
     function formatMoney(value) {
-        return '\u20B9' + Number(value || 0).toLocaleString('en-IN', {
+        return currencySymbol + Number(value || 0).toLocaleString(currencyLocale, {
             maximumFractionDigits: 0
         });
+    }
+
+    function formatTemplate(template, replacements = {}) {
+        return Object.entries(replacements).reduce(
+            (str, [key, val]) => str.replace(new RegExp(`:${key}`, 'g'), String(val ?? '')),
+            String(template || '')
+        );
     }
 
     function pdpVariantLabel(variant) {
@@ -315,27 +328,47 @@
         const discountBadge = document.getElementById('pdpDiscountBadge');
         const cashback = document.getElementById('pdpCashback');
 
+        const stickyCartBtn = document.querySelector('[data-pdp-sticky-action="cart"]');
+        const stickyBuyBtn = document.querySelector('[data-pdp-sticky-action="buy"]');
+
         if (!variant) {
             selectedVariantId = '';
             if (!pdpVariants.length) {
                 if (stockEl) {
-                    stockEl.textContent = 'Available';
-                    stockEl.classList.remove('out');
+                    stockEl.textContent = initialAvailable ? (pdpI18n.available || 'Available') : (pdpI18n.outOfStock || 'Out of stock');
+                    stockEl.classList.toggle('out', !initialAvailable);
                 }
-                if (addBtn) addBtn.disabled = false;
-                if (buyBtn) buyBtn.disabled = false;
+                const qtyInput = document.getElementById('pdpQtyVal');
+                if (qtyInput) {
+                    qtyInput.max = initialAvailable ? maxCartQty : 1;
+                    if (initialAvailable && parseInt(qtyInput.value, 10) > maxCartQty) {
+                        qtyInput.value = maxCartQty;
+                    }
+                }
+                if (addBtn) {
+                    addBtn.disabled = !initialAvailable;
+                    addBtn.textContent = initialAvailable ? (pdpI18n.addToCart || 'Add to Cart') : (pdpI18n.outOfStockTitle || 'Out of Stock');
+                }
+                if (buyBtn) buyBtn.disabled = !initialAvailable;
+                if (stickyCartBtn) stickyCartBtn.disabled = !initialAvailable;
+                if (stickyBuyBtn) stickyBuyBtn.disabled = !initialAvailable;
                 return;
             }
             if (stockEl) {
-                stockEl.textContent = 'Select available options';
+                stockEl.textContent = pdpI18n.selectAvailableOptions || 'Select available options';
                 stockEl.classList.add('out');
             }
             if (addBtn) addBtn.disabled = true;
             if (buyBtn) buyBtn.disabled = true;
+            if (stickyCartBtn) stickyCartBtn.disabled = true;
+            if (stickyBuyBtn) stickyBuyBtn.disabled = true;
             return;
         }
 
         selectedVariantId = variant.id;
+        if (variant.image) {
+            changePdpImage(variant.image, null);
+        }
         if (priceNow) priceNow.textContent = formatMoney(variant.price);
         if (oneTimePrice) oneTimePrice.textContent = formatMoney(variant.price);
         if (stickyPrice) stickyPrice.textContent = formatMoney(variant.price);
@@ -345,15 +378,20 @@
         }
         if (priceSave) {
             priceSave.textContent = variant.compare_price > variant.price ?
-                `Save ${formatMoney(variant.save_amount)} (${variant.discount_percent}% Off)` :
+                formatTemplate(pdpI18n.saveLabelTemplate || 'Save :amount (:percent% Off)', {
+                    amount: formatMoney(variant.save_amount),
+                    percent: variant.discount_percent
+                }) :
                 '';
             priceSave.classList.toggle('d-none', !(variant.compare_price > variant.price));
         }
         if (discountBadge) {
-            discountBadge.textContent = variant.discount_percent > 0 ? `${variant.discount_percent}% OFF` : '';
+            discountBadge.textContent = variant.discount_percent > 0
+                ? formatTemplate(pdpI18n.discountBadgeTemplate || ':percent% OFF', { percent: variant.discount_percent })
+                : '';
             discountBadge.classList.toggle('d-none', !(variant.discount_percent > 0));
         }
-        if (cashback) cashback.textContent = `Earn ${variant.coins} NB Coins on this purchase`;
+        if (cashback) cashback.textContent = formatTemplate(pdpI18n.earnCoinsTemplate || 'Earn :coins', { coins: variant.coins });
         const coinsModalAmount = document.getElementById('pdpCoinsModalAmount');
         const coinsModalPrice = document.getElementById('pdpCoinsModalPrice');
         if (coinsModalAmount) coinsModalAmount.textContent = String(variant.coins);
@@ -363,23 +401,28 @@
         if (stockEl) {
             stockEl.classList.toggle('out', !variant.available);
             if (variant.available) {
-                stockEl.textContent = 'Available';
+                stockEl.textContent = pdpI18n.available || 'Available';
 
                 // Update Quantity Input Max
                 const qtyInput = document.getElementById('pdpQtyVal');
                 if (qtyInput) {
-                    const maxStock = variant.track_stock ? variant.stock_qty : 99;
+                    const maxStock = variant.track_stock ? variant.stock_qty : maxCartQty;
                     qtyInput.max = maxStock;
                     if (parseInt(qtyInput.value) > maxStock) {
                         qtyInput.value = maxStock;
                     }
                 }
             } else {
-                stockEl.textContent = 'Out of stock';
+                stockEl.textContent = pdpI18n.outOfStock || 'Out of stock';
             }
         }
-        if (addBtn) addBtn.disabled = !variant.available;
+        if (addBtn) {
+            addBtn.disabled = !variant.available;
+            addBtn.textContent = variant.available ? (pdpI18n.addToCart || 'Add to Cart') : (pdpI18n.outOfStockTitle || 'Out of Stock');
+        }
         if (buyBtn) buyBtn.disabled = !variant.available;
+        if (stickyCartBtn) stickyCartBtn.disabled = !variant.available;
+        if (stickyBuyBtn) stickyBuyBtn.disabled = !variant.available;
     }
 
     function addPdpGuestCartFallback(productId, quantity = 1, variantId = null) {
@@ -470,7 +513,7 @@
     async function handleAddToCart(productId, btn) {
         const variantId = selectedVariantId || null;
         if (pdpVariants.length && !variantId) {
-            if (typeof nbToast === 'function') nbToast('Please choose a product option first.', 'error');
+            if (typeof nbToast === 'function') nbToast(pdpI18n.chooseOptionFirst || 'Please choose a product option first.', 'error');
             return;
         }
 
@@ -482,16 +525,15 @@
             const added = await window.addToCart(productId, qty, variantId, btn);
             if (btn) btn.disabled = false;
             if (added && typeof nbToast === 'function') {
-                nbToast('Product added to cart.', 'success');
+                nbToast(pdpI18n.addedToast || 'Product added to cart.', 'success');
             } else if (!added && !pdpIsLoggedIn && addPdpGuestCartFallback(productId, qty, variantId)) {
-                if (typeof nbToast === 'function') nbToast('Product added to cart.', 'success');
+                if (typeof nbToast === 'function') nbToast(pdpI18n.addedToast || 'Product added to cart.', 'success');
             }
         } else {
-            console.warn('Global addToCart not found, using fallback');
             if (!pdpIsLoggedIn && addPdpGuestCartFallback(productId, qty, variantId)) {
-                if (typeof nbToast === 'function') nbToast('Product added to cart.', 'success');
+                if (typeof nbToast === 'function') nbToast(pdpI18n.addedToast || 'Product added to cart.', 'success');
             } else if (typeof nbToast === 'function') {
-                nbToast('Cart is still loading. Please try again.', 'warning');
+                nbToast(pdpI18n.cartLoading || 'Cart is still loading. Please try again.', 'warning');
             }
         }
     }
@@ -499,7 +541,7 @@
     async function handleBuyNow(productId, btn) {
         const variantId = selectedVariantId || null;
         if (pdpVariants.length && !variantId) {
-            if (typeof nbToast === 'function') nbToast('Please choose a product option first.', 'error');
+            if (typeof nbToast === 'function') nbToast(pdpI18n.chooseOptionFirst || 'Please choose a product option first.', 'error');
             return;
         }
 
@@ -510,16 +552,16 @@
             if (btn) btn.disabled = true;
             const added = await window.addToCart(productId, qty, variantId, btn);
             if (btn) btn.disabled = false;
-            if (added) {
+            if (added && checkoutUrl) {
                 window.location.href = checkoutUrl;
-            } else if (!pdpIsLoggedIn && addPdpGuestCartFallback(productId, qty, variantId)) {
+            } else if (!pdpIsLoggedIn && addPdpGuestCartFallback(productId, qty, variantId) && checkoutUrl) {
                 window.location.href = checkoutUrl;
             }
         } else {
-            if (!pdpIsLoggedIn && addPdpGuestCartFallback(productId, qty, variantId)) {
+            if (!pdpIsLoggedIn && addPdpGuestCartFallback(productId, qty, variantId) && checkoutUrl) {
                 window.location.href = checkoutUrl;
             } else if (typeof nbToast === 'function') {
-                nbToast('Cart is still loading. Please try again.', 'warning');
+                nbToast(pdpI18n.cartLoading || 'Cart is still loading. Please try again.', 'warning');
             }
         }
     }
@@ -612,8 +654,9 @@
                 couponModal.querySelector('.pdp-coins-close')?.focus();
             });
             couponCloseButtons.forEach(button => button.addEventListener('click', () => {
-                if (button.classList.contains('pdp-coupon-apply') && typeof nbToast === 'function') {
-                    nbToast('Use PREPAID5 with prepaid payment at checkout.', 'info');
+                const couponCode = button.dataset.couponCode || '';
+                if (button.classList.contains('pdp-coupon-apply') && couponCode && typeof nbToast === 'function') {
+                    nbToast(formatTemplate(pdpI18n.couponAppliedTemplate || 'Use :code at checkout.', { code: couponCode }), 'info');
                 }
                 closeCouponModal();
             }));
@@ -640,7 +683,9 @@
             });
             if (subscriptionPanel) subscriptionPanel.hidden = !subscriptionSelected;
             if (stickyPurchaseType) {
-                stickyPurchaseType.textContent = subscriptionSelected ? 'Subscription checkout preview' : 'One-time purchase';
+                stickyPurchaseType.textContent = subscriptionSelected
+                    ? (pdpI18n.subscriptionPreview || 'Subscription checkout')
+                    : (pdpI18n.oneTimePurchase || 'One-time purchase');
             }
         };
         purchaseOptions.forEach(input => input.addEventListener('change', syncPurchaseOption));
@@ -664,8 +709,10 @@
 
             const subscriptionCta = document.getElementById('pdpSubscriptionCta');
             if (subscriptionCta && selectedPlan) {
-                const m1 = selectedPlan.dataset.planM1 || '649';
-                subscriptionCta.textContent = `Start my subscription · ₹${Number(m1).toLocaleString('en-IN')} today`;
+                const m1 = selectedPlan.dataset.planM1 || '0';
+                subscriptionCta.textContent = formatTemplate(pdpI18n.startSubscriptionTemplate || 'Start my subscription · :amount today', {
+                    amount: formatMoney(m1)
+                });
             }
 
             if (!subscriptionSummary) return;
@@ -675,17 +722,21 @@
             const months = Math.max(1, Number(selectedPlan.dataset.planMonths || 0));
             const m1 = selectedPlan.dataset.planM1 || '';
             const monthly = selectedPlan.dataset.planMonthly || '';
-            planDeliveries.textContent = `${months} monthly deliveries`;
-            planTotal.textContent = `₹${selectedPlan.dataset.planTotal}`;
-            planSaving.textContent = `You save ₹${selectedPlan.dataset.planSaving} compared with MRP`;
+            planDeliveries.textContent = formatTemplate(pdpI18n.monthlyDeliveriesTemplate || ':count monthly deliveries', { count: months });
+            planTotal.textContent = formatMoney(selectedPlan.dataset.planTotal);
+            planSaving.textContent = formatTemplate(pdpI18n.planSavingTemplate || 'You save :amount compared with MRP', {
+                amount: formatMoney(selectedPlan.dataset.planSaving)
+            });
 
             const rowsContainer = subscriptionSummary.querySelector('.pdp-subscription-summary-rows');
             if (rowsContainer) {
                 rowsContainer.innerHTML = Array.from({ length: months }, (_, idx) => {
                     const monthNum = idx + 1;
-                    const label = monthNum === 1 ? 'Month 1 (today)' : `Month ${monthNum}`;
+                    const label = monthNum === 1
+                        ? (pdpI18n.month1Today || 'Month 1 (today)')
+                        : formatTemplate(pdpI18n.monthNTemplate || 'Month :number', { number: monthNum });
                     const amount = monthNum === 1 ? m1 : monthly;
-                    return `<div data-plan-row="${monthNum}"><span>${label}</span><strong>₹${Number(amount).toLocaleString('en-IN')}</strong></div>`;
+                    return `<div data-plan-row="${monthNum}"><span>${label}</span><strong>${formatMoney(amount)}</strong></div>`;
                 }).join('');
             }
         };
@@ -697,9 +748,9 @@
                 const selectedPlanInput = document.querySelector('input[name="pdpSubscriptionPlan"]:checked');
                 if (!selectedPlanInput) {
                     if (typeof nbAlert === 'function') {
-                        nbAlert('Please select a 2, 3, or 4-month subscription plan.', { title: 'Select Plan', type: 'warning' });
+                        nbAlert(pdpI18n.selectPlan || 'Please select a subscription plan.', { title: pdpI18n.selectPlanTitle || 'Select Plan', type: 'warning' });
                     } else if (typeof nbToast === 'function') {
-                        nbToast('Please select a 2, 3, or 4-month subscription plan.', 'error');
+                        nbToast(pdpI18n.selectPlan || 'Please select a subscription plan.', 'error');
                     }
                     return;
                 }
@@ -708,11 +759,12 @@
                 const variantId = selectedVariantId || (pdpVariants && pdpVariants[0] ? pdpVariants[0].id : '');
                 if (!variantId) {
                     if (typeof nbToast === 'function') {
-                        nbToast('Please select a valid product variant.', 'error');
+                        nbToast(pdpI18n.selectValidVariant || 'Please select a valid product variant.', 'error');
                     }
                     return;
                 }
-                const subscribeCheckoutUrl = config.subscribeCheckoutUrl || '/subscribe/checkout';
+                const subscribeCheckoutUrl = config.subscribeCheckoutUrl || '';
+                if (!subscribeCheckoutUrl) return;
                 const params = new URLSearchParams({ variant_id: String(variantId) });
                 if (planId) {
                     params.set('plan_id', String(planId));
@@ -885,11 +937,11 @@
                 const productKey = String(Number(productId || 0));
                 const variantKey = String(Number(variantId || 0));
                 const meta = {
-                    product_name: card.dataset.productName || 'Product',
+                    product_name: card.dataset.productName || pdpFallbackCartMeta.product_name || 'Product',
                     variant_name: variantId ? (card.dataset.selectedVariantLabel || '') : '',
-                    image: card.dataset.productImage || '/img/product2.png',
+                    image: card.dataset.productImage || defaultProductImage,
                     unit_price: Number(card.dataset.selectedVariantPrice || 0),
-                    product_url: card.dataset.productUrl || '/product',
+                    product_url: card.dataset.productUrl || window.location.pathname,
                 };
 
                 const found = items.find(it =>
@@ -959,16 +1011,16 @@
                     });
 
                     if (priceEl) {
-                        const formattedPrice = `₹${price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+                        const formattedPrice = formatMoney(price);
                         const formattedCompare = comparePrice > price
-                            ? ` <s>₹${comparePrice.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</s>`
+                            ? ` <s>${formatMoney(comparePrice)}</s>`
                             : '';
                         priceEl.innerHTML = `<strong>${formattedPrice}</strong>${formattedCompare}`;
                     }
 
                     if (addBtn) {
                         addBtn.disabled = !isAvailable;
-                        addBtn.textContent = isAvailable ? 'Add to cart +' : 'Out of Stock';
+                        addBtn.textContent = isAvailable ? (pdpI18n.addToCartPlus || 'Add to cart +') : (pdpI18n.outOfStockTitle || 'Out of Stock');
                     }
                 };
 
@@ -1014,7 +1066,7 @@
 
                         const origText = addBtn.textContent;
                         addBtn.disabled = true;
-                        addBtn.textContent = 'Adding...';
+                        addBtn.textContent = pdpI18n.adding || 'Adding...';
 
                         let added = false;
                         try {
@@ -1028,8 +1080,8 @@
                             }
                         } finally {
                             if (added) {
-                                addBtn.textContent = 'Added ✓';
-                                if (typeof nbToast === 'function') nbToast('Added to cart!', 'success');
+                                addBtn.textContent = pdpI18n.added || 'Added ✓';
+                                if (typeof nbToast === 'function') nbToast(pdpI18n.addedShortToast || 'Added to cart!', 'success');
                                 setTimeout(() => {
                                     addBtn.textContent = origText;
                                     addBtn.disabled = false;
@@ -1037,7 +1089,7 @@
                             } else {
                                 addBtn.textContent = origText;
                                 addBtn.disabled = false;
-                                if (typeof nbToast === 'function') nbToast('Unable to add item to cart.', 'warning');
+                                if (typeof nbToast === 'function') nbToast(pdpI18n.unableToAdd || 'Unable to add item to cart.', 'warning');
                             }
                         }
                     });
@@ -1105,12 +1157,12 @@
 
         if (qtyVal && qtyPlus && qtyMinus) {
             qtyPlus.addEventListener('click', () => {
-                const max = parseInt(qtyVal.max) || 99;
-                const current = parseInt(qtyVal.value) || 1;
+                const max = parseInt(qtyVal.max, 10) || maxCartQty;
+                const current = parseInt(qtyVal.value, 10) || 1;
                 if (current < max) {
                     qtyVal.value = current + 1;
                 } else if (typeof nbToast === 'function') {
-                    nbToast(`Only ${max} units available in stock.`, 'warning');
+                    nbToast(formatTemplate(pdpI18n.stockLimitWarning || 'Only :max units available in stock.', { max }), 'warning');
                 }
             });
 

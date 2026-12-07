@@ -2440,7 +2440,7 @@
 
     .pdp-hero .pdp-info .pdp-subscription-panel {
         margin: 0 0 12px;
-        padding: 15px 16px 18px;
+        padding: 15px 16px 2px;
         border: 2px solid #ff408c;
         border-top: 0;
         border-radius: 0 0 18px 18px;
@@ -2592,7 +2592,7 @@
 
     .pdp-hero .pdp-info .pdp-plan-heading b {
         color: #281638;
-        font-size: 20px;
+        font-size: 17px;
     }
 
     .pdp-hero .pdp-info .pdp-plan-heading strong {
@@ -3278,6 +3278,66 @@
             font-weight: 400;
             line-height: 1.3;
             white-space: nowrap;
+        }
+
+        .pdp-hero .pdp-info .pdp-subscription-panel {
+            padding: 12px 12px 14px;
+        }
+
+        .pdp-hero .pdp-info .pdp-subscription-plan {
+            gap: 11px;
+            padding: 14px 14px;
+        }
+
+        .pdp-hero .pdp-info .pdp-subscription-plan.selected {
+            padding: 13px 13px;
+        }
+
+        .pdp-hero .pdp-info .pdp-subscription-plan input {
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            margin: 2px 0 0;
+        }
+
+        .pdp-hero .pdp-info .pdp-subscription-plan input:checked {
+            border-width: 6px;
+        }
+
+        .pdp-hero .pdp-info .pdp-plan-heading {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 4px 10px;
+            min-height: 0;
+        }
+
+        .pdp-hero .pdp-info .pdp-plan-heading b {
+            grid-column: 1;
+            grid-row: 1;
+            font-size: 16px;
+            line-height: 1.25;
+        }
+
+        .pdp-hero .pdp-info .pdp-plan-heading strong {
+            grid-column: 2;
+            grid-row: 1;
+            margin-left: 0;
+            justify-self: end;
+            font-size: 16px;
+            line-height: 1.2;
+        }
+
+        .pdp-hero .pdp-info .pdp-plan-heading .pdp-plan-tag {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            justify-self: start;
+            margin-top: 2px;
+        }
+
+        .pdp-hero .pdp-info .pdp-plan-copy > small {
+            font-size: 13px;
+            line-height: 1.45;
         }
     }
 

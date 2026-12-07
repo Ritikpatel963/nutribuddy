@@ -259,19 +259,7 @@ class Product extends Model
 
     public function fallbackSupplementImagePath(): string
     {
-        $productLower = strtolower((string) ($this->name . ' ' . $this->slug));
-
-        if (str_contains($productLower, 'kadha')) {
-            return 'img/newwkadha.png';
-        }
-        if (str_contains($productLower, 'brain')) {
-            return 'img/productt-red.png';
-        }
-        if (str_contains($productLower, 'immunit') || str_contains($productLower, 'multivitamin')) {
-            return 'img/productt.png';
-        }
-
-        return 'img/product2.png';
+        return (string) config('storefront.default_product_image', 'img/product2.png');
     }
 
     public function supplementCardImageUrl(): string
@@ -281,8 +269,9 @@ class Product extends Model
         return $this->defaultCardImageUrl($fallbackRel) ?? asset($fallbackRel);
     }
 
-    public function defaultCardImageUrl(?string $fallback = 'img/product2.png'): ?string
+    public function defaultCardImageUrl(?string $fallback = null): ?string
     {
+        $fallback ??= (string) config('storefront.default_product_image', 'img/product2.png');
         $candidates = array_merge(
             [$this->card_image_path, $this->primaryImage?->image_path],
             $this->images->pluck('image_path')->all()
@@ -291,8 +280,9 @@ class Product extends Model
         return self::resolveFirstExistingImage($candidates, $fallback);
     }
 
-    public function hoverCardImageUrl(?string $fallback = 'img/product2.png'): ?string
+    public function hoverCardImageUrl(?string $fallback = null): ?string
     {
+        $fallback ??= (string) config('storefront.default_product_image', 'img/product2.png');
         $secondaryImage = $this->images->where('id', '!=', $this->primaryImage?->id)->first();
         $candidates = [
             $this->card_hover_image_path,
@@ -306,8 +296,9 @@ class Product extends Model
         return self::resolveFirstExistingImage($candidates, $fallback);
     }
 
-    public function adminThumbnailUrl(?string $fallback = 'assets/images/logo-icon.png'): ?string
+    public function adminThumbnailUrl(?string $fallback = null): ?string
     {
+        $fallback ??= (string) config('storefront.default_admin_thumbnail', 'assets/images/logo-icon.png');
         $candidates = array_merge(
             [$this->primaryImage?->image_path],
             $this->images->pluck('image_path')->all(),

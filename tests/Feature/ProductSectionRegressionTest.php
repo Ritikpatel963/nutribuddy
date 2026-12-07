@@ -3,16 +3,22 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Models\Inventory;
+use App\Models\Coupon;
+use App\Models\ExpertEndorsement;
 use App\Models\Ingredient;
+use App\Models\Inventory;
 use App\Models\Product;
+use App\Models\ProductComboItem;
 use App\Models\ProductImage;
 use App\Models\ProductReview;
+use App\Models\ProductSubscriptionPlan;
 use App\Models\ProductVariant;
+use App\Models\Setting;
 use App\Models\TaxRate;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -34,6 +40,10 @@ class ProductSectionRegressionTest extends TestCase
             '/\.pdp-hero \.pdp-info \.pdp-rating \.rating-count \{[^}]*flex-basis: auto;[^}]*white-space: nowrap;[^}]*\}/s',
             $productCss
         );
+        $this->assertMatchesRegularExpression(
+            '/\.pdp-hero \.pdp-info \.pdp-plan-heading \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*\}/s',
+            $productCss
+        );
     }
 
     public function test_delivery_estimate_icon_aligns_with_its_text(): void
@@ -46,9 +56,10 @@ class ProductSectionRegressionTest extends TestCase
             $productCss
         );
         $this->assertStringContainsString(
-            '<span>Estimated delivery between <b>17 November – 19 November.</b></span>',
+            "__('product.offers.estimated_delivery'",
             $productView
         );
+        $this->assertStringContainsString('id="pdpDeliveryEstimateText"', $productView);
     }
 
     public function test_world_nutrition_map_omits_country_picker_and_research_notes(): void
@@ -85,6 +96,10 @@ class ProductSectionRegressionTest extends TestCase
         $response->assertViewIs('pages.all-products');
         $response->assertViewHas('products');
         $response->assertViewHas('categoryCounts');
+        $response->assertSee('overflow-x: clip;', false);
+        $response->assertSee('position: sticky;', false);
+        $response->assertSee('top: 84px;', false);
+        $response->assertSee('top: 80px;', false);
     }
 
     public function test_product_detail_shows_suitable_age_after_size_when_age_is_not_configured(): void
@@ -133,6 +148,13 @@ class ProductSectionRegressionTest extends TestCase
 
     public function test_product_detail_page_loads_with_variants_and_inventory(): void
     {
+        Carbon::setTestNow(Carbon::parse('2026-11-15 10:00:00'));
+
+        Setting::set('free_shipping_threshold', '500');
+        Setting::set('cod_enabled', '1');
+        Setting::set('delivery_min_days', '2');
+        Setting::set('delivery_max_days', '4');
+
         $category = Category::factory()->create(['is_active' => true]);
         $product = Product::factory()->create([
             'category_id' => $category->id,
@@ -147,6 +169,24 @@ class ProductSectionRegressionTest extends TestCase
                 'Age Group' => [],
             ],
             'problem_subtitle' => 'Algal DHA, Brahmi & Shankhpushpi, with essential nutrients.',
+            'dosage' => 'Take 1 gummy daily after a meal.',
+            'formula_eyebrow' => 'Meet your nutrition buddy',
+            'formula_heading' => 'Little gummy.<br>Thoughtful formula.',
+            'formula_subheading' => 'Brain Booster Gummies',
+            'formula_tag' => 'Ayurveda + nutraceutical',
+            'formula_image' => 'assets/brain/hero-reveal.webp',
+            'formula_stat_left_num' => '20 mg',
+            'formula_stat_left_title' => 'Brahmi & Shankhpushpi',
+            'formula_badges' => ['No preservatives', '100% vegetarian'],
+            'formula_button_primary_text' => 'Choose your plan',
+            'formula_button_primary_url' => '#pdp-purchase-options',
+            'formula_button_secondary_text' => 'Explore ingredients',
+            'formula_button_secondary_url' => '#nb-ingredients',
+            'transform_before_image' => 'assets/brain/routine-before.png',
+            'transform_after_image' => 'assets/brain/routine-after.webp',
+            'ingredients_heading' => 'Ingredient Transparency',
+            'ingredients_title' => 'What’s inside <span>every gummy?</span>',
+            'ingredients_subtitle' => 'Explore our ingredients and what each one does.',
             'tags' => [
                 ['icon' => 'img/btn-leafimg.png', 'text' => 'No Added Colours'],
                 ['icon' => 'img/btn-leafimg.png', 'text' => 'No Refined Sugar'],
@@ -217,196 +257,477 @@ class ProductSectionRegressionTest extends TestCase
         ]);
         $product->ingredients()->attach($ingredient->id);
 
-        $response = $this->get(route('product.show', 'brain-booster-gummies'));
+        ExpertEndorsement::create([
+            'product_id' => $product->id,
+            'name' => 'Dr. Meera Nair',
+            'credentials' => 'MD Pediatrics · 12+ yrs',
+            'quote' => 'Balanced daily nutrition in a clean gummy format.',
+            'video_label' => 'Watch Dr. Meera talk',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
 
-        $response->assertStatus(200);
-        $response->assertViewIs('pages.product');
-        $response->assertViewHas('product');
-        $response->assertSee('/img/newwkadha.png', false);
-        $response->assertSee('pdp-reference-features');
-        $response->assertSee('assets/brain/routine-before.png');
-        $response->assertSee('assets/brain/routine-after.webp');
-        $response->assertSee('Reveal before and after routine images');
-        $response->assertSee('pdp-formula-reveal');
-        $response->assertSeeInOrder([
-            'pdp-hero',
-            'Expert Endorsement',
+        $reviewer = User::factory()->create(['name' => 'Riya Sharma']);
+        ProductReview::create([
+            'product_id' => $product->id,
+            'user_id' => $reviewer->id,
+            'rating' => 5,
+            'comment' => 'Great taste and easy daily habit.',
+            'is_active' => true,
         ]);
-        $response->assertSee('Meet your nutrition buddy');
-        $response->assertSee('Little gummy.');
-        $response->assertSee('Thoughtful formula.');
-        $response->assertSee('Brain Booster Gummies');
-        $response->assertSee('assets/brain/hero-reveal.webp');
-        $response->assertSee('Ayurveda + nutraceutical');
-        $response->assertSee('Brahmi & Shankhpushpi');
-        $response->assertSee('20 mg');
-        $response->assertSee('No preservatives');
-        $response->assertSee('100% vegetarian');
-        $response->assertSee('Choose your plan');
-        $response->assertSee('Explore ingredients');
-        $response->assertSee('Ingredient Transparency');
-        $response->assertDontSee('nb-summary-bar', false);
-        $response->assertSee('What’s inside');
-        $response->assertSee('nb-ingredient-nav', false);
-        $response->assertSee('role="tablist"', false);
-        $ingredientCss = file_get_contents(public_path('assets/css/frontendstyle.css'));
-        $this->assertMatchesRegularExpression(
-            '/#nb-ingredients \.nb-detail-photo-wrap::before,\s*#nb-ingredients \.nb-detail-photo-wrap::after \{[^}]*border-radius: 50%;/s',
-            $ingredientCss
-        );
-        $this->assertStringContainsString('width: min(74%, 220px);', $ingredientCss);
-        $this->assertMatchesRegularExpression('/#nb-ingredients \.nb-mob-card-emoji \{[^}]*border-radius: 50%;/s', $ingredientCss);
-        $this->assertMatchesRegularExpression(
-            '/#nb-ingredients \.nb-mob-read-more \{[^}]*min-height: 44px;[^}]*white-space: nowrap;/s',
-            $ingredientCss
-        );
-        $ingredientScript = file_get_contents(public_path('assets/js/frontendscript.js'));
-        $this->assertStringContainsString('class="nb-mob-read-more-label">Read more</span>', $ingredientScript);
-        $this->assertStringContainsString("label.textContent = expanded ? 'Read more' : 'Read less';", $ingredientScript);
-        $mapDocument = file_get_contents(public_path('assets/research/world-nutrition-map.html'));
-        $this->assertStringContainsString('Math.min(500, w * .4)', $mapDocument);
-        $this->assertStringContainsString('max-width: 1400px', $mapDocument);
-        $this->assertStringContainsString('Published study location', preg_replace('/\s+/', ' ', $mapDocument));
-        $this->assertStringContainsString('nb-map-legend', $mapDocument);
-        $productCss = file_get_contents(public_path('assets/css/product.css'));
-        $this->assertMatchesRegularExpression(
-            '/\.pdp-formula-heading h2 \{[^}]*font-family: \'Nunito\', sans-serif;[^}]*font-weight: 800;/s',
-            $productCss
-        );
-        $this->assertMatchesRegularExpression(
-            '/\.pdp-formula-actions a \{[^}]*font-family: \'Nunito\', sans-serif;[^}]*font-weight: 800;/s',
-            $productCss
-        );
-        $this->assertStringContainsString(
-            '.pdp-formula-actions .pdp-formula-primary { background: var(--product-purple); color: #fff; }',
-            $productCss
-        );
-        $this->assertMatchesRegularExpression(
-            '/@media \(max-width: 767px\) \{\s*\.pdp-hero \.pdp-info \.pdp-offers-delivery \{\s*margin-bottom: 0px;\s*\}\s*\.pdp-accordion-section \{\s*padding-top: 0;\s*\}\s*\}/s',
-            $productCss
-        );
-        $this->assertStringContainsString('padding: clamp(16px, 2vw, 24px) 24px clamp(32px, 4vw, 48px)', $productCss);
-        $this->assertStringContainsString('grid-template-columns: repeat(5, minmax(0, 1fr))', $productCss);
-        $this->assertMatchesRegularExpression(
-            '/@media \(max-width: 767px\) \{\s*\.pdp-reference-features \{\s*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\);/',
-            $productCss
-        );
-        $this->assertStringContainsString('Children’s supplement use around the world', $mapDocument);
-        $response->assertSee('data-gallery-count', false);
-        $response->assertSee('data-gallery-prev', false);
-        $response->assertSee('data-gallery-next', false);
-        $response->assertSee('data-gallery-zoom', false);
-        $response->assertDontSee('pdp-zoom-source', false);
-        $response->assertDontSee('pdp-zoom-lens', false);
-        $response->assertDontSee('pdp-zoom-result', false);
-        $zoomScript = file_get_contents(public_path('assets/js/pages/allfile.js'));
-        $this->assertStringNotContainsString('initPdpImageZoom', $zoomScript);
-        $this->assertStringNotContainsString('pdp-zoom-source', $zoomScript);
-        $this->assertStringContainsString('thumbRow.scrollTo({', $zoomScript);
-        $this->assertStringNotContainsString('el.scrollIntoView({', $zoomScript);
-        $this->assertStringContainsString("select.addEventListener('change'", $zoomScript);
-        $this->assertStringContainsString('option.disabled = !possible', $zoomScript);
-        $response->assertSee('data-pdp-sticky-purchase', false);
-        $response->assertSee('pdpStickyPrice', false);
-        $response->assertSee('Red grape · 30 gummies · Ages 4+');
-        $response->assertSee('data-pdp-sticky-action="cart"', false);
-        $response->assertSee('data-pdp-sticky-action="buy"', false);
-        $response->assertSee('EXPLORE THE NUTRIBUDDY FAMILY');
-        $response->assertDontSee('pdp-family-chip', false);
-        $response->assertSee('One favourite.');
-        $response->assertSee('Or a little more.');
-        $response->assertSee('Individual products and thoughtful combos, all in one place.');
-        $response->assertSee('data-pdp-family', false);
-        $response->assertSee('Complete Care');
-        $response->assertSee('Total Nutrition Kit');
-        $response->assertSee('pdp-subscribe-story', false);
-        $response->assertSee('Never run out.');
-        $response->assertSee('Save from month two.');
-        $response->assertSee('Pick your plan');
-        $response->assertSee('See every payment');
-        $response->assertSee('Stay in control');
-        $response->assertSee('data-pdp-subscribe-cta', false);
-        $response->assertSee('id="pdp-purchase-options"', false);
-        $response->assertSee('Product description');
-        $response->assertSee('What’s inside?');
-        $response->assertSee('How do I use it?');
-        $response->assertSee('How does Subscribe &amp; Save work?', false);
-        $response->assertSee('What are the shipping and return policies?');
-        $response->assertSeeInOrder([
-            'Estimated delivery between',
-            'Product description',
-            'What’s inside?',
-            'How do I use it?',
+
+        ProductSubscriptionPlan::create([
+            'product_id' => $product->id,
+            'duration_months' => 2,
+            'month_1_price' => 649,
+            'recurring_price' => 569,
+            'badge_text' => 'Recommended',
+            'free_gift_label' => 'Free Tasty Kadha',
+            'is_active' => true,
+            'sort_order' => 1,
         ]);
-        $response->assertSee('No Added');
-        $response->assertSee('Colours');
-        $response->assertSee('No Refined');
-        $response->assertSee('Sugar');
-        $response->assertSee('Preservatives');
-        $response->assertSee('No Gelatin');
-        $response->assertSee('Vegetarian');
-        $response->assertSee('pdp-subtitle');
-        $response->assertSee('Algal DHA, Brahmi & Shankhpushpi, with essential nutrients.');
-        $response->assertSee('1 review · design sample');
-        $response->assertSee('5.0');
-        $response->assertSee('₹649');
-        $response->assertSee('₹699');
-        $response->assertSee('pdp-price-line');
-        $response->assertSee('pdp-coins-strip');
-        $response->assertSeeInOrder([
-            'pdp-price-line',
-            'pdpVariantPanel',
-            'How do you want to buy?',
+
+        ProductSubscriptionPlan::create([
+            'product_id' => $product->id,
+            'duration_months' => 3,
+            'month_1_price' => 649,
+            'recurring_price' => 549,
+            'badge_text' => 'Best value',
+            'is_active' => true,
+            'sort_order' => 2,
         ]);
-        $response->assertSeeInOrder([
-            'data-attribute-group="Flavour"',
-            'data-attribute-group="Size"',
-            'pdp-suitable-age',
-            'Suitable Age',
-            '4+',
+
+        ProductSubscriptionPlan::create([
+            'product_id' => $product->id,
+            'duration_months' => 4,
+            'month_1_price' => 649,
+            'recurring_price' => 529,
+            'is_active' => true,
+            'sort_order' => 3,
         ]);
-        $response->assertDontSee('data-attribute-group="Age Group"', false);
-        $response->assertSee('data-pdp-variant-select', false);
-        $response->assertSee('value="Lemon Ginger"', false);
-        $response->assertSee('value="Orange"', false);
-        $response->assertSee('value="15pcs"', false);
-        $response->assertSee('value="30pcs"', false);
-        $response->assertSee('id="pdpSuitableAge"', false);
-        $response->assertSee('value="4+"', false);
-        $response->assertSee('pdpCoinsModal');
-        $response->assertSee('A little thank-you from NutriBuddy');
-        $response->assertSee('How do you want to buy?');
-        $response->assertSee('One-time purchase');
-        $response->assertSee('Subscribe & Save');
-        $response->assertSee('From ₹569');
-        $response->assertSee('Lower price from month 2');
-        $response->assertDontSee('Plans coming soon');
-        $response->assertSee('pdpSubscriptionPanel');
-        $response->assertSee('Save from month 2 · Cancel anytime');
-        $response->assertSee('2 months');
-        $response->assertSee('3 months');
-        $response->assertSee('4 months');
-        $response->assertSee('Recommended');
-        $response->assertSee('Best value');
-        $response->assertSee('Free Tasty Kadha');
-        $response->assertSee('Buy 2: save 5% · Buy 3+: save 10%');
-        $response->assertSee('Available Coupons');
-        $response->assertSee('Check eligible offers at checkout');
-        $response->assertSee('pdpCouponModal');
-        $response->assertSee('A little extra, on us');
-        $response->assertSee('Extra 5% off prepaid orders');
-        $response->assertSee('PREPAID5');
-        $response->assertSee('Free shipping on ₹1,000+');
-        $response->assertSee('Free shipping ₹500+');
-        $response->assertSee('COD Available');
-        $productCss = file_get_contents(public_path('assets/css/product.css'));
-        $this->assertStringContainsString('grid-template-columns: repeat(2, minmax(0, 1fr))', $productCss);
-        $response->assertSee('Estimated delivery between');
-        $response->assertSee('17 November – 19 November.');
-        $response->assertDontSee('Why Parents Love Brain Booster Gummies');
-        $response->assertDontSee('7-Day Return');
-        $response->assertSee('Earn');
-        $response->assertSee('32 NB');
+
+        Coupon::create([
+            'code' => 'PREPAID5',
+            'name' => 'Extra 5% off prepaid orders',
+            'discount_type' => 'percentage',
+            'discount_value' => 5,
+            'min_order_amount' => 1000,
+            'is_active' => true,
+        ]);
+
+        $comboProduct = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Complete Care',
+            'slug' => 'complete-care-combo',
+            'is_active' => true,
+            'is_combo' => true,
+            'product_type' => 'simple',
+            'base_price' => 999.00,
+            'compare_at_price' => 1199.00,
+            'short_description' => 'Total Nutrition Kit',
+        ]);
+        ProductComboItem::create([
+            'combo_product_id' => $comboProduct->id,
+            'child_variant_id' => $variant->id,
+            'quantity' => 1,
+        ]);
+
+        try {
+            $response = $this->get(route('product.show', 'brain-booster-gummies'));
+
+            $response->assertStatus(200);
+            $response->assertViewIs('pages.product');
+            $response->assertViewHas('product');
+            $response->assertSee('/img/newwkadha.png', false);
+            $response->assertSee('pdp-reference-features');
+            $response->assertSee('assets/brain/routine-before.png');
+            $response->assertSee('assets/brain/routine-after.webp');
+            $response->assertSee('Reveal before and after routine images');
+            $response->assertSee('pdp-formula-reveal');
+            $response->assertSeeInOrder([
+                'pdp-hero',
+                'Expert Endorsement',
+            ]);
+            $response->assertSee('Dr. Meera Nair');
+            $response->assertSee('Meet your nutrition buddy');
+            $response->assertSee('Little gummy.');
+            $response->assertSee('Thoughtful formula.');
+            $response->assertSee('Brain Booster Gummies');
+            $response->assertSee('assets/brain/hero-reveal.webp');
+            $response->assertSee('Ayurveda + nutraceutical');
+            $response->assertSee('Brahmi & Shankhpushpi');
+            $response->assertSee('20 mg');
+            $response->assertSee('No preservatives');
+            $response->assertSee('100% vegetarian');
+            $response->assertSee('Choose your plan');
+            $response->assertSee('Explore ingredients');
+            $response->assertSee('Ingredient Transparency');
+            $response->assertDontSee('nb-summary-bar', false);
+            $response->assertSee('What’s inside');
+            $response->assertSee('nb-ingredient-nav', false);
+            $response->assertSee('role="tablist"', false);
+            $ingredientCss = file_get_contents(public_path('assets/css/frontendstyle.css'));
+            $this->assertMatchesRegularExpression(
+                '/#nb-ingredients \.nb-detail-photo-wrap::before,\s*#nb-ingredients \.nb-detail-photo-wrap::after \{[^}]*border-radius: 50%;/s',
+                $ingredientCss
+            );
+            $this->assertStringContainsString('width: min(74%, 220px);', $ingredientCss);
+            $this->assertMatchesRegularExpression('/#nb-ingredients \.nb-mob-card-emoji \{[^}]*border-radius: 50%;/s', $ingredientCss);
+            $this->assertMatchesRegularExpression(
+                '/#nb-ingredients \.nb-mob-read-more \{[^}]*min-height: 44px;[^}]*white-space: nowrap;/s',
+                $ingredientCss
+            );
+            $productView = file_get_contents(resource_path('views/frontend/storefront/products/show.blade.php'));
+            $this->assertStringContainsString('class="nb-mob-read-more-label"', $productView);
+            $ingredientScript = file_get_contents(public_path('assets/js/frontendscript.js'));
+            $this->assertStringContainsString('readMoreLabel', $ingredientScript);
+            $this->assertStringContainsString('readLessLabel', $ingredientScript);
+            $mapDocument = file_get_contents(public_path('assets/research/world-nutrition-map.html'));
+            $this->assertStringContainsString('Math.min(500, w * .4)', $mapDocument);
+            $this->assertStringContainsString('max-width: 1400px', $mapDocument);
+            $this->assertStringContainsString('Published study location', preg_replace('/\s+/', ' ', $mapDocument));
+            $this->assertStringContainsString('nb-map-legend', $mapDocument);
+            $productCss = file_get_contents(public_path('assets/css/product.css'));
+            $this->assertMatchesRegularExpression(
+                '/\.pdp-formula-heading h2 \{[^}]*font-family: \'Nunito\', sans-serif;[^}]*font-weight: 800;/s',
+                $productCss
+            );
+            $this->assertMatchesRegularExpression(
+                '/\.pdp-formula-actions a \{[^}]*font-family: \'Nunito\', sans-serif;[^}]*font-weight: 800;/s',
+                $productCss
+            );
+            $this->assertStringContainsString(
+                '.pdp-formula-actions .pdp-formula-primary { background: var(--product-purple); color: #fff; }',
+                $productCss
+            );
+            $this->assertMatchesRegularExpression(
+                '/@media \(max-width: 767px\) \{\s*\.pdp-hero \.pdp-info \.pdp-offers-delivery \{\s*margin-bottom: 0px;\s*\}\s*\.pdp-accordion-section \{\s*padding-top: 0;\s*\}\s*\}/s',
+                $productCss
+            );
+            $this->assertStringContainsString('padding: clamp(16px, 2vw, 24px) 24px clamp(32px, 4vw, 48px)', $productCss);
+            $this->assertStringContainsString('grid-template-columns: repeat(5, minmax(0, 1fr))', $productCss);
+            $this->assertMatchesRegularExpression(
+                '/@media \(max-width: 767px\) \{\s*\.pdp-reference-features \{\s*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\);/',
+                $productCss
+            );
+            $this->assertStringContainsString('Children’s supplement use around the world', $mapDocument);
+            $response->assertSee('data-gallery-count', false);
+            $response->assertSee('data-gallery-prev', false);
+            $response->assertSee('data-gallery-next', false);
+            $response->assertSee('data-gallery-zoom', false);
+            $response->assertDontSee('pdp-zoom-source', false);
+            $response->assertDontSee('pdp-zoom-lens', false);
+            $response->assertDontSee('pdp-zoom-result', false);
+            $zoomScript = file_get_contents(public_path('assets/js/pages/allfile.js'));
+            $this->assertStringNotContainsString('initPdpImageZoom', $zoomScript);
+            $this->assertStringNotContainsString('pdp-zoom-source', $zoomScript);
+            $this->assertStringContainsString('thumbRow.scrollTo({', $zoomScript);
+            $this->assertStringNotContainsString('el.scrollIntoView({', $zoomScript);
+            $this->assertStringContainsString("select.addEventListener('change'", $zoomScript);
+            $this->assertStringContainsString('option.disabled = !possible', $zoomScript);
+            $response->assertSee('data-pdp-sticky-purchase', false);
+            $response->assertSee('pdpStickyPrice', false);
+            $response->assertSee('Lemon Ginger · 15pcs · 4+');
+            $response->assertSee('data-pdp-sticky-action="cart"', false);
+            $response->assertSee('data-pdp-sticky-action="buy"', false);
+            $response->assertSee('EXPLORE THE NUTRIBUDDY FAMILY');
+            $response->assertDontSee('pdp-family-chip', false);
+            $response->assertSee('One favourite.');
+            $response->assertSee('Or a little more.');
+            $response->assertSee('Individual products and thoughtful combos, all in one place.');
+            $response->assertSee('data-pdp-family', false);
+            $response->assertSee('Complete Care');
+            $response->assertSee('Total Nutrition Kit');
+            $response->assertSee('pdp-subscribe-story', false);
+            $response->assertSee('Never run out.');
+            $response->assertSee('Save from month two.');
+            $response->assertSee('Pick your plan');
+            $response->assertSee('See every payment');
+            $response->assertSee('Stay in control');
+            $response->assertSee('data-pdp-subscribe-cta', false);
+            $response->assertSee('id="pdp-purchase-options"', false);
+            $response->assertSee('Product description');
+            $response->assertSee('What’s inside?');
+            $response->assertSee('How do I use it?');
+            $response->assertSee('How does Subscribe &amp; Save work?', false);
+            $response->assertSee('What are the shipping and return policies?');
+            $response->assertSeeInOrder([
+                'Estimated delivery between',
+                'Product description',
+                'What’s inside?',
+                'How do I use it?',
+            ]);
+            $response->assertSee('No Added');
+            $response->assertSee('Colours');
+            $response->assertSee('No Refined');
+            $response->assertSee('Sugar');
+            $response->assertSee('Preservatives');
+            $response->assertSee('No Gelatin');
+            $response->assertSee('Vegetarian');
+            $response->assertSee('pdp-subtitle');
+            $response->assertSee('Algal DHA, Brahmi & Shankhpushpi, with essential nutrients.');
+            $response->assertSee('1 review');
+            $response->assertSee('5.0');
+            $response->assertSee('₹649');
+            $response->assertSee('₹699');
+            $response->assertSee('pdp-price-line');
+            $response->assertSee('pdp-coins-strip');
+            $response->assertSeeInOrder([
+                'pdp-price-line',
+                'pdpVariantPanel',
+                'How do you want to buy?',
+            ]);
+            $response->assertSeeInOrder([
+                'data-attribute-group="Flavour"',
+                'data-attribute-group="Size"',
+                'pdp-suitable-age',
+                'Suitable Age',
+                '4+',
+            ]);
+            $response->assertDontSee('data-attribute-group="Age Group"', false);
+            $response->assertSee('data-pdp-variant-select', false);
+            $response->assertSee('value="Lemon Ginger"', false);
+            $response->assertSee('value="Orange"', false);
+            $response->assertSee('value="15pcs"', false);
+            $response->assertSee('value="30pcs"', false);
+            $response->assertSee('id="pdpSuitableAge"', false);
+            $response->assertSee('value="4+"', false);
+            $response->assertSee('pdpCoinsModal');
+            $response->assertSee('A little thank-you from '.config('app.name'));
+            $response->assertSee('How do you want to buy?');
+            $response->assertSee('One-time purchase');
+            $response->assertSee('Subscribe & Save');
+            $response->assertSee('From ₹529');
+            $response->assertSee('Lower price from month 2');
+            $response->assertDontSee('Plans coming soon');
+            $response->assertSee('pdpSubscriptionPanel');
+            $response->assertSee('Save from month 2 · Cancel anytime');
+            $response->assertSee('2 months');
+            $response->assertSee('3 months');
+            $response->assertSee('4 months');
+            $response->assertSee('Recommended');
+            $response->assertSee('Best value');
+            $response->assertSee('Free Tasty Kadha');
+            $response->assertSee('Buy 2: save 5% · Buy 3+: save 10%');
+            $response->assertSee('Available Coupons');
+            $response->assertSee('Check eligible offers at checkout');
+            $response->assertSee('pdpCouponModal');
+            $response->assertSee('Available offers');
+            $response->assertSee('Extra 5% off prepaid orders');
+            $response->assertSee('PREPAID5');
+            $response->assertSee('Free shipping ₹500+');
+            $response->assertSee('COD Available');
+            $productCss = file_get_contents(public_path('assets/css/product.css'));
+            $this->assertStringContainsString('grid-template-columns: repeat(2, minmax(0, 1fr))', $productCss);
+            $response->assertSee('Estimated delivery between');
+            $response->assertSee('17 November – 19 November');
+            $response->assertDontSee('Why Parents Love Brain Booster Gummies');
+            $response->assertDontSee('7-Day Return');
+            $response->assertSee('Earn');
+            $response->assertSee('32 NB');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_product_detail_returns_404_for_missing_or_inactive_product(): void
+    {
+        $this->get(route('product.show', 'does-not-exist-slug'))->assertNotFound();
+
+        $inactive = Product::factory()->create([
+            'slug' => 'inactive-product',
+            'is_active' => false,
+        ]);
+
+        $this->get(route('product.show', $inactive->slug))->assertNotFound();
+    }
+
+    public function test_out_of_stock_product_renders_out_of_stock_state_and_disables_cart_actions(): void
+    {
+        $category = Category::factory()->create(['is_active' => true]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Sold Out Drops',
+            'slug' => 'sold-out-drops',
+            'is_active' => true,
+            'product_type' => 'simple',
+            'is_variant_enabled' => false,
+            'base_price' => 450.00,
+        ]);
+
+        Inventory::create([
+            'product_id' => $product->id,
+            'product_variant_id' => null,
+            'stock_qty' => 0,
+            'reserved_qty' => 0,
+            'track_stock' => true,
+            'is_in_stock' => false,
+        ]);
+
+        $response = $this->get(route('product.show', $product->slug));
+
+        $response->assertOk();
+        $response->assertSee('Out of Stock');
+        $this->assertMatchesRegularExpression('/id="pdpAddToCartBtn"[^>]*\bdisabled\b/', $response->getContent());
+        $this->assertMatchesRegularExpression('/id="pdpBuyNowBtn"[^>]*\bdisabled\b/', $response->getContent());
+    }
+
+    public function test_minimal_product_without_images_reviews_or_variants_renders_cleanly(): void
+    {
+        $category = Category::factory()->create(['is_active' => true]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Plain Wellness Powder',
+            'slug' => 'plain-wellness-powder',
+            'is_active' => true,
+            'product_type' => 'simple',
+            'is_variant_enabled' => false,
+            'base_price' => 299.00,
+            'compare_at_price' => null,
+            'short_description' => 'Pure daily supplement.',
+            'description' => 'Simple formula without extra sections.',
+            'ingredients_heading' => null,
+            'ingredients_title' => null,
+            'ingredients_subtitle' => null,
+            'transform_before_image' => null,
+            'transform_after_image' => null,
+            'formula_eyebrow' => null,
+            'formula_heading' => null,
+            'features_items' => null,
+            'benefits_cards' => null,
+            'faqs' => null,
+        ]);
+
+        $response = $this->get(route('product.show', $product->slug));
+
+        $response->assertOk();
+        $response->assertSee('Plain Wellness Powder');
+        $response->assertSee('₹299');
+        $response->assertSee('No customer reviews yet.');
+        $response->assertDontSee('design sample');
+        $response->assertDontSee('nb-ingredient-nav', false);
+        $response->assertDontSee('pdp-formula-reveal');
+        $response->assertDontSee('Expert Endorsement');
+    }
+
+    public function test_multiple_variants_expose_distinct_prices_stock_and_images_in_pdp_config(): void
+    {
+        $category = Category::factory()->create(['is_active' => true]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Multi Variant Gummies',
+            'slug' => 'multi-variant-gummies',
+            'is_active' => true,
+            'product_type' => 'variable',
+            'is_variant_enabled' => true,
+            'variant_types' => [
+                'Flavour' => ['Mango', 'Berry'],
+                'Size' => ['15pcs', '30pcs'],
+            ],
+        ]);
+
+        $mangoVariant = ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => 'Mango 15pcs',
+            'sku' => 'MV-MANGO-15',
+            'price' => 500.00,
+            'compare_at_price' => 600.00,
+            'attributes' => ['Flavour' => 'Mango', 'Size' => '15pcs'],
+            'image_path' => 'img/newwkadha.png',
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+
+        $berryVariant = ProductVariant::create([
+            'product_id' => $product->id,
+            'name' => 'Berry 30pcs',
+            'sku' => 'MV-BERRY-30',
+            'price' => 900.00,
+            'compare_at_price' => 1100.00,
+            'attributes' => ['Flavour' => 'Berry', 'Size' => '30pcs'],
+            'image_path' => 'img/product2.png',
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+
+        Inventory::create([
+            'product_id' => $product->id,
+            'product_variant_id' => $mangoVariant->id,
+            'stock_qty' => 8,
+            'track_stock' => true,
+            'is_in_stock' => true,
+        ]);
+        Inventory::create([
+            'product_id' => $product->id,
+            'product_variant_id' => $berryVariant->id,
+            'stock_qty' => 0,
+            'track_stock' => true,
+            'is_in_stock' => false,
+        ]);
+
+        $response = $this->get(route('product.show', $product->slug));
+        $response->assertOk();
+
+        $html = $response->getContent();
+        preg_match('/<script id="nbPdpConfig" type="application\/json">(.*?)<\/script>/s', $html, $matches);
+        $this->assertNotEmpty($matches[1] ?? null);
+
+        $config = json_decode(html_entity_decode($matches[1], ENT_QUOTES, 'UTF-8'), true);
+        $this->assertIsArray($config);
+        $this->assertCount(2, $config['variants'] ?? []);
+
+        $byId = collect($config['variants'])->keyBy('id');
+        $this->assertSame(500.0, (float) $byId[(string) $mangoVariant->id]['price']);
+        $this->assertTrue((bool) $byId[(string) $mangoVariant->id]['available']);
+        $this->assertSame(900.0, (float) $byId[(string) $berryVariant->id]['price']);
+        $this->assertFalse((bool) $byId[(string) $berryVariant->id]['available']);
+        $this->assertStringContainsString('newwkadha.png', (string) $byId[(string) $mangoVariant->id]['image']);
+        $this->assertStringContainsString('product2.png', (string) $byId[(string) $berryVariant->id]['image']);
+    }
+
+    public function test_product_price_and_discount_percentage_match_database_values(): void
+    {
+        $category = Category::factory()->create(['is_active' => true]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Discounted Honey Syrup',
+            'slug' => 'discounted-honey-syrup',
+            'is_active' => true,
+            'product_type' => 'simple',
+            'is_variant_enabled' => false,
+            'base_price' => 400.00,
+            'compare_at_price' => 500.00,
+        ]);
+
+        $response = $this->get(route('product.show', $product->slug));
+
+        $response->assertOk();
+        $response->assertSee('₹400');
+        $response->assertSee('₹500');
+        $response->assertSee('Save ₹100 (20% Off)');
+    }
+
+    public function test_pincode_serviceability_endpoint_validates_and_returns_delivery_details(): void
+    {
+        $this->getJson(route('storefront.pincode.check', ['pincode' => '123']))
+            ->assertStatus(422)
+            ->assertJson(['valid' => false]);
+
+        $this->getJson(route('storefront.pincode.check', ['pincode' => '560001']))
+            ->assertOk()
+            ->assertJson([
+                'valid' => true,
+                'pincode' => '560001',
+            ])
+            ->assertJsonStructure([
+                'valid',
+                'pincode',
+                'cod_available',
+                'free_shipping_threshold',
+                'delivery_start',
+                'delivery_end',
+                'message',
+            ]);
     }
 
     public function test_authenticated_user_can_add_product_to_cart(): void

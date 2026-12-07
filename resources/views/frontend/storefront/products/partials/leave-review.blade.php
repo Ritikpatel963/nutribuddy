@@ -22,7 +22,7 @@
     </style>
 
     <div class="pdp-review-box">
-        <h3>Leave a review</h3>
+        <h3>{{ __('product.reviews.leave_title') }}</h3>
 
         @if ($errors->any())
             <div class="pdp-review-errors">
@@ -33,19 +33,19 @@
         @endif
 
         @if ($reviewState === 'guest')
-            <p class="sub">Please log in to review this product.</p>
-            <a class="pdp-review-submit" style="text-decoration:none;display:inline-block;" href="{{ route('frontend.login') }}">Log in</a>
+            <p class="sub">{{ __('product.reviews.login_prompt') }}</p>
+            <a class="pdp-review-submit" style="text-decoration:none;display:inline-block;" href="{{ route('frontend.login') }}">{{ __('product.reviews.login_cta') }}</a>
         @elseif ($reviewState === 'not_purchased')
-            <div class="pdp-review-note">Only customers who have received this product can review it. Once your order is delivered, you can review it here.</div>
+            <div class="pdp-review-note">{{ __('product.reviews.not_purchased') }}</div>
         @elseif ($reviewState === 'already_reviewed')
             <div class="pdp-review-note">
-                Thank you, you have already reviewed this product.
+                {{ __('product.reviews.already_reviewed') }}
                 @if ($userReview && ! $userReview->is_active)
-                    Your review is awaiting approval.
+                    {{ __('product.reviews.awaiting_approval') }}
                 @endif
             </div>
         @else
-            <p class="sub">Tell other parents what you thought. Your review will appear after approval.</p>
+            <p class="sub">{{ __('product.reviews.leave_subtitle') }}</p>
             <form action="{{ route('reviews.store', $product->id) }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 <div class="pdp-review-stars" id="pdpReviewStars" aria-label="Your rating">
@@ -55,21 +55,24 @@
                 </div>
                 <input type="hidden" name="rating" id="pdpReviewRating" value="{{ (int) old('rating', 5) }}">
 
-                <textarea name="comment" rows="4" maxlength="1000" placeholder="What did you like about it?" required>{{ old('comment') }}</textarea>
+                <textarea name="comment" rows="4" maxlength="1000" placeholder="{{ __('product.reviews.comment_placeholder') }}" required>{{ old('comment') }}</textarea>
 
                 <div class="pdp-review-files">
-                    <label>+ Photos <input type="file" name="review_images[]" multiple accept="image/*" id="pdpReviewImages"></label>
-                    <label>+ Video <input type="file" name="review_video" accept="video/*" id="pdpReviewVideo"></label>
+                    <label>{{ __('product.reviews.add_photos') }} <input type="file" name="review_images[]" multiple accept="image/*" id="pdpReviewImages"></label>
+                    <label>{{ __('product.reviews.add_video') }} <input type="file" name="review_video" accept="video/*" id="pdpReviewVideo"></label>
                 </div>
                 <div class="pdp-review-chosen" id="pdpReviewChosen"></div>
 
-                <button type="submit" class="pdp-review-submit">Post review</button>
+                <button type="submit" class="pdp-review-submit">{{ __('product.reviews.post_review') }}</button>
             </form>
 
             <script>
                 (function () {
                     var stars = document.querySelectorAll('#pdpReviewStars span');
                     var input = document.getElementById('pdpReviewRating');
+                    var photosLabel = @json(__('product.reviews.selected_photos', ['count' => ':count']));
+                    var videoLabel = @json(__('product.reviews.selected_video'));
+                    var selectedTemplate = @json(__('product.reviews.selected_prefix', ['summary' => ':summary']));
                     stars.forEach(function (star) {
                         star.addEventListener('click', function () {
                             var val = parseInt(star.dataset.val, 10);
@@ -82,9 +85,9 @@
                         var parts = [];
                         var imgs = document.getElementById('pdpReviewImages').files.length;
                         var vid = document.getElementById('pdpReviewVideo').files.length;
-                        if (imgs) parts.push(imgs + ' photo(s)');
-                        if (vid) parts.push('1 video');
-                        chosen.textContent = parts.length ? 'Selected: ' + parts.join(', ') : '';
+                        if (imgs) parts.push(photosLabel.replace(':count', String(imgs)));
+                        if (vid) parts.push(videoLabel);
+                        chosen.textContent = parts.length ? selectedTemplate.replace(':summary', parts.join(', ')) : '';
                     }
                     document.getElementById('pdpReviewImages').addEventListener('change', showChosen);
                     document.getElementById('pdpReviewVideo').addEventListener('change', showChosen);
