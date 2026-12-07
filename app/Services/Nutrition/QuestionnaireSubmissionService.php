@@ -14,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class QuestionnaireSubmissionService
 {
@@ -59,6 +60,33 @@ class QuestionnaireSubmissionService
             $sexInput = $answersByOrder->get(3, 'boy');
             $sex = strtolower((string) (is_array($sexInput) ? ($sexInput[0] ?? 'boy') : $sexInput));
             $sex = in_array($sex, ['boy', 'girl'], true) ? $sex : 'boy';
+
+            // Prevent accidental duplicate child creation when an existing child with the
+            // exact same name and DOB already holds an active paid subscription at this tier.
+            if (! $child && $dob !== null && trim((string) $name) !== '') {
+                $requestedRank = PlanAccess::rank($validated['plan_slug'] ?? null);
+                $duplicateChild = $user->children()
+                    ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $name))])
+                    ->whereDate('dob', $dob->toDateString())
+                    ->first();
+
+                if ($duplicateChild && $requestedRank > 0) {
+                    $existingSubs = DietSubscription::query()
+                        ->where('user_id', $user->id)
+                        ->where('child_id', $duplicateChild->id)
+                        ->where('payment_status', 'paid')
+                        ->usable()
+                        ->with('subscriptionPlan')
+                        ->get();
+
+                    $highestRank = PlanAccess::rank(PlanAccess::highestSlug($existingSubs));
+                    if ($highestRank >= $requestedRank) {
+                        throw ValidationException::withMessages([
+                            'child_id' => ['This child already has an active subscription for this plan. Please select the child from Subscriptions to manage or upgrade.'],
+                        ]);
+                    }
+                }
+            }
 
             $child ??= Child::create([
                 'user_id' => $user->id,

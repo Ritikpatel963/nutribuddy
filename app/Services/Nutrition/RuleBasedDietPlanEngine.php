@@ -79,9 +79,11 @@ class RuleBasedDietPlanEngine
             $foods = $safePool;
         }
 
-        // Resolve plan length from the child's active subscription.
-        $slug  = PlanAccess::slugForChild($assessment->child) ?? 'basic';
-        $start = now()->startOfDay();
+        // Resolve plan length from explicit override (used during paid-term rollover after AutoPay cancel) or active subscription.
+        $slug  = $answers['_plan_slug'] ?? PlanAccess::slugForChild($assessment->child) ?? $assessment->model_level ?? 'basic';
+        $start = isset($answers['_start_date'])
+            ? Carbon::parse((string) $answers['_start_date'])->startOfDay()
+            : now()->startOfDay();
         $N     = PlanAccess::planDays($slug, $start);
 
         // Cache each food's nutrients once so the accessor is not rebuilt per call.

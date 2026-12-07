@@ -23,6 +23,44 @@
     max-width: none;
 }
 
+.nutri-status-banner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 14px;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.nutri-status-banner--info {
+    background: #eff6ff;
+    border: 1.5px solid #bfdbfe;
+    color: #1e40af;
+}
+
+.nutri-status-banner--warning {
+    background: #fef3c7;
+    border: 1.5px solid #fde68a;
+    color: #92400e;
+}
+
+.nutri-status-banner__cta {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--pu, #7C3AED);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
 /* Week Tabs (multi-week plans) */
 .nutri-week-tabs {
     display: flex;

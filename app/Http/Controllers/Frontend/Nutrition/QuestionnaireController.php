@@ -14,6 +14,7 @@ class QuestionnaireController extends Controller
     public function show(Request $request, ?Child $child = null)
     {
         $payload = $request->query('payload');
+        $params = [];
 
         if ($payload) {
             parse_str(base64_decode($payload), $params);
@@ -29,11 +30,19 @@ class QuestionnaireController extends Controller
         }
 
         $plan = SubscriptionPlan::where('slug', $planSlug)->firstOrFail();
-        $child ??= $request->filled('child_id')
-            ? $request->user()?->children()->findOrFail($request->integer('child_id'))
-            : null;
-        if (! $child && $planSlug !== 'basic' && $request->user()?->children()->count() === 1) {
-            $child = $request->user()->children()->first();
+        $newChildRequested = $request->boolean('new_child') || (($params['new_child'] ?? null) === '1');
+        $payloadChildId = ! empty($params['child_id']) ? (int) $params['child_id'] : null;
+
+        if (! $newChildRequested) {
+            $child ??= $request->filled('child_id')
+                ? $request->user()?->children()->findOrFail($request->integer('child_id'))
+                : ($payloadChildId ? $request->user()?->children()->findOrFail($payloadChildId) : null);
+
+            if (! $child && $planSlug !== 'basic' && $request->user()?->children()->count() === 1) {
+                $child = $request->user()->children()->first();
+            }
+        } else {
+            $child = null;
         }
 
         $modelsToFetch = PlanAccess::questionModels($planSlug);

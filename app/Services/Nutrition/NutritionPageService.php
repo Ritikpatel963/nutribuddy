@@ -251,34 +251,124 @@ class NutritionPageService
     }
 
     /**
+     * Resolve all children owned by $userId and pick the active child.
+     *
+     * When $requestedChildId is explicit, strictly scope to the user's children
+     * without falling back so unauthorized IDs return null. When omitted, prefer
+     * a child that already has an active approved DietPlan so adding a new child
+     * whose chart is still under review never hides an active chart.
+     *
+     * @return array{children: \Illuminate\Support\Collection<int, Child>, child: ?Child, statuses: array<int, array{label: string, bg: string, color: string}>}
+     */
+    public function resolveChildSelection(int $userId, ?string $requestedChildId = null): array
+    {
+        $children = Child::where('user_id', $userId)->latest('id')->get();
+        $statuses = $this->buildChildStatusMap($userId, $children);
+
+        if ($requestedChildId !== null && $requestedChildId !== '') {
+            return [
+                'children' => $children,
+                'child'    => $children->firstWhere('id', (int) $requestedChildId),
+                'statuses' => $statuses,
+            ];
+        }
+
+        $child = $children->first(fn (Child $candidate) => ($statuses[$candidate->id]['key'] ?? '') === 'approved')
+            ?? $children->first();
+
+        return compact('children', 'child', 'statuses');
+    }
+
+    /**
+     * @param \Illuminate\Support\Collection<int, Child> $children
+     * @return array<int, array{key: string, label: string, bg: string, color: string}>
+     */
+    private function buildChildStatusMap(int $userId, \Illuminate\Support\Collection $children): array
+    {
+        if ($children->isEmpty()) {
+            return [];
+        }
+
+        $childIds = $children->pluck('id')->all();
+
+        $approvedChildIds = DietPlan::query()
+            ->where('status', 'active')
+            ->where('review_status', 'approved')
+            ->whereHas('assessment', fn ($q) => $q->whereIn('child_id', $childIds))
+            ->with('assessment:id,child_id')
+            ->get()
+            ->pluck('assessment.child_id')
+            ->filter()
+            ->flip()
+            ->all();
+
+        $pendingChildIds = DietPlan::query()
+            ->where('review_status', '!=', 'approved')
+            ->whereHas('assessment', fn ($q) => $q->whereIn('child_id', $childIds))
+            ->with('assessment:id,child_id')
+            ->get()
+            ->pluck('assessment.child_id')
+            ->filter()
+            ->flip()
+            ->all();
+
+        $paidChildIds = DietSubscription::usable()
+            ->where('user_id', $userId)
+            ->whereIn('child_id', $childIds)
+            ->where('payment_status', 'paid')
+            ->pluck('child_id')
+            ->filter()
+            ->flip()
+            ->all();
+
+        $map = [];
+        foreach ($children as $candidate) {
+            if (isset($approvedChildIds[$candidate->id])) {
+                $map[$candidate->id] = ['key' => 'approved', 'label' => 'Active', 'bg' => '#dcfce7', 'color' => '#166534'];
+            } elseif (isset($pendingChildIds[$candidate->id])) {
+                $map[$candidate->id] = ['key' => 'pending', 'label' => 'Under Review', 'bg' => '#fef3c7', 'color' => '#92400e'];
+            } elseif (isset($paidChildIds[$candidate->id])) {
+                $map[$candidate->id] = ['key' => 'setup', 'label' => 'Setup Needed', 'bg' => '#e0e7ff', 'color' => '#3730a3'];
+            } else {
+                $map[$candidate->id] = ['key' => 'none', 'label' => 'No Plan', 'bg' => '#f3f4f6', 'color' => '#4b5563'];
+            }
+        }
+
+        return $map;
+    }
+
+    /**
      * Build the existing nutrition page view data for the requested user's child.
      *
      * @return array{child: ?Child, assessment: mixed, dietPlan: ?DietPlan, viewData: array<string, mixed>}
      */
     public function build(int $userId, ?string $childId): array
     {
-        $childQuery = Child::where('user_id', $userId);
-        $child = $childId
-            ? $childQuery->whereKey($childId)->first()
-            : $childQuery->latest()->first();
+        $selection = $this->resolveChildSelection($userId, $childId);
+        $children = $selection['children'];
+        $child = $selection['child'];
+        $childPlanStatuses = $selection['statuses'];
 
         if (! $child) {
             return [
                 'child' => null,
                 'assessment' => null,
                 'dietPlan' => null,
-                'viewData' => $this->buildSubscriptionGateState($userId, null, null, null),
+                'viewData' => array_merge(
+                    compact('children', 'childPlanStatuses'),
+                    $this->buildSubscriptionGateState($userId, null, null, null)
+                ),
             ];
         }
 
-        $assessment = $child->assessments()->latest()->first();
+        $assessment = $child->assessments()->latest('id')->first();
         if (! $assessment) {
             return [
                 'child' => $child,
                 'assessment' => null,
                 'dietPlan' => null,
                 'viewData' => array_merge(
-                    ['child' => $child],
+                    ['child' => $child, 'children' => $children, 'childPlanStatuses' => $childPlanStatuses],
                     $this->buildSubscriptionGateState($userId, $child, null, null)
                 ),
             ];
@@ -294,9 +384,9 @@ class NutritionPageService
         $dietPlan = (clone $plans)
             ->where('status', 'active')
             ->where('review_status', 'approved')
-            ->latest()
+            ->latest('id')
             ->first();
-        $latestPlan = $plans->latest()->first();
+        $latestPlan = $plans->latest('id')->first();
 
         // Resolve today's macro targets, treating each nutrient independently.
         // Priority 1: flat nutrient_gaps summary already stored in plan_data.
@@ -348,8 +438,21 @@ class NutritionPageService
         // for this child at all.
 
         $gateState = $this->buildSubscriptionGateState($userId, $child, $assessment, $latestPlan);
+        $hasPaidEntitlement = ($gateState['activeSubscription'] ?? null)?->payment_status === 'paid'
+            || DietSubscription::chartEligible()
+                ->where('user_id', $userId)
+                ->where('child_id', $child->id)
+                ->get()
+                ->contains(fn (DietSubscription $s) => $s->status === 'active' || $s->isCancelledWithRemainingPaidTerm());
+        $lastCheckInAt = $child->checkIns()->latest('id')->value('created_at')
+            ?? $child->assessments()->orderBy('id')->value('created_at');
+        $checkInDue = (bool) (
+            $hasPaidEntitlement
+            && $lastCheckInAt
+            && Carbon::parse($lastCheckInAt)->diffInDays(now()) >= 90
+        );
         $viewData = array_merge(
-            compact('child', 'assessment', 'latestPlan', 'todayTarget'),
+            compact('child', 'children', 'childPlanStatuses', 'assessment', 'latestPlan', 'todayTarget', 'checkInDue'),
             $gateState
         );
         if (! $dietPlan) {
@@ -387,6 +490,7 @@ class NutritionPageService
         $rawGaps = $planData['nutrient_gaps'] ?? ($planData['daily_gaps'] ?? []);
         $nutrientGaps = DietChartDisplayService::summarizeGaps($rawGaps);
         $healthScore = $this->chartDisplay->calculateHealthScore($assessment, $nutrientGaps);
+        $reviewPending = (bool) ($gateState['reviewPending'] ?? false);
 
         return [
             'child' => $child,
@@ -396,6 +500,8 @@ class NutritionPageService
                 'planDays',
                 'dietPlan',
                 'child',
+                'children',
+                'childPlanStatuses',
                 'assessment',
                 'consumedItems',
                 'latestPlan',
@@ -405,7 +511,9 @@ class NutritionPageService
                 'shoppingListsData',
                 'healthScore',
                 'weekLock',
-                'maxUnlockedWeek'
+                'maxUnlockedWeek',
+                'reviewPending',
+                'checkInDue'
             ),
         ];
     }

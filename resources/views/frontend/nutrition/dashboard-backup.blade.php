@@ -11,6 +11,13 @@
     <div class="page">
         <div class="nutrition-container">
 
+            @include('partials.user-child-switcher', [
+                'children' => $children ?? collect(),
+                'activeChild' => $child ?? null,
+                'statuses' => $childPlanStatuses ?? [],
+                'routeBuilder' => fn ($option) => route('nutrition.child', $option->id),
+            ])
+
             {{-- ── Week / day navigation ──────────────────────────────────────── --}}
             @php
                 use Carbon\Carbon;
@@ -81,6 +88,19 @@
                 // Active day's weekday label (used in Daily Calories tab heading only — not for keying).
                 $activeDayLabel = $planDaysIndexed[$activeDayIndex]['label'] ?? date('l');
             @endphp
+
+            {{-- Pending review or quarterly check-in due strip (shown only when applicable) --}}
+            @if(!empty($reviewPending))
+                <div class="nutri-status-banner nutri-status-banner--info" role="status">
+                    <span><strong>Next month / updated diet chart is under nutritionist review.</strong> You can keep following your active plan below until it is approved.</span>
+                </div>
+            @endif
+            @if(!empty($checkInDue) && isset($child))
+                <div class="nutri-status-banner nutri-status-banner--warning" role="status">
+                    <span><strong>Quarterly Check-in due:</strong> It has been 3 months since {{ $child->name }}'s last measurement update.</span>
+                    <a href="{{ route('check-in', ['child_id' => $child->id]) }}" class="nutri-status-banner__cta">Update Check-in →</a>
+                </div>
+            @endif
 
             {{-- Week tabs — only shown for plans longer than 7 days --}}
             @if(!$isBasicPlan && count($weekGroups) > 1)

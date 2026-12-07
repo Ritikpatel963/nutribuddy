@@ -31,11 +31,21 @@ class NutritionLeadReviewService
         $assessment = $lead->child?->assessments()
             ->with(['answers.question', 'clinicalFlags'])
             ->latest('created_at')
+            ->latest('id')
             ->first();
         $dietPlan = $assessment?->dietPlans()
             ->with(['meals.items.food'])
             ->latest('created_at')
+            ->latest('id')
             ->first();
+        if (! $dietPlan && $lead->child_id) {
+            $dietPlan = DietPlan::whereHas('assessment', fn ($q) => $q->where('child_id', $lead->child_id))
+                ->with(['assessment.answers.question', 'assessment.clinicalFlags', 'meals.items.food'])
+                ->latest('created_at')
+                ->latest('id')
+                ->first();
+        }
+        $latestCheckIn = $lead->child?->checkIns()->latest('created_at')->latest('id')->first();
         $foodsByMeal = collect();
         $mealsByDay = collect();
 
@@ -73,6 +83,7 @@ class NutritionLeadReviewService
                 $this->answerText($assessment, self::COOKING_MEDIUM_ORDER)
             ) ?? 'Not provided',
             'clinicalFlags' => $clinicalFlags,
+            'latestCheckIn' => $latestCheckIn,
             'hasUnavailableMeals' => $foodsByMeal->contains(fn ($eligibleFoods) => $eligibleFoods->isEmpty()),
             'products' => $dietPlan
                 ? Product::with('variants')

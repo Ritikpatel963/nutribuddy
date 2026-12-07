@@ -44,8 +44,12 @@
                 ],
             ];
         } else {
-            $gateStatus = $gateState['status'] ?? null;
-            $statusValue = match ($gateStatus) {
+            $heroGateStatus = !empty($reviewPending)
+                ? 'under_review'
+                : (!empty($questionnairePending)
+                    ? 'needs_questionnaire'
+                    : (!empty($hasUsableSubscription) ? 'ready_to_generate' : ($gateState['status'] ?? null)));
+            $statusValue = match ($heroGateStatus) {
                 'under_review' => 'Under Review',
                 'ready_to_generate' => 'Ready',
                 'needs_questionnaire' => 'Setup',
@@ -56,7 +60,7 @@
                 'subtitle' => 'View your child’s personalized diet plan, daily meals, and nutrient targets.',
                 'stats' => [
                     ['value' => $heroPlanLabel !== '' ? $heroPlanLabel : $statusValue, 'label' => $heroPlanLabel !== '' ? 'Plan' : 'Status'],
-                    ['value' => $gateStatus === 'under_review' ? 'Pending' : 'Diet Chart', 'label' => $gateStatus === 'under_review' ? 'Review' : 'Schedule'],
+                    ['value' => $heroGateStatus === 'under_review' ? 'Pending' : 'Diet Chart', 'label' => $heroGateStatus === 'under_review' ? 'Review' : 'Schedule'],
                 ],
             ];
         }
@@ -70,51 +74,53 @@
             ],
         ];
     } elseif (request()->routeIs('growth-signal')) {
+        $heroChild = $child ?? ($user ? $user->children()->latest('id')->first() : null);
         $hero = [
-            'title' => 'Health Scores',
-            'subtitle' => 'Review growth, nutrition, immunity, and focus progress.',
+            'title' => 'Growth Signals',
+            'subtitle' => $heroChild?->name
+                ? 'Tracking growth adaptation signals and progress for ' . $heroChild->name . '.'
+                : 'Watch adaptation signals and progress patterns over time.',
             'stats' => [
-                ['value' => '75', 'label' => 'Score'],
-                ['value' => '+21', 'label' => 'Points'],
+                ['value' => isset($plan) && $plan ? 'Active' : 'Live', 'label' => 'Signals'],
+                ['value' => 'Quarterly', 'label' => 'Review'],
             ],
         ];
     } elseif (request()->routeIs('supplement')) {
+        $heroChild = $child ?? ($user ? $user->children()->latest('id')->first() : null);
         $supplementCount = isset($products) ? count($products) : 0;
         $hero = [
             'title' => 'Supplement Support',
-            'subtitle' => 'Recommended supplements, dosage, and timing guidance in one place.',
+            'subtitle' => $heroChild?->name
+                ? 'Recommended supplements, dosage, and timing guidance for ' . $heroChild->name . '.'
+                : 'Recommended supplements, dosage, and timing guidance in one place.',
             'stats' => [
                 ['value' => number_format($supplementCount), 'label' => $supplementCount === 1 ? 'Product' : 'Products'],
             ],
         ];
     } elseif (request()->routeIs('child-profile')) {
-        $child = auth()->user()->children()->latest()->first();
-        $assessment = $child ? $child->assessments()->latest()->first() : null;
-        
+        $heroChild = $child ?? ($user ? $user->children()->latest('id')->first() : null);
+        $heroAssessment = $assessment ?? ($heroChild ? $heroChild->assessments()->latest('id')->first() : null);
+        $heroAge = ($heroChild && $heroChild->dob) ? \Carbon\Carbon::parse($heroChild->dob)->age : null;
+        $heroDiet = trim((string) ($heroAssessment?->diet_type ?? ''));
+
         $hero = [
-            'title' => 'Child Profile',
+            'title' => $heroChild?->name ? $heroChild->name . "'s Profile" : 'Child Profile',
             'subtitle' => 'Keep your child details, preferences, and care context updated.',
             'stats' => [
-                ['value' => $child ? \Carbon\Carbon::parse($child->dob)->age : '0', 'label' => 'Years'],
-                ['value' => $assessment ? ucfirst($assessment->diet_type) : 'Veg', 'label' => 'Diet'],
-            ],
-        ];
-    } elseif (request()->routeIs('growth-signal')) {
-        $hero = [
-            'title' => 'Growth Signals',
-            'subtitle' => 'Watch adaptation signals and progress patterns over time.',
-            'stats' => [
-                ['value' => 'Live', 'label' => 'Signals'],
-                ['value' => 'Quarterly', 'label' => 'Review'],
+                ['value' => $heroAge !== null ? $heroAge : '—', 'label' => 'Years'],
+                ['value' => $heroDiet !== '' ? ucfirst($heroDiet) : '—', 'label' => 'Diet'],
             ],
         ];
     } elseif (request()->routeIs('check-in')) {
+        $heroChild = $child ?? ($user ? $user->children()->latest('id')->first() : null);
         $hero = [
             'title' => 'Quarterly Check-in',
-            'subtitle' => 'Capture progress updates and nutrition changes each quarter.',
+            'subtitle' => $heroChild?->name
+                ? 'Capture quarterly progress updates and nutrition changes for ' . $heroChild->name . '.'
+                : 'Capture progress updates and nutrition changes each quarter.',
             'stats' => [
                 ['value' => '3 mo', 'label' => 'Cycle'],
-                ['value' => 'Open', 'label' => 'Check-in'],
+                ['value' => isset($checkInDue) && $checkInDue ? 'Due' : 'Open', 'label' => 'Check-in'],
             ],
         ];
     } elseif (request()->routeIs('order')) {
