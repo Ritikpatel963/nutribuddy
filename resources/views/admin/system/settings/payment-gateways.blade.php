@@ -109,16 +109,20 @@
                             @error('cod_limit')<span class="text-danger small">{{ $message }}</span>@enderror
                         </div>
                         <div class="mb-20 p-16 rounded-3" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
-                            <label for="cod_fee" class="form-label mb-1 fw-bold" style="color: #063c36; font-size: 0.95rem;">COD Fee (₹ per order)</label>
-                            <input type="number" step="0.01" min="0" class="form-control" name="cod_fee" id="cod_fee" value="{{ old('cod_fee', $settings['cod_fee'] ?? 0) }}">
-                            <p class="mb-0 mt-1 text-muted" style="font-size: 0.85rem;">Added to COD orders only, as a separate non-taxable line. It earns no coins and is not refunded on returns. 0 means no fee.</p>
-                            @error('cod_fee')<span class="text-danger small">{{ $message }}</span>@enderror
-                        </div>
-                        <div class="mb-20 p-16 rounded-3" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
-                            <label for="cod_fee_gst_percent" class="form-label mb-1 fw-bold" style="color: #063c36; font-size: 0.95rem;">GST included in COD Fee (%)</label>
-                            <input type="number" step="0.01" min="0" max="100" class="form-control" name="cod_fee_gst_percent" id="cod_fee_gst_percent" value="{{ old('cod_fee_gst_percent', $settings['cod_fee_gst_percent'] ?? 0) }}">
-                            <p class="mb-0 mt-1 text-muted" style="font-size: 0.85rem;">The COD fee already includes this GST. Example: fee 40 and 18 means the customer pays 40, of which 6.10 is GST. 0 means no GST is shown.</p>
-                            @error('cod_fee_gst_percent')<span class="text-danger small">{{ $message }}</span>@enderror
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="cod_fee" class="form-label mb-1 fw-bold" style="color: #063c36; font-size: 0.95rem;">COD Fee (₹ per order)</label>
+                                    <input type="number" step="0.01" min="0" class="form-control" name="cod_fee" id="cod_fee" value="{{ old('cod_fee', $settings['cod_fee'] ?? 0) }}">
+                                    <p class="mb-0 mt-1 text-muted" style="font-size: 0.85rem;">Non-taxable fee added on COD orders (not refunded on returns). 0 means no fee.</p>
+                                    @error('cod_fee')<span class="text-danger small">{{ $message }}</span>@enderror
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="cod_fee_threshold" class="form-label mb-1 fw-bold" style="color: #063c36; font-size: 0.95rem;">COD Fee Threshold (₹)</label>
+                                    <input type="number" step="0.01" min="0" class="form-control" name="cod_fee_threshold" id="cod_fee_threshold" value="{{ old('cod_fee_threshold', $settings['cod_fee_threshold'] ?? 0) }}">
+                                    <p class="mb-0 mt-1 text-muted" style="font-size: 0.85rem;">COD Fee applies only when order total &le; this amount (orders above this amount get Free COD). 0 = apply to all.</p>
+                                    @error('cod_fee_threshold')<span class="text-danger small">{{ $message }}</span>@enderror
+                                </div>
+                            </div>
                         </div>
                         <div class="mb-20 p-16 rounded-3" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
                             <div class="d-flex justify-content-between align-items-center">
@@ -131,10 +135,46 @@
                                     <input class="form-check-input m-0" type="checkbox" role="switch" name="online_switch_discount_enabled" value="1" id="online_switch_discount_enabled" {{ ($settings['online_switch_discount_enabled'] ?? '0') == '1' ? 'checked' : '' }} style="width: 42px; height: 21px; cursor: pointer;">
                                 </div>
                             </div>
-                            <label for="online_switch_discount_amount" class="form-label mb-1 mt-3 fw-bold" style="color: #063c36; font-size: 0.95rem;">Discount Amount (₹)</label>
-                            <input type="number" step="0.01" min="0" class="form-control" name="online_switch_discount_amount" id="online_switch_discount_amount" value="{{ old('online_switch_discount_amount', $settings['online_switch_discount_amount'] ?? 20) }}">
-                            @error('online_switch_discount_amount')<span class="text-danger small">{{ $message }}</span>@enderror
+                            @php
+                                $switchType = old('online_switch_discount_type', $settings['online_switch_discount_type'] ?? 'flat');
+                            @endphp
+                            <div class="row g-3 mt-2">
+                                <div class="col-md-5">
+                                    <label for="online_switch_discount_type" class="form-label mb-1 fw-bold" style="color: #063c36; font-size: 0.95rem;">Discount Type</label>
+                                    <select name="online_switch_discount_type" id="online_switch_discount_type" class="form-select">
+                                        <option value="flat" {{ $switchType === 'flat' ? 'selected' : '' }}>Flat (₹)</option>
+                                        <option value="percentage" {{ $switchType === 'percentage' ? 'selected' : '' }}>Percentage (%)</option>
+                                    </select>
+                                    @error('online_switch_discount_type')<span class="text-danger small">{{ $message }}</span>@enderror
+                                </div>
+                                <div class="col-md-7">
+                                    <label for="online_switch_discount_amount" id="onlineSwitchDiscountValueLabel" class="form-label mb-1 fw-bold" style="color: #063c36; font-size: 0.95rem;">
+                                        {{ $switchType === 'percentage' ? 'Discount Percentage (%)' : 'Discount Amount (₹)' }}
+                                    </label>
+                                    <input type="number" step="0.01" min="0" {{ $switchType === 'percentage' ? 'max=100' : '' }} class="form-control" name="online_switch_discount_amount" id="online_switch_discount_amount" value="{{ old('online_switch_discount_amount', $settings['online_switch_discount_amount'] ?? 20) }}">
+                                    @error('online_switch_discount_amount')<span class="text-danger small">{{ $message }}</span>@enderror
+                                </div>
+                            </div>
                         </div>
+                        <script>
+                            document.addEventListener('DOMContentLoaded', function() {
+                                const typeSelect = document.getElementById('online_switch_discount_type');
+                                const valueInput = document.getElementById('online_switch_discount_amount');
+                                const valueLabel = document.getElementById('onlineSwitchDiscountValueLabel');
+                                if (!typeSelect || !valueInput || !valueLabel) return;
+                                function syncOnlineDiscountField() {
+                                    const isPct = typeSelect.value === 'percentage';
+                                    valueLabel.textContent = isPct ? 'Discount Percentage (%)' : 'Discount Amount (₹)';
+                                    if (isPct) {
+                                        valueInput.setAttribute('max', '100');
+                                    } else {
+                                        valueInput.removeAttribute('max');
+                                    }
+                                }
+                                typeSelect.addEventListener('change', syncOnlineDiscountField);
+                                syncOnlineDiscountField();
+                            });
+                        </script>
                         <p class="mb-0" style="color: #626c72; line-height: 1.5; font-size: 0.95rem;">
                             <strong style="color: #063c36;">Note:</strong> Enable this option to allow customers to pay cash on delivery. When OTP verification is enabled, customers must verify their phone number via OTP to place a COD order.
                         </p>

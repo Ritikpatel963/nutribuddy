@@ -8,8 +8,11 @@ use App\Http\Requests\Admin\System\UpdateGeneralSettingsRequest;
 use App\Http\Requests\Admin\System\UpdateInvoiceSettingsRequest;
 use App\Http\Requests\Admin\System\UpdatePaymentGatewaySettingsRequest;
 use App\Models\Setting;
+use App\Services\Checkout\StateCityService;
 use App\Services\Ecommerce\InvoiceCompanyProfile;
 use App\Services\Ecommerce\InvoiceNumberService;
+use App\Services\Notifications\AiSensyService;
+use App\Services\Payments\CashfreePaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -35,7 +38,7 @@ class GeneralSettingController extends Controller
             'invoice_preview' => $invoiceNumberService->previewNextInvoiceNumber(),
         ];
 
-        $states = app(\App\Services\Checkout\StateCityService::class)->checkoutStates();
+        $states = app(StateCityService::class)->checkoutStates();
 
         return view('admin.system.settings.general', compact('settings', 'states'));
     }
@@ -70,7 +73,7 @@ class GeneralSettingController extends Controller
             'invoice_preview' => $invoiceNumberService->previewNextInvoiceNumber(),
         ];
 
-        $states = app(\App\Services\Checkout\StateCityService::class)->checkoutStates();
+        $states = app(StateCityService::class)->checkoutStates();
 
         return view('admin.system.settings.invoice', compact('settings', 'states'));
     }
@@ -92,14 +95,15 @@ class GeneralSettingController extends Controller
             'razorpay_enabled' => Setting::get('razorpay_enabled', config('services.razorpay.key_id') ? '1' : '0'),
             'razorpay_env' => Setting::get('razorpay_env', 'sandbox'),
             'cashfree_enabled' => Setting::get('cashfree_enabled', config('services.cashfree.app_id') ? '1' : '0'),
-            'cashfree_env' => Setting::get('cashfree_env', \App\Services\Payments\CashfreePaymentService::resolveEnvironment()),
+            'cashfree_env' => Setting::get('cashfree_env', CashfreePaymentService::resolveEnvironment()),
             'cod_enabled' => Setting::get('cod_enabled', '1'),
             'cod_otp_enabled' => Setting::get('cod_otp_enabled', '1'),
             // R9 / R10
             'cod_fee' => Setting::get('cod_fee', 0),
-            'cod_fee_gst_percent' => Setting::get('cod_fee_gst_percent', 0),
+            'cod_fee_threshold' => Setting::get('cod_fee_threshold', 0),
             'cod_limit' => Setting::get('cod_limit', 5000),
             'online_switch_discount_enabled' => Setting::get('online_switch_discount_enabled', '0'),
+            'online_switch_discount_type' => Setting::get('online_switch_discount_type', 'flat'),
             'online_switch_discount_amount' => Setting::get('online_switch_discount_amount', 20),
         ];
 
@@ -143,11 +147,14 @@ class GeneralSettingController extends Controller
         if ($request->filled('cod_limit')) {
             Setting::set('cod_limit', $request->input('cod_limit'), 'payment');
         }
-        if ($request->filled('cod_fee_gst_percent')) {
-            Setting::set('cod_fee_gst_percent', $request->input('cod_fee_gst_percent'), 'payment');
+        if ($request->filled('cod_fee_threshold')) {
+            Setting::set('cod_fee_threshold', $request->input('cod_fee_threshold'), 'payment');
         }
         if ($request->filled('cod_fee')) {
             Setting::set('cod_fee', $request->input('cod_fee'), 'payment');
+        }
+        if ($request->filled('online_switch_discount_type')) {
+            Setting::set('online_switch_discount_type', $request->input('online_switch_discount_type'), 'payment');
         }
         if ($request->filled('online_switch_discount_amount')) {
             Setting::set('online_switch_discount_amount', $request->input('online_switch_discount_amount'), 'payment');
@@ -160,10 +167,10 @@ class GeneralSettingController extends Controller
     public function authSettings(): View
     {
         $settings = [
-            'phone_login_enabled'  => Setting::get('phone_login_enabled', '1'),
-            'aisensy_otp_campaign' => Setting::get(\App\Services\Notifications\AiSensyService::SETTING_OTP_CAMPAIGN, ''),
+            'phone_login_enabled' => Setting::get('phone_login_enabled', '1'),
+            'aisensy_otp_campaign' => Setting::get(AiSensyService::SETTING_OTP_CAMPAIGN, ''),
             'google_login_enabled' => Setting::get('google_login_enabled', '0'),
-            'google_client_id'     => Setting::get('google_client_id', ''),
+            'google_client_id' => Setting::get('google_client_id', ''),
             'google_client_secret' => Setting::get('google_client_secret', ''),
         ];
 
@@ -177,7 +184,7 @@ class GeneralSettingController extends Controller
         Setting::set('phone_login_enabled', $request->has('phone_login_enabled') ? '1' : '0', 'auth');
         if ($request->has('aisensy_otp_campaign')) {
             Setting::set(
-                \App\Services\Notifications\AiSensyService::SETTING_OTP_CAMPAIGN,
+                AiSensyService::SETTING_OTP_CAMPAIGN,
                 trim((string) ($validated['aisensy_otp_campaign'] ?? '')),
                 'notifications'
             );
@@ -189,4 +196,3 @@ class GeneralSettingController extends Controller
         return back()->with('success', 'Authentication settings updated successfully.');
     }
 }
-
