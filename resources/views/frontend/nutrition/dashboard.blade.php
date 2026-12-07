@@ -9,6 +9,12 @@
 @section('panel-content')
 <div class="ud-main nutri-flow-bg">
     <div class="page">
+        @include('partials.user-child-switcher', [
+            'children' => $children ?? collect(),
+            'activeChild' => $child ?? null,
+            'statuses' => $childPlanStatuses ?? [],
+            'routeBuilder' => fn ($option) => route('nutrition.child', $option->id),
+        ])
 
         <!-- STEP 1: NEEDS & GENERATE -->
         <div id="flow-step-1" class="flow-step active">
@@ -235,7 +241,7 @@
                         </div>
                     </div>
 
-                    <a href="{{ route('nutrition.index') }}" class="nf-btn-primary" style="display:block; text-align:center; text-decoration:none; margin-top: 26px;">
+                    <a href="{{ isset($child) && $child ? route('nutrition.child', $child->id) : route('nutrition.index') }}" class="nf-btn-primary" style="display:block; text-align:center; text-decoration:none; margin-top: 26px;">
                         Refresh Review Status
                     </a>
                 </div>

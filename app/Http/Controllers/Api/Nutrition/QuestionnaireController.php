@@ -8,6 +8,7 @@ use App\Models\Nutrition\Child;
 use App\Services\Nutrition\AssessmentEngine;
 use App\Services\Nutrition\QuestionnaireSubmissionService;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class QuestionnaireController extends Controller
 {
@@ -50,6 +51,12 @@ class QuestionnaireController extends Controller
                 'message' => 'Assessment saved. Complete payment to generate the diet chart for review.'
             ]);
 
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?: $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Throwable $e) {
             Log::error('submitInitialAnswers failed.', ['exception' => $e]);
             return response()->json([

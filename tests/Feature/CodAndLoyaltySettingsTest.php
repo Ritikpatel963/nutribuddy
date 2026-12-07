@@ -64,13 +64,28 @@ class CodAndLoyaltySettingsTest extends TestCase
             'gateway' => 'cod',
             'cod_enabled' => '1',
             'cod_fee' => '25.50',
+            'cod_fee_threshold' => '999',
             'online_switch_discount_enabled' => '1',
+            'online_switch_discount_type' => 'percentage',
             'online_switch_discount_amount' => '15',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertEquals(25.5, (float) Setting::get('cod_fee'));
+        $this->assertEquals(999, (float) Setting::get('cod_fee_threshold'));
         $this->assertSame('1', (string) Setting::get('online_switch_discount_enabled'));
+        $this->assertSame('percentage', (string) Setting::get('online_switch_discount_type'));
         $this->assertEquals(15, (float) Setting::get('online_switch_discount_amount'));
+    }
+
+    public function test_percentage_online_discount_cannot_exceed_100(): void
+    {
+        $admin = $this->adminWithPermission('manage administration');
+
+        $this->actingAs($admin, 'admin')->post($this->codUrl(), [
+            'gateway' => 'cod',
+            'online_switch_discount_type' => 'percentage',
+            'online_switch_discount_amount' => '120',
+        ])->assertSessionHasErrors(['online_switch_discount_amount']);
     }
 
     public function test_negative_or_non_numeric_amounts_are_rejected_and_nothing_is_saved(): void
@@ -138,7 +153,10 @@ class CodAndLoyaltySettingsTest extends TestCase
             ->get(route('admin.ecommerce.settings.payment-gateways'))
             ->assertOk()
             ->assertSee('COD Fee')
-            ->assertSee('Online Payment Discount After Choosing COD');
+            ->assertSee('COD Fee Threshold')
+            ->assertSee('Online Payment Discount After Choosing COD')
+            ->assertSee('Discount Type')
+            ->assertDontSee('GST included in COD Fee');
     }
 
     // ------------------------------------------------------------ Loyalty (R1)

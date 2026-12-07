@@ -23,13 +23,39 @@ Route::get('/pincode/check', [ProductController::class, 'checkPincode'])->name('
 Route::get('/diet-chart', function () {
     $plans = \App\Models\SubscriptionPlan::where('is_active', true)->get()->keyBy('slug');
     $hasActivePlan = false;
+    $children = collect();
+    $childActivePlans = [];
+
     if (auth()->check()) {
-        $hasActivePlan = \App\Models\DietSubscription::where('user_id', auth()->id())
-            ->whereIn('status', ['active', 'completed'])
-            ->whereIn('payment_status', ['paid', 'free'])
-            ->exists();
+        $user = auth()->user();
+        $holdingSubs = \App\Models\DietSubscription::query()
+            ->where('user_id', $user->id)
+            ->holding()
+            ->with('subscriptionPlan')
+            ->get();
+
+        $hasActivePlan = $holdingSubs->contains(fn ($s) => $s->status === 'active')
+            || \App\Models\DietSubscription::where('user_id', $user->id)
+                ->where('status', 'completed')
+                ->whereIn('payment_status', ['paid', 'free'])
+                ->exists();
+
+        $children = $user->children()->latest('id')->get();
+        foreach ($holdingSubs as $sub) {
+            if (! $sub->child_id) {
+                continue;
+            }
+            $slug = strtolower((string) ($sub->subscriptionPlan?->slug ?: $sub->model));
+            $rank = \App\Support\PlanAccess::rank($slug);
+            $name = $sub->subscriptionPlan?->name ?: ucfirst($slug);
+            $label = $sub->status === 'paused' ? "{$name} · Paused" : $name;
+            if (! isset($childActivePlans[$sub->child_id]) || $rank > $childActivePlans[$sub->child_id]['rank']) {
+                $childActivePlans[$sub->child_id] = ['slug' => $slug, 'rank' => $rank, 'name' => $name, 'label' => $label];
+            }
+        }
     }
-    return view('frontend.nutrition.plan-selection', compact('plans', 'hasActivePlan'));
+
+    return view('frontend.nutrition.plan-selection', compact('plans', 'hasActivePlan', 'children', 'childActivePlans'));
 })->name('diet_chart');
 
 Route::middleware('auth')->group(function () {

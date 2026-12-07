@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use ReflectionProperty;
 use Tests\TestCase;
 
-/** GST on the COD fee: fee is GST-INCLUSIVE (fee 40 at 18% = customer pays 40, GST part 6.10). Default 0 shows nothing. */
+/** COD fee is non-taxable (`cod_fee_tax` is always 0.0) and respects `cod_fee_threshold` (`<= threshold`). */
 class CodFeeGstTest extends TestCase
 {
     use RefreshDatabase;
@@ -26,48 +26,45 @@ class CodFeeGstTest extends TestCase
         return app(PricingService::class)->applyPaymentMethodAdjustments(['grand_total' => $total], $method, false);
     }
 
-    public function test_default_gst_percent_is_zero_so_nothing_changes(): void
-    {
-        Setting::set('cod_fee', 40, 'payment');
-        $r = $this->adjust('cod');
-        $this->assertSame(0.0, $r['cod_fee_tax']);
-        $this->assertEquals(1040, $r['grand_total']);
-    }
-
-    public function test_fee_40_is_gst_inclusive_customer_pays_exactly_40(): void
+    public function test_cod_fee_never_carries_gst_even_if_legacy_percent_setting_exists(): void
     {
         Setting::set('cod_fee', 40, 'payment');
         Setting::set('cod_fee_gst_percent', 18, 'payment');
+
         $r = $this->adjust('cod');
+
         $this->assertEquals(40.0, $r['cod_fee']);
-        $this->assertEquals(6.10, $r['cod_fee_tax']);   // 40 x 18 / 118
-        $this->assertEquals(1040, $r['grand_total']);   // nothing added on top
+        $this->assertSame(0.0, $r['cod_fee_tax']);
+        $this->assertEquals(1040, $r['grand_total']);
     }
 
     public function test_online_payment_has_no_fee_and_no_fee_tax(): void
     {
         Setting::set('cod_fee', 40, 'payment');
-        Setting::set('cod_fee_gst_percent', 18, 'payment');
         $r = $this->adjust('cashfree');
+
+        $this->assertSame(0.0, $r['cod_fee']);
         $this->assertSame(0.0, $r['cod_fee_tax']);
         $this->assertEquals(1000, $r['grand_total']);
     }
 
-    public function test_invalid_or_out_of_range_percent_is_safe(): void
-    {
-        Setting::set('cod_fee_gst_percent', 'abc', 'payment');
-        $this->assertSame(0.0, PricingService::codFeeGstPercent());
-        $p = new ReflectionProperty(Setting::class, 'cachedValues');
-        $p->setAccessible(true);
-        $p->setValue(null, []);
-        Setting::set('cod_fee_gst_percent', 500, 'payment');
-        $this->assertSame(100.0, PricingService::codFeeGstPercent());
-    }
-
-    public function test_cod_limit_is_checked_before_fee_and_its_gst(): void
+    public function test_cod_fee_threshold_applies_at_or_below_threshold_and_waives_above(): void
     {
         Setting::set('cod_fee', 40, 'payment');
-        Setting::set('cod_fee_gst_percent', 18, 'payment');
+        Setting::set('cod_fee_threshold', 1000, 'payment');
+
+        $atThreshold = $this->adjust('cod', 1000);
+        $this->assertEquals(40.0, $atThreshold['cod_fee']);
+        $this->assertEquals(1040.0, $atThreshold['grand_total']);
+
+        $aboveThreshold = $this->adjust('cod', 1000.01);
+        $this->assertSame(0.0, $aboveThreshold['cod_fee']);
+        $this->assertEquals(1000.01, $aboveThreshold['grand_total']);
+    }
+
+    public function test_cod_limit_is_checked_before_fee_is_applied(): void
+    {
+        Setting::set('cod_fee', 40, 'payment');
         $r = $this->adjust('cod', 5000);
         $this->assertFalse($r['cod_limit_exceeded']);
         $this->assertEquals(5040, $r['grand_total']);

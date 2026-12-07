@@ -35,36 +35,57 @@ class StockService
     }
 
     /**
-     * Computes live sellable stock for a standalone SKU or virtual combo product (excluding expired batches).
+     * Computes live sellable stock for a standalone SKU, whole product aggregate, or virtual combo product.
      * Returns null when stock tracking is disabled for the item and all of its components.
      */
     public function availableQuantityForProduct(Product $product, ?ProductVariant $variant = null): ?int
     {
         if ($product->is_combo) {
             $product->loadMissing('comboItems.childVariant');
-            if ($product->comboItems->isNotEmpty()) {
-                $minComboUnits = null;
+            if ($product->comboItems->isEmpty()) {
+                return 0;
+            }
 
-                foreach ($product->comboItems as $comboItem) {
-                    $childVariant = $comboItem->childVariant;
-                    if (! $childVariant) {
-                        continue;
-                    }
-
-                    $childAvailable = $this->availableQuantityForSku(
-                        (int) $childVariant->product_id,
-                        (int) $childVariant->id
-                    );
-
-                    if ($childAvailable === null) {
-                        continue;
-                    }
-
-                    $possibleUnits = intdiv($childAvailable, max(1, (int) $comboItem->quantity));
-                    $minComboUnits = $minComboUnits === null ? $possibleUnits : min($minComboUnits, $possibleUnits);
+            $minComboUnits = null;
+            foreach ($product->comboItems as $comboItem) {
+                $childVariant = $comboItem->childVariant;
+                if (! $childVariant) {
+                    continue;
                 }
 
-                return $minComboUnits;
+                $childAvailable = $this->availableQuantityForSku(
+                    (int) $childVariant->product_id,
+                    (int) $childVariant->id
+                );
+
+                if ($childAvailable === null) {
+                    continue;
+                }
+
+                $possibleUnits = intdiv($childAvailable, max(1, (int) $comboItem->quantity));
+                $minComboUnits = $minComboUnits === null ? $possibleUnits : min($minComboUnits, $possibleUnits);
+            }
+
+            return $minComboUnits;
+        }
+
+        if ($variant === null && $product->is_variant_enabled) {
+            $activeVariants = $product->relationLoaded('variants')
+                ? $product->variants->where('is_active', true)
+                : $product->variants()->where('is_active', true)->get();
+
+            if ($activeVariants->isNotEmpty()) {
+                $total = 0;
+                $hasTracked = false;
+                foreach ($activeVariants as $activeVariant) {
+                    $qty = $this->availableQuantityForSku((int) $product->id, (int) $activeVariant->id);
+                    if ($qty !== null) {
+                        $hasTracked = true;
+                        $total += $qty;
+                    }
+                }
+
+                return $hasTracked ? $total : null;
             }
         }
 
@@ -72,12 +93,14 @@ class StockService
     }
 
     /** Computes live sellable stock for one concrete SKU (respecting expiry rules if batch-tracked). */
-    public function availableQuantityForSku(int $productId, ?int $variantId): ?int
+    public function availableQuantityForSku(int $productId, ?int $variantId, bool $lock = false): ?int
     {
-        $inventory = $this->findInventoryRow($productId, $variantId);
-        if (! $inventory && $variantId !== null) {
-            $inventory = $this->findInventoryRow($productId, null);
-            $variantId = null;
+        $resolvedVariantId = $this->resolveSimpleVariantIdIfNeeded($productId, $variantId);
+        $inventory = $this->findInventoryRow($productId, $resolvedVariantId, $lock);
+
+        if (! $inventory && $resolvedVariantId !== null) {
+            $inventory = $this->findInventoryRow($productId, null, $lock);
+            $resolvedVariantId = null;
         }
 
         if (! $inventory || ! $inventory->track_stock) {
@@ -88,15 +111,15 @@ class StockService
             $validShelfQty = (int) InventoryBatch::query()
                 ->where('product_id', $productId)
                 ->when(
-                    $variantId !== null,
-                    fn ($q) => $q->where('product_variant_id', $variantId),
+                    $resolvedVariantId !== null,
+                    fn ($q) => $q->where('product_variant_id', $resolvedVariantId),
                     fn ($q) => $q->whereNull('product_variant_id')
                 )
                 ->active()
                 ->notExpired($this->batches()->minShelfDays())
                 ->sum('qty_available');
 
-            return max(0, $validShelfQty - max(0, (int) $inventory->unallocated_batch_qty) - max(0, (int) $inventory->reserved_qty));
+            return max(0, $validShelfQty - max(0, (int) $inventory->unallocated_batch_qty));
         }
 
         return max(0, (int) $inventory->stock_qty - max(0, (int) $inventory->reserved_qty));
@@ -151,7 +174,7 @@ class StockService
         string $action,
         string $oosPrefix
     ): void {
-        $resolvedVariantId = $variantId;
+        $resolvedVariantId = $this->resolveSimpleVariantIdIfNeeded($productId, $variantId);
         $inventory = $this->findInventoryRow($productId, $resolvedVariantId, true);
 
         if (! $inventory && $resolvedVariantId !== null) {
@@ -249,6 +272,27 @@ class StockService
         if ($resolvedVariantId !== null) {
             $this->batches()->recalculateParentAggregate($productId);
         }
+    }
+
+    private function resolveSimpleVariantIdIfNeeded(int $productId, ?int $variantId): ?int
+    {
+        if ($variantId !== null) {
+            return $variantId;
+        }
+
+        $product = Product::query()->select(['id', 'is_variant_enabled', 'is_combo'])->find($productId);
+        if (! $product || $product->is_variant_enabled || $product->is_combo) {
+            return null;
+        }
+
+        $defaultVariantId = ProductVariant::query()
+            ->where('product_id', $productId)
+            ->where('is_active', true)
+            ->orderByDesc('is_default')
+            ->orderBy('id')
+            ->value('id');
+
+        return $defaultVariantId ? (int) $defaultVariantId : null;
     }
 
     private function findInventoryRow(int $productId, ?int $variantId, bool $lock = false): ?Inventory

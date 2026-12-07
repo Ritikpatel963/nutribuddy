@@ -5,18 +5,17 @@ namespace App\Services\Checkout;
 use App\Mail\OrderPlacedAdminMail;
 use App\Mail\OrderPlacedCustomerMail;
 use App\Models\Cart;
-use App\Models\CoinTransaction;
 use App\Models\Coupon;
 use App\Models\CouponUsage;
 use App\Models\CustomerAddress;
-use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\NewOrderNotification;
-use App\Services\Checkout\CodOtpService;
 use App\Services\Ecommerce\InvoiceNumberService;
+use App\Services\Loyalty\CoinLedgerService;
 use App\Services\PricingService;
+use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -25,6 +24,7 @@ use Illuminate\Support\Str;
 class OrderPlacementService
 {
     private readonly InvoiceNumberService $invoiceNumberService;
+
     private readonly CodOtpService $codOtpService;
 
     public function __construct(
@@ -33,7 +33,7 @@ class OrderPlacementService
         ?InvoiceNumberService $invoiceNumberService = null,
         ?CodOtpService $codOtpService = null
     ) {
-        $this->invoiceNumberService = $invoiceNumberService ?? new InvoiceNumberService();
+        $this->invoiceNumberService = $invoiceNumberService ?? new InvoiceNumberService;
         $this->codOtpService = $codOtpService ?? app(CodOtpService::class);
     }
 
@@ -138,7 +138,7 @@ class OrderPlacementService
     private function validateInventory(Cart $cart): void
     {
         $cart->loadMissing('items.product.comboItems.childVariant');
-        $batchService = app(\App\Services\InventoryBatchService::class);
+        $stockService = app(StockService::class);
         $skuDemands = [];
 
         foreach ($cart->items as $item) {
@@ -177,32 +177,8 @@ class OrderPlacementService
         }
 
         foreach ($skuDemands as $demand) {
-            $variantId = $demand['variant_id'];
-            $inventory = Inventory::query()
-                ->lockForUpdate()
-                ->where('product_id', $demand['product_id'])
-                ->when($variantId !== null, fn ($q) => $q->where('product_variant_id', $variantId), fn ($q) => $q->whereNull('product_variant_id'))
-                ->first();
-
-            if (! $inventory && $variantId !== null) {
-                $inventory = Inventory::query()
-                    ->lockForUpdate()
-                    ->where('product_id', $demand['product_id'])
-                    ->whereNull('product_variant_id')
-                    ->first();
-                $variantId = null;
-            }
-
-            if ($inventory && $inventory->track_stock) {
-                if ($inventory->is_batch_tracked) {
-                    $available = max(
-                        0,
-                        $batchService->recalculateSellableStock($demand['product_id'], $variantId) - (int) $inventory->reserved_qty
-                    );
-                } else {
-                    $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
-                }
-
+            $available = $stockService->availableQuantityForSku($demand['product_id'], $demand['variant_id'], true);
+            if ($available !== null) {
                 abort_if($available < $demand['qty'], 422, $demand['message']);
             }
         }
@@ -265,7 +241,7 @@ class OrderPlacementService
     {
         if ($order->coins_redeemed > 0) {
             // R6: spends Available coins only, oldest first.
-            app(\App\Services\Loyalty\CoinLedgerService::class)->spend($user, (int) $order->coins_redeemed, $order);
+            app(CoinLedgerService::class)->spend($user, (int) $order->coins_redeemed, $order);
         }
     }
 

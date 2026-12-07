@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\DietSubscription;
 use App\Models\Nutrition\DietPlan;
 use App\Models\ProductSubscription;
+use App\Services\Nutrition\NutritionPageService;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class UserDashboardController extends Controller
 {
-    public function index(): View
+    public function index(Request $request, NutritionPageService $nutritionPages): View
     {
         $user = auth()->user();
         $recentReviews = $user->reviews()
@@ -20,25 +22,28 @@ class UserDashboardController extends Controller
             ->get();
         $reviewCount = $user->reviews()->count();
 
-        $dashboardChild = $user->children()->latest()->first();
-        $dashboardAssessment = $dashboardChild?->assessments()->latest()->first();
+        $selection = $nutritionPages->resolveChildSelection((int) $user->id, $request->query('child_id'));
+        $dashboardChildren = $selection['children'];
+        $childPlanStatuses = $selection['statuses'];
+        $dashboardChild = $selection['child'] ?? $dashboardChildren->first();
+        $dashboardAssessment = $dashboardChild?->assessments()->latest('id')->first();
         $dashboardDietPlan = $dashboardChild
             ? DietPlan::whereHas('assessment', fn ($query) => $query->where('child_id', $dashboardChild->id))
                 ->where('status', 'active')
                 ->where('review_status', 'approved')
-                ->latest()
+                ->latest('id')
                 ->first()
             : null;
         $dashboardLatestPlan = $dashboardDietPlan ?: ($dashboardChild
             ? DietPlan::whereHas('assessment', fn ($query) => $query->where('child_id', $dashboardChild->id))
-                ->latest()
+                ->latest('id')
                 ->first()
             : null);
         $dashboardDietSubscription = $dashboardChild
             ? DietSubscription::with('subscriptionPlan')
                 ->where('child_id', $dashboardChild->id)
                 ->where('payment_status', 'paid')
-                ->latest()
+                ->latest('id')
                 ->first()
             : null;
 
@@ -60,6 +65,8 @@ class UserDashboardController extends Controller
             'recentReviews',
             'reviewCount',
             'dashboardChild',
+            'dashboardChildren',
+            'childPlanStatuses',
             'dashboardAssessment',
             'dashboardDietPlan',
             'dashboardLatestPlan',

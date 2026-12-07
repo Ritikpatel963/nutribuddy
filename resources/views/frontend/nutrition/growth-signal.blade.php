@@ -6,11 +6,18 @@
 
 <div class="gs-page">
 
+    @include('partials.user-child-switcher', [
+        'children' => $children ?? collect(),
+        'activeChild' => $child ?? null,
+        'statuses' => $childPlanStatuses ?? [],
+        'routeBuilder' => fn ($option) => route('growth-signal', ['child_id' => $option->id]),
+    ])
+
     @if($plan)
     <div class="gs-how-card gs-anim-1" style="margin-bottom:20px">
         <div class="gs-how-header"><span class="gs-how-title">{{ $child?->name }}’s current plan</span></div>
         <p class="gs-how-body">{{ $plan->ai_summary ?: 'Your personalised diet plan is active and being monitored for growth changes.' }}</p>
-        <a class="gs-update-btn" href="{{ route('child-profile') }}">View diet chart</a>
+        <a class="gs-update-btn" href="{{ $child ? route('nutrition.child', $child->id) : route('child-profile') }}">View diet chart</a>
     </div>
     @endif
 

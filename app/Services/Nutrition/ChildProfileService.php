@@ -65,7 +65,7 @@ class ChildProfileService
         $profile = [
             'age_years' => $child?->dob ? Carbon::parse($child->dob)->age : null,
             'age_months' => $child?->dob ? Carbon::parse($child->dob)->diffInMonths(now()) : null,
-            'gender' => strtolower((string) ($answers[3] ?? $child?->sex ?? '')),
+            'gender' => strtolower($this->text($answers[3] ?? $child?->sex ?? '') ?? ''),
             'weight_kg' => $weight ?: null,
             'height_cm' => $height ?: null,
             'bmi' => $bmi,
@@ -151,11 +151,20 @@ class ChildProfileService
             return $answers;
         }
         $orders = QuestionnaireQuestion::whereIn('id', $ids)->pluck('sort_order', 'id');
-        foreach ($orders as $id => $order) {
-            $answers[$order] = $answers[$id];
+        if ($orders->isEmpty()) {
+            return $answers;
         }
 
-        return $answers;
+        $mapped = [];
+        foreach ($answers as $key => $value) {
+            if (is_numeric($key) && isset($orders[$key])) {
+                $mapped[(int) $orders[$key]] = $value;
+            } else {
+                $mapped[$key] = $value;
+            }
+        }
+
+        return $mapped;
     }
 
     private function dietType(mixed $value): string

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class Product extends Model
 {
@@ -154,12 +157,147 @@ class Product extends Model
 
     public function inventory(): HasOne
     {
-        return $this->hasOne(Inventory::class);
+        return $this->hasOne(Inventory::class)->whereNull('product_variant_id');
+    }
+
+    public function inventories(): HasMany
+    {
+        return $this->hasMany(Inventory::class);
     }
 
     public function batches(): HasMany
     {
         return $this->hasMany(InventoryBatch::class);
+    }
+
+    /** Eager-loads live active unexpired batch sums with zero N+1 queries. */
+    public function scopeWithLiveStock(Builder $query, ?int $minShelfDays = null): Builder
+    {
+        $minShelf = $minShelfDays ?? max(0, (int) Setting::get('inventory_min_dispatch_shelf_days', 0));
+
+        return $query->with([
+            'inventory',
+            'variants' => fn ($q) => $q->withLiveStock($minShelf),
+            'comboItems.childVariant' => fn ($q) => $q->withLiveStock($minShelf),
+        ])->withSum(
+            ['batches as direct_valid_batch_qty' => fn (Builder $q) => $q->whereNull('product_variant_id')->active()->notExpired($minShelf)],
+            'qty_available'
+        );
+    }
+
+    /**
+     * Resolves live sellable stock from active unexpired inventory batches (or child components for combos).
+     * Returns null when inventory tracking is disabled for the target item/components.
+     */
+    public function liveSellableStock(?ProductVariant $variant = null): ?int
+    {
+        if ($this->is_combo) {
+            $this->loadMissing('comboItems.childVariant');
+            $comboItems = $this->comboItems;
+            if ($comboItems->isEmpty()) {
+                return 0;
+            }
+
+            $minUnits = null;
+            foreach ($comboItems as $comboItem) {
+                $childVariant = $comboItem->childVariant;
+                if (! $childVariant) {
+                    continue;
+                }
+
+                $childAvailable = $childVariant->liveSellableStock();
+                if ($childAvailable === null) {
+                    continue;
+                }
+
+                $possible = intdiv($childAvailable, max(1, (int) $comboItem->quantity));
+                $minUnits = $minUnits === null ? $possible : min($minUnits, $possible);
+            }
+
+            return $minUnits;
+        }
+
+        if ($variant !== null) {
+            return $variant->liveSellableStock();
+        }
+
+        $variants = $this->relationLoaded('variants')
+            ? $this->variants
+            : $this->variants()->withLiveStock()->get();
+
+        $activeVariants = $variants->where('is_active', true);
+
+        if ($activeVariants->isNotEmpty()) {
+            $trackedTotal = 0;
+            $hasAnyTrackedVariant = false;
+
+            foreach ($activeVariants as $activeVariant) {
+                $variantQty = $activeVariant->liveSellableStock();
+                if ($variantQty !== null) {
+                    $hasAnyTrackedVariant = true;
+                    $trackedTotal += $variantQty;
+                }
+            }
+
+            if (! $hasAnyTrackedVariant) {
+                return null;
+            }
+
+            return $trackedTotal + $this->directUnallocatedBatchStock();
+        }
+
+        $inv = $this->inventory;
+        if (! $inv || ! $inv->track_stock) {
+            return null;
+        }
+
+        if (! $inv->is_batch_tracked) {
+            return max(0, (int) $inv->stock_qty - max(0, (int) $inv->reserved_qty));
+        }
+
+        return $this->directUnallocatedBatchStock();
+    }
+
+    public function isAvailableForPurchase(?ProductVariant $variant = null): bool
+    {
+        $stock = $this->liveSellableStock($variant);
+
+        return $stock === null || $stock > 0;
+    }
+
+    /** Picks the canonical default active variant (attribute variant if variable, else active simple variant). */
+    public function resolveDefaultActiveVariant(): ?ProductVariant
+    {
+        $variants = ($this->relationLoaded('variants')
+            ? $this->variants
+            : $this->variants()->withLiveStock()->get())
+            ->where('is_active', true)
+            ->sortBy([['is_default', 'desc'], ['position', 'asc'], ['id', 'asc']])
+            ->values();
+
+        $attributed = $variants->filter(fn (ProductVariant $v) => ! empty($v->attributes))->values();
+        if ($attributed->isNotEmpty()) {
+            return $attributed->firstWhere('is_default', true) ?: $attributed->first();
+        }
+
+        return $variants->firstWhere('is_default', true) ?: $variants->first();
+    }
+
+    private function directUnallocatedBatchStock(): int
+    {
+        $minShelf = max(0, (int) Setting::get('inventory_min_dispatch_shelf_days', 0));
+        $inv = $this->inventory;
+        $hold = $inv ? max(0, (int) $inv->unallocated_batch_qty) : 0;
+
+        $validQty = array_key_exists('direct_valid_batch_qty', $this->attributes)
+            ? (int) ($this->attributes['direct_valid_batch_qty'] ?? 0)
+            : ($this->relationLoaded('batches')
+                ? (int) $this->batches
+                    ->filter(fn (InventoryBatch $b) => $b->product_variant_id === null && $b->isEffectivelyActive() && ! $b->isExpired($minShelf))
+                    ->sum('qty_available')
+                : (int) $this->batches()->whereNull('product_variant_id')->active()->notExpired($minShelf)->sum('qty_available'));
+
+        return max(0, $validQty - $hold);
     }
 
     public function reviews(): HasMany
@@ -210,21 +348,21 @@ class Product extends Model
         $path = trim(str_replace('\\', '/', (string) $path));
 
         if ($path !== '') {
-            if (\Illuminate\Support\Str::startsWith($path, ['http://', 'https://'])) {
+            if (Str::startsWith($path, ['http://', 'https://'])) {
                 return $path;
             }
 
             $normalized = ltrim($path, '/');
 
-            if (\Illuminate\Support\Str::startsWith($normalized, ['img/', 'assets/', 'product-details/'])) {
+            if (Str::startsWith($normalized, ['img/', 'assets/', 'product-details/'])) {
                 return asset($normalized);
             }
 
-            if (\Illuminate\Support\Str::startsWith($normalized, 'storage/')) {
+            if (Str::startsWith($normalized, 'storage/')) {
                 $normalized = substr($normalized, strlen('storage/'));
             }
 
-            if ($normalized !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($normalized)) {
+            if ($normalized !== '' && Storage::disk('public')->exists($normalized)) {
                 return route('storage.public', ['path' => $normalized]);
             }
         }
@@ -232,9 +370,9 @@ class Product extends Model
         if ($fallback !== null && $fallback !== '') {
             $fallbackNormalized = ltrim($fallback, '/');
 
-            return \Illuminate\Support\Str::startsWith($fallbackNormalized, ['http://', 'https://', 'img/', 'assets/'])
-                ? (\Illuminate\Support\Str::startsWith($fallbackNormalized, ['http://', 'https://']) ? $fallbackNormalized : asset($fallbackNormalized))
-                : asset('img/' . $fallbackNormalized);
+            return Str::startsWith($fallbackNormalized, ['http://', 'https://', 'img/', 'assets/'])
+                ? (Str::startsWith($fallbackNormalized, ['http://', 'https://']) ? $fallbackNormalized : asset($fallbackNormalized))
+                : asset('img/'.$fallbackNormalized);
         }
 
         return null;

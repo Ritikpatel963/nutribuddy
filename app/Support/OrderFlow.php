@@ -32,9 +32,66 @@ class OrderFlow
     public const RETURN_STATUSES = [
         'pending',
         'approved',
+        'pickup_scheduled',
+        'pickup_done',
+        'in_transit',
+        'product_received',
         'rejected',
         'completed',
     ];
+
+    /** Return statuses representing active/fulfilled return requests (excluding rejected). */
+    public const ACTIVE_RETURN_STATUSES = [
+        'pending',
+        'approved',
+        'pickup_scheduled',
+        'pickup_done',
+        'in_transit',
+        'product_received',
+        'completed',
+    ];
+
+    /** Return statuses considered approved/progressed toward refund (excluding pending & rejected). */
+    public const APPROVED_REFUND_RETURN_STATUSES = [
+        'approved',
+        'pickup_scheduled',
+        'pickup_done',
+        'in_transit',
+        'product_received',
+        'completed',
+    ];
+
+    public const RETURN_STATUS_LABELS = [
+        'pending' => 'Pending Approval',
+        'approved' => 'Approved',
+        'pickup_scheduled' => 'Pickup Scheduled',
+        'pickup_done' => 'Pickup Done',
+        'in_transit' => 'In Transit',
+        'product_received' => 'Product Received',
+        'rejected' => 'Rejected',
+        'completed' => 'Refund Processed (Completed)',
+    ];
+
+    public static function returnStatusLabel(?string $status): string
+    {
+        $normalized = strtolower(trim((string) $status));
+        if ($normalized === 'received') {
+            $normalized = 'product_received';
+        }
+
+        return self::RETURN_STATUS_LABELS[$normalized]
+            ?? ($normalized !== '' ? ucwords(str_replace('_', ' ', $normalized)) : 'Unknown');
+    }
+
+    public static function returnStatusBadgeVariant(?string $status): string
+    {
+        return match (strtolower(trim((string) $status))) {
+            'completed' => 'success',
+            'approved', 'pickup_done', 'in_transit', 'product_received', 'received' => 'info',
+            'rejected' => 'danger',
+            default => 'warning',
+        };
+    }
 
     public const RETURN_REASONS = [
         'Defective Product',

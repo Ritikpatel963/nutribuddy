@@ -46,8 +46,10 @@ class ProductController extends Controller
             $prices = $products->map(function ($item) {
                 if ($item->is_variant_enabled && $item->variants->isNotEmpty()) {
                     $variant = $item->variants->firstWhere('is_default', true) ?: $item->variants->first();
+
                     return (float) ($variant?->display_price ?? $item->display_price);
                 }
+
                 return (float) $item->display_price;
             });
 
@@ -103,12 +105,14 @@ class ProductController extends Controller
                 'category:id,name,slug,deleted_at',
                 'images:id,product_id,image_path,is_primary,sort_order',
                 'taxRate:id,rate,show_in_checkout',
+                'inventory',
                 'variants' => fn ($query) => $query
                     ->select(['id', 'product_id', 'name', 'sku', 'attributes', 'price', 'compare_at_price', 'is_default', 'is_active', 'position', 'image_path'])
                     ->where('is_active', true)
-                    ->with(['inventory:id,product_variant_id,stock_qty,track_stock,is_in_stock'])
+                    ->withLiveStock()
                     ->orderBy('position')
                     ->orderBy('id'),
+                'comboItems.childVariant' => fn ($query) => $query->withLiveStock(),
                 'comboItems.childVariant.product',
                 'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order'),
             ])

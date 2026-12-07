@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Ecommerce;
 
+use App\Http\Controllers\Admin\ResourceIndexFallbacks;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Ecommerce\StoreProductVariantRequest;
 use App\Http\Requests\Admin\Ecommerce\UpdateProductVariantInventoryRequest;
@@ -14,11 +15,11 @@ use Illuminate\View\View;
 
 class ProductVariantController extends Controller
 {
-    use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
+    use ResourceIndexFallbacks;
 
     public function index(Request $request): View
     {
-        $query = ProductVariant::with(['product', 'inventory', 'batches.manufacturingBatch']);
+        $query = ProductVariant::with(['product'])->withLiveStock();
 
         if ($request->filled('search')) {
             $term = trim((string) $request->input('search'));
@@ -43,7 +44,9 @@ class ProductVariantController extends Controller
 
     public function update(UpdateProductVariantRequest $request, ProductVariant $variant, ProductVariantService $variants): RedirectResponse
     {
-        $variants->update($variant, $request->validated(), $request->has('stock_qty'));
+        $validated = $request->validated();
+        $syncInventory = array_key_exists('track_stock', $validated) || array_key_exists('low_stock_threshold', $validated);
+        $variants->update($variant, $validated, $syncInventory);
 
         return back()->with('success', 'Variant updated successfully.');
     }

@@ -7,6 +7,7 @@ use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Models\OrderReturnItem;
 use App\Services\Loyalty\CoinLedgerService;
+use App\Support\OrderFlow;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -19,8 +20,8 @@ use Throwable;
 class OrderReturnService
 {
     /**
-     * @param array{reason: string, comments?: string|null, items: array<int, array{order_item_id: int, quantity: int}>} $validated
-     * @param array<int, UploadedFile> $attachments
+     * @param  array{reason: string, comments?: string|null, items: array<int, array{order_item_id: int, quantity: int}>}  $validated
+     * @param  array<int, UploadedFile>  $attachments
      * @return array{success: bool, message?: string, errors?: array<int, string>, return?: OrderReturn}
      */
     public function create(Order $order, array $validated, array $attachments = []): array
@@ -57,16 +58,18 @@ class OrderReturnService
                     $item = $orderItems->get($orderItemId);
                     if (! $item) {
                         $invalidLines[] = 'Invalid item selected.';
+
                         continue;
                     }
 
                     $alreadyRequested = $item->returnItems
-                        ->filter(fn ($returnItem) => in_array($returnItem->returnRequest?->status, ['pending', 'approved', 'completed'], true))
+                        ->filter(fn ($returnItem) => in_array($returnItem->returnRequest?->status, OrderFlow::ACTIVE_RETURN_STATUSES, true))
                         ->sum('quantity');
                     $available = max(0, (int) $item->quantity - (int) $alreadyRequested);
 
                     if ($quantity > $available) {
                         $invalidLines[] = "{$item->product_name} has only {$available} returnable quantity left.";
+
                         continue;
                     }
 
@@ -87,8 +90,8 @@ class OrderReturnService
 
                 $orderReturn = OrderReturn::create([
                     'order_id' => $lockedOrder->id,
-                    'return_number' => 'RET-' . now()->format('Ymd') . strtoupper(Str::random(5)),
-                    'reason' => $validated['reason'] . (! empty($validated['comments']) ? ': ' . $validated['comments'] : ''),
+                    'return_number' => 'RET-'.now()->format('Ymd').strtoupper(Str::random(5)),
+                    'reason' => $validated['reason'].(! empty($validated['comments']) ? ': '.$validated['comments'] : ''),
                     'status' => 'pending',
                     'refund_amount' => collect($validLines)->sum(
                         fn ($line) => round(((float) $line[0]->line_total / max(1, (int) $line[0]->quantity)) * (int) $line[1], 2)

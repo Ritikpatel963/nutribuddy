@@ -1,4 +1,4 @@
-{{-- Admin order page: Manual Batch Selection & Traceability (single items + expanded combo items). --}}
+{{-- Admin order page: Card-based Batch Selection & Traceability (zero horizontal scroll, FEFO 1-click auto-pick). --}}
 @php
     $canManageOrders = auth('admin')->user()?->can('manage orders') ?? false;
     $isClosedOrder = in_array($order->status, ['cancelled', 'returned'], true);
@@ -7,131 +7,227 @@
 @endphp
 
 @if ($hasAnyRequirements)
-<div class="card border {{ ! $batchStatus['complete'] && $hasBatchTrackedItems ? 'border-warning' : '' }}">
-    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <h5 class="card-title mb-0">Batch Fulfillment &amp; Traceability</h5>
-            <small class="text-secondary-light">Manually select warehouse batch(es) for each item &amp; combo component during order processing.</small>
+    <div class="card border-0 radius-12 {{ ! $batchStatus['complete'] && $hasBatchTrackedItems ? 'border border-warning' : '' }}" id="batchAllocationCard">
+        <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h5 class="card-title mb-0">Batch Fulfillment &amp; Traceability</h5>
+                <small class="text-secondary-light">Select warehouse batch quantities per item (sorted earliest expiry first).</small>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @if (! $hasBatchTrackedItems)
+                    <span class="badge bg-light text-dark border">Non-Batch Stock</span>
+                @elseif ($batchStatus['complete'])
+                    <span class="badge bg-success-100 text-success-600">All Batches Allocated</span>
+                @else
+                    <span class="badge bg-warning-100 text-warning-600">Allocation Required</span>
+                @endif
+
+                @if ($canManageOrders && ! $isClosedOrder && $hasBatchTrackedItems)
+                    <button type="button" class="btn btn-sm btn-outline-primary-600 d-inline-flex align-items-center gap-1" id="autoPickFefoAllBtn">
+                        <iconify-icon icon="lucide:wand-2" style="font-size:14px;"></iconify-icon> Auto-Pick Earliest Expiry
+                    </button>
+                @endif
+            </div>
         </div>
-        @if (! $hasBatchTrackedItems)
-            <span class="badge bg-light text-dark border">Legacy / Non-Batch Stock</span>
-        @elseif ($batchStatus['complete'])
-            <span class="badge bg-success-focus text-success-main">Batches Allocated</span>
-        @else
-            <span class="badge bg-warning-focus text-warning-main">Batch Selection Required Before Packing / Shipping</span>
-        @endif
-    </div>
-    <div class="card-body">
-        @if (! $batchStatus['complete'] && ! $isClosedOrder)
-            <div class="alert alert-warning py-2 px-3 mb-3 text-sm">
-                Missing batch allocation for: <strong>{{ implode(', ', $batchStatus['missing']) }}</strong>.
-                Orders containing batch-tracked items cannot be moved to <strong>Packed / Shipped / Delivered</strong> or pushed to Shiprocket until complete.
-            </div>
-        @endif
 
-        <form method="POST" action="{{ route('admin.ecommerce.orders.batches.allocate', $order) }}">
-            @csrf
-            @method('PUT')
-
-            <div class="table-responsive">
-                <table class="table bordered-table mb-0 align-middle">
-                    <thead>
-                        <tr>
-                            <th>Component Product / Variant</th>
-                            <th style="width: 90px;">Required</th>
-                            <th style="width: 90px;">Allocated</th>
-                            <th>Manual Batch Selection (Batch No. · Exp · Mfr · Avail)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($batchRequirements as $req)
-                            @php
-                                $itemId = $req['order_item']->id;
-                                $compKey = $req['component_key'];
-                                $activeAllocs = $req['allocations'];
-                                $eligibleBatches = $req['eligible_batches'];
-                                $allBatches = $req['all_batches'];
-                            @endphp
-                            <tr>
-                                <td>
-                                    <div class="fw-semibold text-dark">{{ $req['component_name'] }}</div>
-                                    @if ($req['is_combo_child'])
-                                        <span class="badge bg-primary-50 text-primary-600 text-xs mt-1">
-                                            Combo Item: {{ $req['parent_combo_name'] }}
-                                        </span>
-                                    @endif
-                                    @if ($req['sku'])
-                                        <div><small class="text-secondary-light">SKU: <code>{{ $req['sku'] }}</code></small></div>
-                                    @endif
-
-                                    @if ($activeAllocs->isNotEmpty())
-                                        <div class="mt-2 d-flex flex-column gap-1">
-                                            @foreach ($activeAllocs as $alloc)
-                                                <small class="text-success-main">
-                                                    Picked <strong>{{ $alloc->quantity }}</strong> from
-                                                    <a href="{{ route('admin.ecommerce.inventory.batches.show', $alloc->inventory_batch_id) }}" class="fw-bold text-decoration-underline">{{ $alloc->batch_no }}</a>
-                                                    (Mfg: {{ $alloc->mfg_date?->format('d M Y') }} · Exp: {{ $alloc->expiry_date?->format('d M Y') }} · {{ $alloc->manufacturer_name }})
-                                                </small>
-                                            @endforeach
-                                        </div>
-                                    @endif
-                                </td>
-                                <td class="fw-bold">{{ $req['required_qty'] }}</td>
-                                <td>
-                                    <span class="badge {{ $req['allocated_qty'] >= $req['required_qty'] ? 'bg-success-focus text-success-main' : 'bg-warning-focus text-warning-main' }}">
-                                        {{ $req['allocated_qty'] }} / {{ $req['required_qty'] }}
-                                    </span>
-                                </td>
-                                <td>
-                                    @if (! $req['requires_batch_allocation'] && $allBatches->isEmpty())
-                                        <span class="text-secondary-light text-sm">Managed via flat stock (no batches added).</span>
-                                    @elseif ($isClosedOrder || ! $canManageOrders)
-                                        <span class="text-secondary-light text-sm">Allocation locked for {{ $order->status }} order.</span>
-                                    @elseif ($eligibleBatches->isEmpty())
-                                        <span class="text-danger-main text-sm fw-semibold">No unexpired active batches with available stock found.</span>
-                                    @else
-                                        <div class="d-flex flex-column gap-2">
-                                            @foreach ($eligibleBatches as $batch)
-                                                @php
-                                                    $currentPicked = (int) ($activeAllocs->firstWhere('inventory_batch_id', $batch->id)?->quantity ?? 0);
-                                                    $maxPickable = (int) $batch->qty_available + $currentPicked;
-                                                @endphp
-                                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 rounded border bg-light">
-                                                    <div class="text-sm">
-                                                        <strong>{{ $batch->batch_no }}</strong>
-                                                        <span class="text-secondary-light">
-                                                            · Exp: {{ $batch->expiry_date?->format('d M Y') }}
-                                                            · Mfg: {{ $batch->mfg_date?->format('d M Y') }}
-                                                            · {{ $batch->manufacturer_name }}
-                                                            · <strong>Avail: {{ $maxPickable }}</strong>
-                                                        </span>
-                                                    </div>
-                                                    <div style="width: 95px;">
-                                                        <input type="number"
-                                                            name="allocations[{{ $itemId }}][{{ $compKey }}][{{ $batch->id }}]"
-                                                            value="{{ old("allocations.{$itemId}.{$compKey}.{$batch->id}", $currentPicked) }}"
-                                                            min="0"
-                                                            max="{{ min((int) $req['required_qty'], $maxPickable) }}"
-                                                            class="form-control form-control-sm text-center"
-                                                            aria-label="Pick quantity for {{ $batch->batch_no }}">
-                                                    </div>
-                                                </div>
-                                            @endforeach
-                                        </div>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-
-            @if ($canManageOrders && ! $isClosedOrder && $hasBatchTrackedItems)
-                <div class="mt-3 d-flex justify-content-end">
-                    <button type="submit" class="btn btn-primary-600">Save Manual Batch Allocation</button>
+        <div class="card-body p-20">
+            @if (! $batchStatus['complete'] && ! $isClosedOrder && $hasBatchTrackedItems)
+                <div class="alert alert-warning py-2 px-3 mb-3 text-sm d-flex align-items-start gap-2">
+                    <iconify-icon icon="lucide:alert-triangle" class="mt-1 flex-shrink-0"></iconify-icon>
+                    <div>
+                        Pending batches for <strong>{{ implode(', ', $batchStatus['missing']) }}</strong> before packing or Shiprocket dispatch.
+                    </div>
                 </div>
             @endif
-        </form>
+
+            <form method="POST" action="{{ route('admin.ecommerce.orders.batches.allocate', $order) }}" id="batchAllocationForm">
+                @csrf
+                @method('PUT')
+
+                <div class="d-flex flex-column gap-3">
+                    @foreach ($batchRequirements as $req)
+                        @php
+                            $itemId = $req['order_item']->id;
+                            $compKey = $req['component_key'];
+                            $activeAllocs = $req['allocations'];
+                            $eligibleBatches = $req['eligible_batches'];
+                            $allBatches = $req['all_batches'];
+                            $requiredQty = (int) $req['required_qty'];
+                            $allocatedQty = (int) $req['allocated_qty'];
+                            $isComplete = $allocatedQty >= $requiredQty;
+                        @endphp
+
+                        <div class="border radius-12 p-16 bg-light-subtle batch-component-card" data-required="{{ $requiredQty }}">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                                <div class="min-w-0">
+                                    <div class="fw-bold text-dark">{{ $req['component_name'] }}</div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                        @if ($req['is_combo_child'])
+                                            <span class="badge bg-primary-50 text-primary-600 text-xs">
+                                                Combo Item: {{ $req['parent_combo_name'] }}
+                                            </span>
+                                        @endif
+                                        @if ($req['sku'])
+                                            <small class="text-secondary-light">SKU: <code>{{ $req['sku'] }}</code></small>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                    <span class="badge bg-light text-dark border">Required: {{ $requiredQty }}</span>
+                                    <span class="badge {{ $isComplete ? 'bg-success-100 text-success-600' : 'bg-warning-100 text-warning-600' }} component-allocated-badge">
+                                        Picked: <span class="component-picked-val">{{ $allocatedQty }}</span> / {{ $requiredQty }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            @if ($activeAllocs->isNotEmpty())
+                                <div class="d-flex flex-wrap gap-2 mb-3">
+                                    @foreach ($activeAllocs as $alloc)
+                                        <a href="{{ route('admin.ecommerce.inventory.batches.show', $alloc->inventory_batch_id) }}"
+                                            class="badge bg-success-50 text-success-700 border border-success-200 text-decoration-none py-1 px-2">
+                                            ✓ {{ $alloc->batch_no }} · {{ $alloc->quantity }} pcs
+                                            (Exp {{ $alloc->expiry_date?->format('d M Y') }})
+                                        </a>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            @if (! $req['requires_batch_allocation'] && $allBatches->isEmpty())
+                                <div class="text-secondary-light text-sm">Managed via standard stock (no batch required).</div>
+                            @elseif ($isClosedOrder || ! $canManageOrders)
+                                <div class="text-secondary-light text-sm">Allocation locked for {{ $order->status }} order.</div>
+                            @elseif ($eligibleBatches->isEmpty())
+                                <div class="text-danger-600 text-sm fw-semibold">No active unexpired batches with available stock found.</div>
+                            @else
+                                <div class="d-flex flex-column gap-2">
+                                    @foreach ($eligibleBatches as $batch)
+                                        @php
+                                            $currentPicked = (int) ($activeAllocs->firstWhere('inventory_batch_id', $batch->id)?->quantity ?? 0);
+                                            $maxPickable = (int) $batch->qty_available + $currentPicked;
+                                            $inputMax = min($requiredQty, $maxPickable);
+                                        @endphp
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-12 rounded-8 border bg-base batch-lot-row">
+                                            <div class="min-w-0">
+                                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                                    <span class="fw-bold text-dark">{{ $batch->batch_no }}</span>
+                                                    <span class="badge bg-info-100 text-info-600 text-xs">{{ $maxPickable }} avail</span>
+                                                    @if ($batch->isExpiringSoon(30))
+                                                        <span class="badge bg-warning-100 text-warning-600 text-xs">Expiring soon</span>
+                                                    @endif
+                                                </div>
+                                                <small class="text-secondary-light d-block mt-1">
+                                                    Exp: <strong class="text-dark">{{ $batch->expiry_date?->format('d M Y') ?? 'N/A' }}</strong>
+                                                    · Mfg: {{ $batch->mfg_date?->format('d M Y') ?? 'N/A' }}
+                                                    · {{ $batch->manufacturer_name }}
+                                                </small>
+                                            </div>
+
+                                            <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+                                                <button type="button"
+                                                    class="btn btn-xs btn-outline-secondary py-1 px-2 batch-fill-btn"
+                                                    data-max="{{ $inputMax }}"
+                                                    title="Fill remaining required units from this batch">
+                                                    Fill
+                                                </button>
+                                                <div class="input-group input-group-sm" style="width: 112px;">
+                                                    <span class="input-group-text bg-light">Qty</span>
+                                                    <input type="number"
+                                                        name="allocations[{{ $itemId }}][{{ $compKey }}][{{ $batch->id }}]"
+                                                        value="{{ old("allocations.{$itemId}.{$compKey}.{$batch->id}", $currentPicked) }}"
+                                                        min="0"
+                                                        max="{{ $inputMax }}"
+                                                        data-max="{{ $inputMax }}"
+                                                        class="form-control text-center fw-bold batch-qty-input"
+                                                        aria-label="Pick quantity for {{ $batch->batch_no }}">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+
+                @if ($canManageOrders && ! $isClosedOrder && $hasBatchTrackedItems)
+                    <div class="mt-16 pt-16 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <small class="text-secondary-light" id="batchAllocationHint">
+                            Pick exact required quantities above, then save to confirm batch traceability.
+                        </small>
+                        <button type="submit" class="btn btn-primary-600">Save Manual Batch Allocation</button>
+                    </div>
+                @endif
+            </form>
+        </div>
     </div>
-</div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const container = document.getElementById('batchAllocationCard');
+            if (!container) return;
+
+            function refreshComponentCard(card) {
+                const required = Number(card.dataset.required || 0);
+                const inputs = Array.from(card.querySelectorAll('.batch-qty-input'));
+                const total = inputs.reduce((sum, input) => sum + Math.max(0, Number(input.value || 0)), 0);
+
+                const valEl = card.querySelector('.component-picked-val');
+                const badgeEl = card.querySelector('.component-allocated-badge');
+                if (valEl) valEl.textContent = String(total);
+                if (badgeEl) {
+                    badgeEl.className = 'badge component-allocated-badge ' +
+                        (total === required
+                            ? 'bg-success-100 text-success-600'
+                            : (total > required ? 'bg-danger-100 text-danger-600' : 'bg-warning-100 text-warning-600'));
+                }
+            }
+
+            function autoPickCard(card) {
+                const required = Number(card.dataset.required || 0);
+                const inputs = Array.from(card.querySelectorAll('.batch-qty-input'));
+                let remaining = required;
+                inputs.forEach(function(input) {
+                    const maxVal = Number(input.dataset.max || input.max || 0);
+                    const take = Math.max(0, Math.min(remaining, maxVal));
+                    input.value = String(take);
+                    remaining -= take;
+                });
+                refreshComponentCard(card);
+            }
+
+            container.querySelectorAll('.batch-qty-input').forEach(function(input) {
+                input.addEventListener('input', function() {
+                    const card = input.closest('.batch-component-card');
+                    if (card) refreshComponentCard(card);
+                });
+            });
+
+            container.querySelectorAll('.batch-fill-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const card = btn.closest('.batch-component-card');
+                    const row = btn.closest('.batch-lot-row');
+                    const targetInput = row?.querySelector('.batch-qty-input');
+                    if (!card || !targetInput) return;
+
+                    const required = Number(card.dataset.required || 0);
+                    const otherTotal = Array.from(card.querySelectorAll('.batch-qty-input'))
+                        .filter((inp) => inp !== targetInput)
+                        .reduce((sum, inp) => sum + Math.max(0, Number(inp.value || 0)), 0);
+
+                    const needed = Math.max(0, required - otherTotal);
+                    const maxCap = Number(targetInput.dataset.max || targetInput.max || 0);
+                    targetInput.value = String(Math.min(needed, maxCap));
+                    refreshComponentCard(card);
+                });
+            });
+
+            const autoPickAllBtn = document.getElementById('autoPickFefoAllBtn');
+            if (autoPickAllBtn) {
+                autoPickAllBtn.addEventListener('click', function() {
+                    container.querySelectorAll('.batch-component-card').forEach(autoPickCard);
+                });
+            }
+        });
+    </script>
 @endif

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Frontend\StoreChildCheckInRequest;
 use App\Models\Nutrition\Child;
 use App\Services\Nutrition\MealLoggingService;
+use App\Services\Nutrition\NutritionPageService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
@@ -15,25 +16,29 @@ class ChildCheckInController extends Controller
 {
     public function __construct(private readonly MealLoggingService $mealLogging) {}
 
-    public function create(Request $request): View
+    public function create(Request $request, NutritionPageService $nutritionPages): View
     {
-        $children = Child::where('user_id', $request->user()->id)->latest()->get();
         $requestedChildId = $request->query('child_id');
+        $selection = $nutritionPages->resolveChildSelection((int) $request->user()->id, $requestedChildId);
+        $children = $selection['children'];
 
         if ($requestedChildId !== null) {
-            $child = $children->firstWhere('id', (int) $requestedChildId);
+            $child = $selection['child'];
             abort_unless($child, 404);
         } else {
-            $child = $children->first();
+            $child = $selection['child'] ?? $children->first();
         }
 
-        $latestAssessment = $child?->assessments()->latest()->first();
+        $latestAssessment = $child?->assessments()->latest('id')->first();
         $checkIns = $child
             ? $child->checkIns()->with('assessment')->latest()->limit(10)->get()
             : collect();
         $latestCheckIn = $checkIns->first();
+        $baselineAt = $latestCheckIn?->created_at ?? $child?->assessments()->orderBy('id')->value('created_at');
+        $daysSinceCheckIn = $baselineAt ? (int) \Carbon\Carbon::parse($baselineAt)->diffInDays(now()) : 0;
+        $checkInDue = $daysSinceCheckIn >= 90;
 
-        return view('frontend.nutrition.check-in', compact('children', 'child', 'latestAssessment', 'checkIns', 'latestCheckIn'));
+        return view('frontend.nutrition.check-in', compact('children', 'child', 'latestAssessment', 'checkIns', 'latestCheckIn', 'daysSinceCheckIn', 'checkInDue'));
     }
 
     public function saveCheckIn(StoreChildCheckInRequest $request)

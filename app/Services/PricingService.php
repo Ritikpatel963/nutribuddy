@@ -36,6 +36,7 @@ class PricingService
                 'hr' => 'haryana',
             ];
             $clean = (string) preg_replace('/[^a-z0-9]/', '', $val);
+
             return $stateMap[$clean] ?? $clean;
         };
 
@@ -47,8 +48,7 @@ class PricingService
         ?Coupon $coupon = null,
         int $coinsToRedeem = 0,
         ?string $shippingState = null
-    ): array
-    {
+    ): array {
         $subtotal = 0.0;
         $taxTotal = 0.0;
         $shippingTotal = 0.0;
@@ -56,7 +56,7 @@ class PricingService
         $totalCoinsEarned = 0;
 
         $storeState = (string) Setting::get('store_state', 'Gujarat');
-        $isInterstate = !self::isSameState($shippingState, $storeState);
+        $isInterstate = ! self::isSameState($shippingState, $storeState);
 
         // Variables for what the user sees in the checkout breakdown
         $displaySubtotal = 0.0;
@@ -78,7 +78,7 @@ class PricingService
             $taxRate = $product->taxRate;
             $taxPercent = (float) ($taxRate?->rate ?? 0);
             $showGstInCheckout = (bool) ($taxRate?->show_in_checkout ?? true);
-            
+
             // Storefront prices are tax-exclusive, so apply GST ON TOP of the price.
             $lineTax = $taxPercent > 0
                 ? ($lineSubTotal * $taxPercent) / 100
@@ -234,9 +234,10 @@ class PricingService
     /**
      * R9 + R10: payment-method adjustments, applied AFTER calculate() so the coupon/coin logic is untouched.
      *
-     * - COD: adds the admin-set COD fee (non-taxable, earns no coins, never part of a refund).
+     * - COD: adds the admin-set COD fee (non-taxable, earns no coins, never part of a refund)
+     *   when `cod_fee_threshold` is 0 or order total <= `cod_fee_threshold`.
      * - Online + customer chose COD first in this checkout + setting on: subtracts the online-switch discount
-     *   (capped at the amount payable so the total never goes below 0). The COD fee is not charged.
+     *   (flat ₹ or % of payable total, capped at the amount payable so total never goes below 0). COD fee is dropped.
      * - Method not given: nothing changes (existing callers keep today's totals).
      *
      * Always returns 'cod_fee' and 'online_switch_discount' (0 when not applicable).
@@ -244,7 +245,7 @@ class PricingService
      * @param  array<string, mixed>  $pricing  result of calculate()
      * @return array<string, mixed>
      */
-      public function applyPaymentMethodAdjustments(array $pricing, ?string $paymentMethod, bool $codWasSelected): array
+    public function applyPaymentMethodAdjustments(array $pricing, ?string $paymentMethod, bool $codWasSelected): array
     {
         $codFee = 0.0;
         $codFeeTax = 0.0;
@@ -253,8 +254,10 @@ class PricingService
 
         // R8: COD is allowed up to and including the limit (order total before the COD fee). 0 = no limit.
         $codLimit = self::codLimitAmount();
+        $codFeeThreshold = self::codFeeThreshold();
         $pricing['cod_limit'] = $codLimit;
         $pricing['cod_limit_exceeded'] = $codLimit > 0 && round($grandTotal, 2) > $codLimit;
+        $pricing['cod_fee_threshold'] = $codFeeThreshold;
 
         if ($paymentMethod === 'cod') {
             if ($pricing['cod_limit_exceeded']) {
@@ -262,27 +265,31 @@ class PricingService
                     'payment_method' => 'Cash on Delivery is available only for orders up to ₹'.number_format($codLimit, 2).'. Please pay online.',
                 ]);
             }
-            $codFee = self::codFeeAmount();
-            // GST-inclusive: the customer pays exactly the fee; the GST is the part of the fee that is tax.
-            $gstPercent = self::codFeeGstPercent();
-            $codFeeTax = round($codFee * $gstPercent / (100 + $gstPercent), 2);
+
+            $feeApplies = $codFeeThreshold <= 0 || round($grandTotal, 2) <= $codFeeThreshold;
+            $codFee = $feeApplies ? self::codFeeAmount() : 0.0;
             $grandTotal += $codFee;
         } elseif (in_array($paymentMethod, ['cashfree', 'razorpay'], true)
             && $codWasSelected
             && self::onlineSwitchDiscountEnabled()) {
-            $switchDiscount = min(self::onlineSwitchDiscountAmount(), max(0.0, $grandTotal));
+            $rawValue = self::onlineSwitchDiscountAmount();
+            $computedDiscount = self::onlineSwitchDiscountType() === 'percentage'
+                ? round((max(0.0, $grandTotal) * min(100.0, $rawValue)) / 100, 2)
+                : $rawValue;
+
+            $switchDiscount = min($computedDiscount, max(0.0, $grandTotal));
             $grandTotal -= $switchDiscount;
         }
 
         $pricing['cod_fee'] = round($codFee, 2);
-        $pricing['cod_fee_tax'] = round($codFeeTax, 2);
+        $pricing['cod_fee_tax'] = 0.0;
         $pricing['online_switch_discount'] = round($switchDiscount, 2);
+        $pricing['online_switch_discount_type'] = self::onlineSwitchDiscountType();
         $pricing['grand_total'] = max(0.0, round($grandTotal, 2));
 
         return $pricing;
     }
 
-    /** GST % included in the COD fee (Setting `cod_fee_gst_percent`, default 0 = nothing shown, e.g. 18). */
     /** R8: max order total for COD (Setting `cod_limit`, default 5000, 0 = no limit). */
     public static function codLimitAmount(): float
     {
@@ -290,13 +297,15 @@ class PricingService
 
         return is_numeric($raw) ? max(0.0, (float) $raw) : 5000.0;
     }
-    /** COD fee GST % (Setting `cod_fee_gst_percent`, default 0 = no GST until the admin sets it, e.g. 18). */
-    public static function codFeeGstPercent(): float
-    {
-        $raw = Setting::get('cod_fee_gst_percent', 0);
 
-        return is_numeric($raw) ? min(100.0, max(0.0, (float) $raw)) : 0.0;
+    /** Order total threshold (<= amount applies COD fee; 0 = apply COD fee to all COD orders). */
+    public static function codFeeThreshold(): float
+    {
+        $raw = Setting::get('cod_fee_threshold', 0);
+
+        return is_numeric($raw) ? max(0.0, (float) $raw) : 0.0;
     }
+
     /** R9: one admin-editable COD fee (Setting `cod_fee`, default 0). */
     public static function codFeeAmount(): float
     {
@@ -311,7 +320,15 @@ class PricingService
         return (string) Setting::get('online_switch_discount_enabled', '0') === '1';
     }
 
-    /** R10: discount amount (Setting `online_switch_discount_amount`, default 20). */
+    /** Discount type (`flat` or `percentage`, default `flat`). */
+    public static function onlineSwitchDiscountType(): string
+    {
+        $type = strtolower(trim((string) Setting::get('online_switch_discount_type', 'flat')));
+
+        return $type === 'percentage' ? 'percentage' : 'flat';
+    }
+
+    /** R10: discount amount or percentage value (Setting `online_switch_discount_amount`, default 20). */
     public static function onlineSwitchDiscountAmount(): float
     {
         $raw = Setting::get('online_switch_discount_amount', 20);

@@ -3,8 +3,10 @@
 namespace App\Services\Nutrition;
 
 use App\Models\DietSubscription;
+use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Services\Payments\CashfreeSubscriptionService;
 use App\Support\PlanAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -20,12 +22,12 @@ class DietPaymentService
             ->where('is_active', true)
             ->firstOrFail();
 
-        // What does this child already have? (skipped when no child is attached yet)
+        // What does this child already hold (active or paused)? (skipped when no child is attached yet)
         $existing = ! empty($data['child_id'])
             ? DietSubscription::query()
                 ->where('user_id', $user->id)
                 ->where('child_id', $data['child_id'])
-                ->usable()
+                ->holding()
                 ->with('subscriptionPlan')
                 ->get()
             : collect();
@@ -53,15 +55,22 @@ class DietPaymentService
         }
 
         // Paid plans: no downgrades, and no re-payment when the child already holds
-        // an active subscription at the same rank or higher.
+        // an active or paused subscription at the same rank or higher.
         // (Same rank = renewal attempt for a plan that has not expired yet.)
         $newRank     = PlanAccess::rank($plan->slug);
         $highestRank = PlanAccess::rank(PlanAccess::highestSlug($existing));
 
         if ($newRank > 0 && $highestRank > 0 && $newRank <= $highestRank) {
+            $hasActiveCovering = $existing->contains(
+                fn (DietSubscription $s) => $s->status === 'active'
+                    && PlanAccess::rank($s->subscriptionPlan?->slug) >= $newRank
+            );
+
             return [
                 'success' => false,
-                'message' => 'This child already has an active subscription for this plan.',
+                'message' => $hasActiveCovering
+                    ? 'This child already has an active subscription for this plan.'
+                    : 'This child has a paused subscription for this plan. Please resume or cancel it from Subscriptions.',
                 '_status' => 422,
             ];
         }
@@ -414,7 +423,7 @@ class DietPaymentService
         $this->activateRelatedServices($subscription);
     }
 
-    private function supersedeLowerPlans(DietSubscription $subscription): void
+    public function supersedeLowerPlans(DietSubscription $subscription): void
     {
         if (! $subscription->child_id) {
             return;
@@ -422,15 +431,40 @@ class DietPaymentService
 
         $newRank = PlanAccess::rank($subscription->subscriptionPlan?->slug);
 
-        DietSubscription::query()
+        $lowerPlans = DietSubscription::query()
             ->where('user_id', $subscription->user_id)
             ->where('child_id', $subscription->child_id)
             ->where('id', '!=', $subscription->id)
-            ->usable()
+            ->holding()
             ->with('subscriptionPlan')
             ->get()
-            ->filter(fn (DietSubscription $old) => PlanAccess::rank($old->subscriptionPlan?->slug) < $newRank)
-            ->each(fn (DietSubscription $old) => $old->update(['status' => 'cancelled', 'cancelled_at' => now()]));
+            ->filter(fn (DietSubscription $old) => PlanAccess::rank($old->subscriptionPlan?->slug) < $newRank);
+
+        $cfSubService = app(CashfreeSubscriptionService::class);
+
+        foreach ($lowerPlans as $old) {
+            $oldGatewaySub = $old->razorpay_order_id
+                ? Subscription::where('cashfree_subscription_id', $old->razorpay_order_id)->first()
+                : null;
+
+            try {
+                $cfSubService->transitionDietSubscription($oldGatewaySub, $old, 'cancel', 'system');
+            } catch (\Throwable $e) {
+                Log::warning('DietPaymentService: gateway cancel failed while superseding lower plan; cancelling locally.', [
+                    'old_diet_subscription_id' => $old->id,
+                    'new_diet_subscription_id' => $subscription->id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                $now = now();
+                $old->update(['status' => 'cancelled', 'cancelled_at' => $now]);
+                $oldGatewaySub?->update([
+                    'cancel_at_period_end' => true,
+                    'cancelled_at' => $now,
+                    'status' => 'CANCELLED',
+                ]);
+            }
+        }
     }
 
     private function activate(DietSubscription $subscription): void
@@ -441,9 +475,13 @@ class DietPaymentService
 
     private function markPaid(DietSubscription $subscription, ?string $paymentId = null): DietSubscription
     {
-        return DB::transaction(function () use ($subscription, $paymentId): DietSubscription {
+        $alreadyPaid = false;
+
+        $subscription = DB::transaction(function () use ($subscription, $paymentId, &$alreadyPaid): DietSubscription {
             $subscription = DietSubscription::query()->whereKey($subscription->id)->lockForUpdate()->firstOrFail();
             if ($subscription->payment_status === 'paid') {
+                $alreadyPaid = true;
+
                 return $subscription;
             }
 
@@ -460,12 +498,15 @@ class DietPaymentService
                 'expires_at' => $termSeconds > 0 ? $startsAt->copy()->addSeconds($termSeconds) : null,
             ]);
 
-            $subscription = $subscription->fresh();
+            return $subscription->fresh();
+        });
+
+        if (! $alreadyPaid) {
             $this->supersedeLowerPlans($subscription);
             $this->notifications->subscriptionActivated($subscription);
+        }
 
-            return $subscription;
-        });
+        return $subscription;
     }
 
     /**

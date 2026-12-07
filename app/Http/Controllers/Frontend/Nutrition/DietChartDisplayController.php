@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend\Nutrition;
 
 use App\Http\Controllers\Controller;
 use App\Models\Nutrition\Child;
+use App\Models\Nutrition\DietPlan;
 use App\Services\Nutrition\DietChartDisplayService;
 use App\Services\Nutrition\DietChartGeneratorService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,7 +26,7 @@ class DietChartDisplayController extends Controller
         try {
             $this->chartDisplay->authorizeChildAccess($child);
 
-            $assessment = $child->assessments()->latest()->first();
+            $assessment = $child->assessments()->latest('id')->first();
 
             if (! $assessment) {
                 return view('frontend.nutrition.child-profile.no-assessment', [
@@ -34,7 +35,12 @@ class DietChartDisplayController extends Controller
                 ]);
             }
 
-            $dietPlan = $assessment->dietPlans()->where('status', 'active')->where('review_status', 'approved')->latest()->first();
+            $dietPlan = DietPlan::whereHas('assessment', fn ($query) => $query->where('child_id', $child->id))
+                ->where('status', 'active')
+                ->where('review_status', 'approved')
+                ->latest('id')
+                ->first();
+            $planAssessment = $dietPlan?->assessment ?? $assessment;
             $purchasedPlans = $this->chartDisplay->getUserPurchasedPlansCount($child);
 
             if (! $dietPlan) {
@@ -57,8 +63,8 @@ class DietChartDisplayController extends Controller
                 $planData = [];
             }
 
-            $formattedPlan = $this->chartDisplay->formatPlan($dietPlan, $assessment);
-            $sevenDayPlan  = $this->chartDisplay->formatSevenDayPlan($dietPlan, $assessment);
+            $formattedPlan = $this->chartDisplay->formatPlan($dietPlan, $planAssessment);
+            $sevenDayPlan  = $this->chartDisplay->formatSevenDayPlan($dietPlan, $planAssessment);
 
             // Use the stored summary when present; average per-day gaps for old plans.
             $rawGaps      = $planData['nutrient_gaps'] ?? ($planData['daily_gaps'] ?? []);

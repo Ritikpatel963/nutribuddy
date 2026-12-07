@@ -7,9 +7,8 @@ class UpdateProductVariantInventoryRequest extends ProductVariantRequest
     public function rules(): array
     {
         return [
-            'track_stock' => ['nullable', 'boolean'], 'stock_qty' => ['nullable', 'integer', 'min:0'],
-            'reserved_qty' => ['nullable', 'integer', 'min:0'], 'low_stock_threshold' => ['nullable', 'integer', 'min:0'],
-            'is_in_stock' => ['nullable', 'boolean'],
+            'track_stock' => ['nullable', 'boolean'],
+            'low_stock_threshold' => ['nullable', 'integer', 'min:0'],
         ];
     }
 }

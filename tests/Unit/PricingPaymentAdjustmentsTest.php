@@ -232,4 +232,21 @@ class PricingPaymentAdjustmentsTest extends TestCase
         $this->assertSame($base['coin_discount'], $result['coin_discount']);
         $this->assertSame($base['grand_total'] - 20.0, $result['grand_total']);
     }
+
+    public function test_switch_discount_supports_percentage_type(): void
+    {
+        Setting::set('online_switch_discount_enabled', '1');
+        Setting::set('online_switch_discount_type', 'percentage');
+        Setting::set('online_switch_discount_amount', 10);
+
+        $service = app(PricingService::class);
+        $base = $service->calculate($this->cartItems());
+
+        $switched = $service->applyPaymentMethodAdjustments($base, 'cashfree', true);
+        $expectedDiscount = round($base['grand_total'] * 0.10, 2);
+
+        $this->assertSame('percentage', $switched['online_switch_discount_type']);
+        $this->assertSame($expectedDiscount, $switched['online_switch_discount']);
+        $this->assertSame(round($base['grand_total'] - $expectedDiscount, 2), $switched['grand_total']);
+    }
 }

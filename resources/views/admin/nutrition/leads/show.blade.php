@@ -57,6 +57,21 @@
                     </dl>
                 </section>
 
+                @if (!empty($latestCheckIn))
+                    <section class="lead-diet-context" aria-labelledby="lead-checkin-heading">
+                        <h5 id="lead-checkin-heading">Latest quarterly check-in</h5>
+                        <dl class="lead-context-list">
+                            <div><dt>Recorded</dt><dd>{{ $latestCheckIn->created_at?->format('d M Y') ?? '—' }}</dd></div>
+                            <div><dt>Measurements</dt><dd>{{ number_format((float) $latestCheckIn->weight_kg, 1) }} kg · {{ number_format((float) $latestCheckIn->height_cm, 1) }} cm</dd></div>
+                            <div><dt>Illnesses (3m)</dt><dd>{{ $latestCheckIn->illness_count }}{{ $latestCheckIn->illness_count >= 4 ? '+' : '' }}</dd></div>
+                            <div><dt>Focus / Energy</dt><dd>{{ \Illuminate\Support\Str::headline($latestCheckIn->focus_level) }} / {{ \Illuminate\Support\Str::headline($latestCheckIn->energy_level) }}</dd></div>
+                            @if (!empty($latestCheckIn->food_changes))
+                                <div><dt>Food changes</dt><dd>{{ $latestCheckIn->food_changes }}</dd></div>
+                            @endif
+                        </dl>
+                    </section>
+                @endif
+
                 @if ($assessment)
                     <details class="answer-drawer">
                         <summary>Questionnaire answers <span>{{ $assessment->answers->count() }}</span></summary>

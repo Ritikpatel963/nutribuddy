@@ -11,8 +11,8 @@ class UpdateProductVariantRequest extends ProductVariantRequest
         $variant = $this->route('variant');
 
         return $this->variantRules($variant instanceof ProductVariant ? $variant : null) + [
-            'stock_qty' => ['nullable', 'integer', 'min:0'], 'low_stock_threshold' => ['nullable', 'integer', 'min:0'],
-            'track_stock' => ['nullable', 'boolean'], 'is_in_stock' => ['nullable', 'boolean'],
+            'low_stock_threshold' => ['nullable', 'integer', 'min:0'],
+            'track_stock' => ['nullable', 'boolean'],
         ];
     }
 }

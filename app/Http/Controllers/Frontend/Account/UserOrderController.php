@@ -8,6 +8,7 @@ use App\Http\Requests\Frontend\Account\OrderHistoryFilterRequest;
 use App\Mail\OrderStatusUpdatedMail;
 use App\Models\Order;
 use App\Services\Ecommerce\OrderWorkflowService;
+use App\Support\OrderFlow;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -77,7 +78,7 @@ class UserOrderController extends Controller
         $orders->getCollection()->transform(function (Order $order) {
             $order->items->each(function ($item) {
                 $alreadyRequested = $item->returnItems
-                    ->filter(fn ($returnItem) => in_array($returnItem->returnRequest?->status, ['pending', 'approved', 'completed'], true))
+                    ->filter(fn ($returnItem) => in_array($returnItem->returnRequest?->status, OrderFlow::ACTIVE_RETURN_STATUSES, true))
                     ->sum('quantity');
 
                 $item->setAttribute('returnable_quantity', max(0, (int) $item->quantity - (int) $alreadyRequested));
