@@ -7,6 +7,8 @@ use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Checkout\StateCityService;
+use App\Support\OrderFlow;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +22,7 @@ class DashboardAnalyticsService
         'West' => ['Maharashtra', 'Gujarat', 'Rajasthan', 'Goa', 'Madhya Pradesh', 'Chhattisgarh', 'The Dadra And Nagar Haveli And Daman And Diu'],
         'East' => ['West Bengal', 'Odisha', 'Assam', 'Bihar', 'Jharkhand', 'Sikkim', 'Arunachal Pradesh', 'Nagaland', 'Manipur', 'Meghalaya', 'Mizoram', 'Tripura', 'Andaman And Nicobar Islands'],
     ];
+
     public function build(): array
     {
         [$startDate, $endDate, $preset, $productId, $segment] = $this->resolveFilters();
@@ -28,13 +31,14 @@ class DashboardAnalyticsService
         $allOrdersQuery = $this->analyticsOrdersQuery($startDate, $endDate, $productId, $segment, false);
         $allOrderStats = (clone $allOrdersQuery)->selectRaw('COUNT(*) as orders, COUNT(DISTINCT user_id) as customers, SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) as guest_orders, SUM(discount_total) as discount, SUM(shipping_total) as shipping')->first();
 
-                $stateRows = (clone $ordersQuery)->selectRaw("COALESCE(NULLIF(shipping_state, ''), 'Unknown') as state, SUM(grand_total) as revenue, COUNT(*) as orders")
+        $stateRows = (clone $ordersQuery)->selectRaw("COALESCE(NULLIF(shipping_state, ''), 'Unknown') as state, SUM(grand_total) as revenue, COUNT(*) as orders")
             ->groupBy('shipping_state')->get()
             ->map(fn ($row) => ['state' => $this->canonicalState($row->state), 'revenue' => (float) $row->revenue, 'orders' => (int) $row->orders])
             ->groupBy('state')
             ->map(function ($rows, $state) {
                 $revenue = (float) $rows->sum('revenue');
                 $count = (int) $rows->sum('orders');
+
                 return ['state' => $state, 'zone' => $this->zoneForState($state), 'revenue' => $revenue, 'orders' => $count, 'aov' => $count ? round($revenue / $count, 2) : 0];
             })->values();
 
@@ -91,6 +95,7 @@ class DashboardAnalyticsService
         User::whereIn('id', (clone $customerIds))->get(['dob'])->each(function ($user) use (&$ageBuckets) {
             if (! $user->dob) {
                 $ageBuckets->put('Not set', $ageBuckets->get('Not set', 0) + 1);
+
                 return;
             }
             $age = Carbon::parse($user->dob)->age;
@@ -159,7 +164,7 @@ class DashboardAnalyticsService
         }
 
         $returns = $returnQuery->get();
-        $approvedRefunds = (float) $returns->whereIn('status', ['approved', 'completed'])->sum('refund_amount');
+        $approvedRefunds = (float) $returns->whereIn('status', OrderFlow::APPROVED_REFUND_RETURN_STATUSES)->sum('refund_amount');
         $requestedRefunds = (float) $returns->sum('refund_amount');
         $pendingReturnCount = $returns->where('status', 'pending')->count();
         $rejectedReturnCount = $returns->where('status', 'rejected')->count();
@@ -167,7 +172,7 @@ class DashboardAnalyticsService
         $returnRows = $returns->groupBy(fn ($return) => strtolower((string) ($return->status ?: 'unknown')))
             ->map(fn ($rows, $status) => [
                 'key' => $status,
-                'status' => ucfirst(str_replace('_', ' ', (string) $status)),
+                'status' => OrderFlow::returnStatusLabel($status),
                 'returns' => $rows->count(),
                 'refund' => (float) $rows->sum('refund_amount'),
             ])
@@ -187,7 +192,7 @@ class DashboardAnalyticsService
             ->map(fn ($rows, $reason) => [
                 'reason' => $reason,
                 'returns' => $rows->count(),
-                'refund' => (float) $rows->whereIn('status', ['approved', 'completed'])->sum('refund_amount'),
+                'refund' => (float) $rows->whereIn('status', OrderFlow::APPROVED_REFUND_RETURN_STATUSES)->sum('refund_amount'),
                 'requested' => (float) $rows->sum('refund_amount'),
             ])
             ->sortByDesc('returns')
@@ -274,7 +279,9 @@ class DashboardAnalyticsService
             $query = $this->analyticsOrdersQuery($startDate, $endDate, $productId, $segment, false)
                 ->selectRaw("COALESCE(NULLIF(customer_name, ''), 'Guest') as customer, COALESCE(NULLIF(customer_email, ''), '-') as email, COUNT(*) as orders, SUM(CASE WHEN payment_status = 'paid' THEN 1 ELSE 0 END) as paid_orders, SUM(CASE WHEN payment_status = 'paid' THEN grand_total ELSE 0 END) as revenue, MAX(created_at) as last_order")
                 ->groupBy('user_id', 'customer_name', 'customer_email');
-            if ($search !== '') $query->havingRaw('customer LIKE ? OR email LIKE ?', ['%'.$search.'%', '%'.$search.'%']);
+            if ($search !== '') {
+                $query->havingRaw('customer LIKE ? OR email LIKE ?', ['%'.$search.'%', '%'.$search.'%']);
+            }
             $filtered = DB::query()->fromSub(clone $query, 'analytics_users')->count();
             $total = DB::query()->fromSub($this->analyticsOrdersQuery($startDate, $endDate, $productId, $segment, false)
                 ->select('user_id', 'customer_name', 'customer_email')->groupBy('user_id', 'customer_name', 'customer_email'), 'analytics_users')->count();
@@ -289,7 +296,9 @@ class DashboardAnalyticsService
             $query = $this->analyticsOrdersQuery($startDate, $endDate, $productId, $segment, false)
                 ->selectRaw("COALESCE(NULLIF(fulfillment_status, ''), NULLIF(status, ''), 'unknown') as status, COUNT(*) as orders, SUM(shipping_total) as shipping, SUM(CASE WHEN payment_status = 'paid' THEN grand_total ELSE 0 END) as revenue")
                 ->groupBy('fulfillment_status', 'status');
-            if ($search !== '') $query->havingRaw('status LIKE ?', ['%'.$search.'%']);
+            if ($search !== '') {
+                $query->havingRaw('status LIKE ?', ['%'.$search.'%']);
+            }
             $filtered = DB::query()->fromSub(clone $query, 'analytics_shipments')->count();
             $total = DB::query()->fromSub($this->analyticsOrdersQuery($startDate, $endDate, $productId, $segment, false)
                 ->select('fulfillment_status', 'status')->groupBy('fulfillment_status', 'status'), 'analytics_shipments')->count();
@@ -411,7 +420,7 @@ class DashboardAnalyticsService
         }
     }
 
-     /** Accepts a state name, a state code (e.g. "7") or a slightly different spelling and returns the canonical name. */
+    /** Accepts a state name, a state code (e.g. "7") or a slightly different spelling and returns the canonical name. */
     private function canonicalState(?string $state): string
     {
         $state = trim((string) $state);
@@ -420,7 +429,7 @@ class DashboardAnalyticsService
         }
 
         if (ctype_digit($state)) {
-            $byCode = app(\App\Services\Checkout\StateCityService::class)->getStateCityData()[$state]['name'] ?? null;
+            $byCode = app(StateCityService::class)->getStateCityData()[$state]['name'] ?? null;
             if ($byCode) {
                 $state = $byCode;
             }
@@ -471,17 +480,17 @@ class DashboardAnalyticsService
             ->take(5)
             ->map(function ($rows, $cohort) use ($baseQuery) {
                 $userIds = $rows->pluck('user_id');
-                $start = Carbon::parse('01 ' . $cohort)->startOfMonth();
+                $start = Carbon::parse('01 '.$cohort)->startOfMonth();
 
                 $months = collect(range(0, 4))->map(function ($offset) use ($baseQuery, $userIds, $start) {
                     $monthStart = $start->copy()->addMonths($offset)->startOfMonth();
                     $monthEnd = $start->copy()->addMonths($offset)->endOfMonth();
                     $active = (clone $baseQuery)->whereIn('user_id', $userIds)->whereBetween('created_at', [$monthStart, $monthEnd])->distinct('user_id')->count('user_id');
+
                     return $userIds->count() > 0 ? round(($active / $userIds->count()) * 100) : null;
                 })->all();
 
                 return ['cohort' => $cohort, 'months' => $months];
             })->values()->all();
     }
-
 }

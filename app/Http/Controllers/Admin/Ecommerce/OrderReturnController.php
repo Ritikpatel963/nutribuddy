@@ -2,44 +2,66 @@
 
 namespace App\Http\Controllers\Admin\Ecommerce;
 
-use App\Mail\ReturnStatusUpdatedMail;
-use App\Models\OrderReturn;
+use App\Http\Controllers\Admin\ResourceIndexFallbacks;
+use App\Http\Controllers\Admin\ResourceWritesDisabled;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Ecommerce\UpdateOrderReturnRequest;
+use App\Mail\ReturnStatusUpdatedMail;
+use App\Models\OrderReturn;
 use App\Services\Ecommerce\OrderReturnAdminService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 
 class OrderReturnController extends Controller
 {
-    use \App\Http\Controllers\Admin\ResourceWritesDisabled;
-    use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
+    use ResourceIndexFallbacks;
+    use ResourceWritesDisabled;
+
     /**
      * Display a listing of the resource.
      */
     public function index(Request $request)
     {
-        $query = OrderReturn::with(['order' => fn ($q) => $q->withCount('items')->with('user'), 'items']);
+        $search = trim((string) $request->input('search', ''));
+        $selectedStatus = trim((string) $request->input('status', ''));
 
-        if ($request->filled('search')) {
-            $term = trim((string) $request->input('search'));
-            $query->where(function ($q) use ($term) {
-                $q->where('return_number', 'like', "%{$term}%")
-                    ->orWhereHas('order', function ($oq) use ($term) {
-                        $oq->where('order_number', 'like', "%{$term}%")
-                            ->orWhere('customer_name', 'like', "%{$term}%")
-                            ->orWhere('customer_email', 'like', "%{$term}%");
-                    });
+        $query = OrderReturn::with([
+            'order' => fn ($q) => $q->withCount('items')->with('user:id,name,email'),
+            'items.orderItem.batchAllocations',
+        ]);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $like = "%{$search}%";
+                $q->where('return_number', 'like', $like)
+                    ->orWhereHas('order', function ($oq) use ($like) {
+                        $oq->where('order_number', 'like', $like)
+                            ->orWhere('customer_name', 'like', $like)
+                            ->orWhere('customer_phone', 'like', $like)
+                            ->orWhere('customer_email', 'like', $like);
+                    })
+                    ->orWhereHas('items.orderItem.batchAllocations', fn ($bq) => $bq->where('batch_no', 'like', $like));
             });
         }
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->input('status'));
+        if ($selectedStatus !== '') {
+            $query->where('status', $selectedStatus);
         }
 
         $returns = $query->orderBy('created_at', 'desc')->paginate(25)->withQueryString();
 
-        return view('admin.ecommerce.returns.index', compact('returns'));
+        $statusCounts = OrderReturn::query()
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        return view('admin.ecommerce.returns.index', [
+            'returns' => $returns,
+            'statusCounts' => $statusCounts,
+            'totalReturnsCount' => (int) $statusCounts->sum(),
+            'selectedStatus' => $selectedStatus,
+            'search' => $search,
+        ]);
     }
 
     /**
@@ -47,7 +69,18 @@ class OrderReturnController extends Controller
      */
     public function show(OrderReturn $orderReturn)
     {
-        $orderReturn->load('items.orderItem.product', 'order.items.returnItems.returnRequest', 'order.items.product', 'order.user');
+        $orderReturn->load([
+            'items.orderItem.product.images',
+            'items.orderItem.productVariant',
+            'items.orderItem.batchAllocations.componentProduct:id,name',
+            'items.orderItem.batchAllocations.componentVariant:id,name,sku',
+            'items.orderItem.batchAllocations.batch.manufacturingBatch:id,batch_no,is_active',
+            'order.items.returnItems.returnRequest',
+            'order.items.product.images',
+            'order.items.productVariant',
+            'order.user',
+        ]);
+
         return view('admin.ecommerce.returns.show', compact('orderReturn'));
     }
 
@@ -73,6 +106,7 @@ class OrderReturnController extends Controller
     public function destroy(OrderReturn $orderReturn)
     {
         $orderReturn->delete();
+
         return redirect()->route('admin.ecommerce.order-returns.index')->with('success', 'Order return record deleted.');
     }
 }

@@ -1,128 +1,287 @@
 @extends('layouts.admin')
 @php
-    $title = 'Order Returns';
-    $subTitle = 'Ecommerce / Returns';
+    $title = 'Order Returns & Refunds';
+    $subTitle = 'Ecommerce / Returns & Refunds';
+    $activeStatus = $selectedStatus ?? request('status', '');
+    $searchTerm = $search ?? request('search', '');
+    $hasFilters = $activeStatus !== '' || $searchTerm !== '';
 @endphp
 
 @section('content')
+    <style>
+        .returns-pill-nav {
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            gap: 8px;
+            padding-bottom: 4px;
+            scrollbar-width: thin;
+        }
+        .returns-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 13px;
+            border-radius: 999px;
+            border: 1px solid #e2e8f0;
+            background: #fff;
+            color: #475569;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            text-decoration: none;
+            transition: all 0.15s ease;
+        }
+        .returns-pill:hover {
+            border-color: #063c36;
+            color: #063c36;
+        }
+        .returns-pill.active {
+            background: #063c36;
+            border-color: #063c36;
+            color: #fff;
+        }
+        .returns-pill .count-chip {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.08);
+        }
+        .returns-pill.active .count-chip {
+            background: rgba(255, 255, 255, 0.22);
+            color: #fff;
+        }
+        .returns-table td {
+            vertical-align: middle;
+        }
+    </style>
 
-    <div class="card">
-        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <h5 class="card-title mb-0">Return Requests</h5>
-            @component('admin.partials.index-search', [
-                'action' => route('admin.ecommerce.order-returns.index'),
-                'placeholder' => 'Search return #, order #, customer...',
-            ])
-                <select name="status" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
-                    <option value="">All Statuses</option>
-                    @foreach (\App\Support\OrderFlow::RETURN_STATUSES as $statusOption)
-                        <option value="{{ $statusOption }}" {{ request('status') === $statusOption ? 'selected' : '' }}>
-                            {{ ucfirst($statusOption) }}
-                        </option>
-                    @endforeach
-                </select>
-            @endcomponent
+    {{-- Quick Status Filter Pills --}}
+    <div class="returns-pill-nav mb-16">
+        <a href="{{ route('admin.ecommerce.order-returns.index', request()->except(['status', 'page'])) }}"
+            class="returns-pill {{ $activeStatus === '' ? 'active' : '' }}">
+            All Returns <span class="count-chip">{{ number_format($totalReturnsCount ?? 0) }}</span>
+        </a>
+        @foreach (\App\Support\OrderFlow::RETURN_STATUSES as $statusOption)
+            <a href="{{ route('admin.ecommerce.order-returns.index', array_merge(request()->except(['page']), ['status' => $statusOption])) }}"
+                class="returns-pill {{ $activeStatus === $statusOption ? 'active' : '' }}">
+                {{ \App\Support\OrderFlow::returnStatusLabel($statusOption) }}
+                <span class="count-chip">{{ number_format((int) ($statusCounts[$statusOption] ?? 0)) }}</span>
+            </a>
+        @endforeach
+    </div>
+
+    {{-- Search & Status Filter Bar --}}
+    <div class="card border-0 radius-12 mb-20">
+        <div class="card-body p-20">
+            <form method="GET" action="{{ route('admin.ecommerce.order-returns.index') }}" class="row g-3 align-items-end">
+                <div class="col-lg-5 col-md-6">
+                    <label class="form-label text-xs fw-bold text-uppercase text-secondary-light mb-1">Search Returns</label>
+                    <input type="text" name="search" value="{{ $searchTerm }}" class="form-control"
+                        placeholder="Return #, order #, batch #, customer, email...">
+                </div>
+                <div class="col-lg-4 col-md-6">
+                    <label class="form-label text-xs fw-bold text-uppercase text-secondary-light mb-1">Status</label>
+                    <select name="status" class="form-select">
+                        <option value="">All Statuses</option>
+                        @foreach (\App\Support\OrderFlow::RETURN_STATUSES as $statusOption)
+                            <option value="{{ $statusOption }}" {{ $activeStatus === $statusOption ? 'selected' : '' }}>
+                                {{ \App\Support\OrderFlow::returnStatusLabel($statusOption) }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-12 d-flex gap-2 justify-content-lg-end">
+                    <button type="submit" class="btn btn-primary-600 d-inline-flex align-items-center gap-1 flex-grow-1 justify-content-center">
+                        <iconify-icon icon="lucide:search" style="font-size:15px;"></iconify-icon> Filter
+                    </button>
+                    @if ($hasFilters)
+                        <a href="{{ route('admin.ecommerce.order-returns.index') }}" class="btn btn-outline-secondary">Reset</a>
+                    @endif
+                </div>
+            </form>
         </div>
-        <div class="card-body">
+    </div>
+
+    {{-- Returns Table --}}
+    <div class="card border-0 radius-12 mb-24">
+        <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="card-title mb-0">
+                Return Requests
+                @if ($activeStatus !== '')
+                    <span class="text-secondary-light fw-normal text-sm ms-1">· {{ \App\Support\OrderFlow::returnStatusLabel($activeStatus) }}</span>
+                @endif
+            </h5>
+            <span class="text-secondary-light text-sm">
+                Showing {{ $returns->firstItem() ?? 0 }}–{{ $returns->lastItem() ?? 0 }} of {{ number_format($returns->total()) }}
+            </span>
+        </div>
+        <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0">
+                <table class="table bordered-table returns-table mb-0">
                     <thead>
                         <tr>
-                            <th>Return Details</th>
-                            <th>Order Details</th>
+                            <th class="ps-24">Return &amp; Order</th>
                             <th>Customer</th>
-                            <th>Refund Amount</th>
+                            <th>Returned Items &amp; Batch Lots</th>
+                            <th>Refund</th>
                             <th>Status</th>
-                            <th class="text-end">Actions</th>
+                            <th class="text-end pe-24">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($returns as $return)
+                        @forelse ($returns as $return)
+                            @php
+                                $statusVariant = \App\Support\OrderFlow::returnStatusBadgeVariant($return->status);
+                                $statusLabel = \App\Support\OrderFlow::returnStatusLabel($return->status);
+                                $customerName = $return->order?->user?->name ?? $return->order?->customer_name ?? 'Guest Customer';
+                                $customerEmail = $return->order?->user?->email ?? $return->order?->customer_email ?? 'N/A';
+                                $avatarInitial = strtoupper(substr(trim($customerName), 0, 1) ?: 'C');
+
+                                $batchPills = $return->items
+                                    ->flatMap(fn ($retItem) => $retItem->orderItem?->batchAllocations ?? collect())
+                                    ->unique(fn ($alloc) => ($alloc->inventory_batch_id ?? '0').':'.($alloc->batch_no ?? ''))
+                                    ->values();
+                            @endphp
                             <tr>
-                                <td>
-                                    <div class="d-flex flex-column">
-                                        <a href="{{ route('admin.ecommerce.order-returns.show', $return) }}" class="text-md fw-bold text-primary-600 hover-text-primary-700">#{{ $return->return_number }}</a>
-                                        <small class="text-secondary-light">{{ optional($return->created_at)->format('d M Y, H:i') }}</small>
-                                        <small class="text-secondary-light">Return Qty: {{ $return->items->sum('quantity') }}</small>
+                                <td class="ps-24">
+                                    <div class="d-flex flex-column gap-1">
+                                        <a href="{{ route('admin.ecommerce.order-returns.show', $return) }}"
+                                            class="fw-bold text-primary-600 text-decoration-none">
+                                            #{{ $return->return_number }}
+                                        </a>
+                                        <small class="text-secondary-light">
+                                            {{ optional($return->created_at)->format('d M Y, h:i A') }}
+                                        </small>
+                                        @if ($return->order_id)
+                                            <small>
+                                                Order:
+                                                <a href="{{ route('admin.ecommerce.orders.show', $return->order_id) }}" class="fw-semibold text-dark text-decoration-underline">
+                                                    #{{ $return->order?->order_number ?? 'N/A' }}
+                                                </a>
+                                            </small>
+                                        @endif
                                     </div>
                                 </td>
                                 <td>
-                                    <div class="d-flex flex-column">
-                                        <a href="{{ $return->order_id ? route('admin.ecommerce.orders.show', $return->order_id) : '#' }}" class="text-md fw-bold text-primary-600 hover-text-primary-700">#{{ $return->order?->order_number ?? 'N/A' }}</a>
-                                        <small class="text-secondary-light">Order Items: {{ $return->order?->items_count ?? $return->order?->items?->count() ?? 0 }}</small>
-                                    </div>
-                                </td>
-                                <td>
-                                    @php
-                                        $customerName = $return->order?->user?->name ?? $return->order?->customer_name ?? 'Guest Customer';
-                                        $customerEmail = $return->order?->user?->email ?? $return->order?->customer_email ?? 'N/A';
-                                        $avatarInitial = strtoupper(substr(trim($customerName), 0, 1) ?: 'C');
-                                    @endphp
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="w-32-px h-32-px radius-circle bg-primary-100 d-flex align-items-center justify-content-center text-primary-600 fw-bold text-xs">
+                                        <div class="w-32-px h-32-px radius-circle bg-primary-100 d-flex align-items-center justify-content-center text-primary-600 fw-bold text-xs flex-shrink-0">
                                             {{ $avatarInitial }}
                                         </div>
-                                        <div class="d-flex flex-column">
-                                              @if($return->order?->user_id && auth('admin')->user()?->canAny(['view customers', 'manage customers']))
-                                         <h6 class="text-sm mb-0 fw-medium"><a href="{{ route('admin.ecommerce.customers.show', $return->order->user_id) }}" class="text-primary-600">{{ $customerName }}</a></h6>
-                                         @else
-                                          <h6 class="text-sm mb-0 fw-medium">{{ $customerName }}</h6>
-                                     @endif
-                                            <span class="text-xs text-secondary-light">{{ $customerEmail }}</span>
+                                        <div class="d-flex flex-column min-w-0">
+                                            @if ($return->order?->user_id && auth('admin')->user()?->canAny(['view customers', 'manage customers']))
+                                                <a href="{{ route('admin.ecommerce.customers.show', $return->order->user_id) }}" class="fw-semibold text-primary-600 text-decoration-none text-truncate">
+                                                    {{ $customerName }}
+                                                </a>
+                                            @else
+                                                <span class="fw-semibold text-dark text-truncate">{{ $customerName }}</span>
+                                            @endif
+                                            <small class="text-secondary-light text-truncate">{{ $customerEmail }}</small>
                                         </div>
                                     </div>
                                 </td>
-                                <td>
-                                    <span class="fw-bold text-primary-600">INR {{ number_format($return->refund_amount, 2) }}</span>
+                                <td style="min-width: 230px; max-width: 340px;">
+                                    <div class="d-flex flex-column gap-1">
+                                        @foreach ($return->items->take(2) as $retItem)
+                                            <div class="d-flex align-items-center justify-content-between gap-2 text-sm">
+                                                <span class="fw-medium text-dark text-truncate" style="max-width: 230px;" title="{{ $retItem->product_name }}">
+                                                    {{ $retItem->product_name }}
+                                                </span>
+                                                <span class="badge bg-light text-dark border text-xs flex-shrink-0">×{{ $retItem->quantity }}</span>
+                                            </div>
+                                        @endforeach
+                                        @if ($return->items->count() > 2)
+                                            <small class="text-primary-600 fw-semibold">+{{ $return->items->count() - 2 }} more item(s)</small>
+                                        @endif
+
+                                        @if ($batchPills->isNotEmpty())
+                                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                                @foreach ($batchPills->take(3) as $alloc)
+                                                    <a href="{{ route('admin.ecommerce.inventory.batches.show', $alloc->inventory_batch_id) }}"
+                                                        class="badge bg-info-50 text-info-700 border border-info-200 text-decoration-none text-xs"
+                                                        title="Exp: {{ $alloc->expiry_date?->format('d M Y') }} · {{ $alloc->manufacturer_name }}">
+                                                        {{ $alloc->batch_no }}
+                                                        @if ($alloc->expiry_date)
+                                                            · {{ $alloc->expiry_date->format('M Y') }}
+                                                        @endif
+                                                    </a>
+                                                @endforeach
+                                                @if ($batchPills->count() > 3)
+                                                    <span class="badge bg-light text-secondary-light border text-xs">+{{ $batchPills->count() - 3 }} batches</span>
+                                                @endif
+                                            </div>
+                                        @else
+                                            <small class="text-secondary-light" style="font-size: 11px;">No batch allocated</small>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td>
-                                    @php
-                                        $statusClass = match(strtolower($return->status)) {
-                                            'completed' => 'success',
-                                            'approved' => 'info',
-                                            'rejected' => 'danger',
-                                            default => 'warning'
-                                        };
-                                    @endphp
-                                    <span class="badge bg-{{ $statusClass }}-100 text-{{ $statusClass }}-600 w-fit">{{ ucfirst($return->status) }}</span>
+                                    <div class="fw-bold text-dark">INR {{ number_format((float) $return->refund_amount, 2) }}</div>
+                                    @if ($return->restocked_at)
+                                        <span class="badge bg-success-50 text-success-700 border border-success-200 text-xs mt-1">
+                                            Restocked
+                                        </span>
+                                    @endif
                                 </td>
-                                <td class="text-end">
-                                    <div class="d-flex align-items-center justify-content-end gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-success-600 radius-8 d-inline-flex align-items-center gap-1 status-edit-btn"
+                                <td>
+                                    <span class="badge bg-{{ $statusVariant }}-100 text-{{ $statusVariant }}-600 w-fit">
+                                        {{ $statusLabel }}
+                                    </span>
+                                </td>
+                                <td class="text-end pe-24">
+                                    <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-wrap">
+                                        <a href="{{ route('admin.ecommerce.order-returns.show', $return) }}"
+                                            class="btn btn-sm btn-primary-600 radius-8 d-inline-flex align-items-center gap-1">
+                                            <iconify-icon icon="lucide:eye"></iconify-icon> Manage
+                                        </a>
+                                        <button type="button"
+                                            class="btn btn-sm btn-outline-success-600 radius-8 d-inline-flex align-items-center gap-1 status-edit-btn"
                                             data-bs-toggle="modal"
                                             data-bs-target="#editReturnStatusModal"
+                                            data-return-number="#{{ $return->return_number }}"
                                             data-status="{{ $return->status }}"
                                             data-amount="{{ $return->refund_amount }}"
                                             data-action="{{ route('admin.ecommerce.order-returns.update', $return) }}">
                                             <iconify-icon icon="lucide:edit"></iconify-icon> Status
                                         </button>
-                                        <a href="{{ route('admin.ecommerce.order-returns.show', $return) }}" class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1">
-                                            <iconify-icon icon="lucide:eye"></iconify-icon> View
-                                        </a>
                                         <form action="{{ route('admin.ecommerce.order-returns.destroy', $return) }}" method="POST" class="d-inline">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="btn btn-sm btn-outline-danger-600 radius-8 d-inline-flex align-items-center gap-1" onclick="return confirm('Are you sure you want to delete this return record?')">
-                                                <iconify-icon icon="lucide:trash-2"></iconify-icon> Delete
+                                            <button type="submit"
+                                                class="btn btn-sm btn-outline-danger-600 radius-8 d-inline-flex align-items-center gap-1"
+                                                onclick="return confirm('Are you sure you want to delete this return record?')"
+                                                title="Delete Return">
+                                                <iconify-icon icon="lucide:trash-2"></iconify-icon>
                                             </button>
                                         </form>
                                     </div>
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="6" class="text-center py-48 text-secondary-light">
+                                    No return requests matched your current filters.
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
-            @include('admin.partials.pagination', ['items' => $returns])
+            @if ($returns->hasPages())
+                <div class="p-20 border-top">
+                    @include('admin.partials.pagination', ['items' => $returns])
+                </div>
+            @endif
         </div>
     </div>
 
-    <!-- Edit Return Status Modal -->
+    <!-- Quick Edit Return Status Modal -->
     <div class="modal fade" id="editReturnStatusModal" tabindex="-1" aria-labelledby="editReturnStatusModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="editReturnStatusModalLabel">Edit Return Status</h5>
+                    <h5 class="modal-title" id="editReturnStatusModalLabel">Update Return Status</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form id="editReturnStatusForm" method="POST">
@@ -130,21 +289,21 @@
                     @method('PUT')
                     <div class="modal-body">
                         <div class="mb-3">
-                            <label class="form-label">Return Status</label>
+                            <label class="form-label fw-semibold">Return Status</label>
                             <select name="status" id="edit_return_status" class="form-select" required>
                                 @foreach (\App\Support\OrderFlow::RETURN_STATUSES as $statusOption)
-                                    <option value="{{ $statusOption }}">{{ ucfirst($statusOption) }}</option>
+                                    <option value="{{ $statusOption }}">{{ \App\Support\OrderFlow::returnStatusLabel($statusOption) }}</option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Refund Amount (INR)</label>
-                            <input type="number" step="0.01" name="refund_amount" id="edit_refund_amount" class="form-control" required>
+                            <label class="form-label fw-semibold">Refund Amount (INR)</label>
+                            <input type="number" step="0.01" min="0" name="refund_amount" id="edit_refund_amount" class="form-control" required>
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary-600">Save Changes</button>
                     </div>
                 </form>
             </div>
@@ -157,16 +316,16 @@
             if (editModal) {
                 editModal.addEventListener('show.bs.modal', function(event) {
                     const button = event.relatedTarget;
-                    
-                    const action = button.getAttribute('data-action');
-                    const status = button.getAttribute('data-status');
-                    const amount = button.getAttribute('data-amount');
-
                     const form = editModal.querySelector('#editReturnStatusForm');
-                    form.setAttribute('action', action);
-                    
-                    editModal.querySelector('#edit_return_status').value = status;
-                    editModal.querySelector('#edit_refund_amount').value = amount;
+                    form.setAttribute('action', button.getAttribute('data-action'));
+
+                    const retNum = button.getAttribute('data-return-number');
+                    editModal.querySelector('#editReturnStatusModalLabel').textContent = retNum
+                        ? `Update Return ${retNum}`
+                        : 'Update Return Status';
+
+                    editModal.querySelector('#edit_return_status').value = button.getAttribute('data-status');
+                    editModal.querySelector('#edit_refund_amount').value = button.getAttribute('data-amount');
                 });
             }
         });
