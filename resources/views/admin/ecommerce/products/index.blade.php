@@ -130,7 +130,7 @@
                                           class="btn btn-sm btn-outline-secondary radius-8 d-inline-flex align-items-center gap-1" title="Preview at phone width">
                                           <iconify-icon icon="lucide:smartphone"></iconify-icon> Mobile
                                         </a>
-                                        <a href="{{ route('admin.ecommerce.products.edit', $product) }}" class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1">
+                                        <a href="{{ $product->is_combo ? route('admin.ecommerce.combos.edit', $product) : route('admin.ecommerce.products.edit', $product) }}" class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1">
                                             <iconify-icon icon="lucide:edit"></iconify-icon> Edit
                                         </a>
                                         <form method="POST" action="{{ route('admin.ecommerce.products.destroy', $product) }}" class="d-inline">

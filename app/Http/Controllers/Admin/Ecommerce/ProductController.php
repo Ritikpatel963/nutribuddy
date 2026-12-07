@@ -87,8 +87,12 @@ class ProductController extends Controller
         return $products->store($request, $request->validated());
     }
 
-    public function edit(Product $product, ProductContentService $content): View
+    public function edit(Product $product, ProductContentService $content): View|RedirectResponse
     {
+        if ($product->is_combo) {
+            return redirect()->route('admin.ecommerce.combos.edit', $product);
+        }
+
         $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients', 'inventory']);
         $product->loadSum(
             ['batches as direct_valid_batch_qty' => fn ($q) => $q->whereNull('product_variant_id')->active()->notExpired()],
