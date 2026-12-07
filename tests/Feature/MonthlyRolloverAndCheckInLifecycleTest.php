@@ -1048,4 +1048,55 @@ class MonthlyRolloverAndCheckInLifecycleTest extends TestCase
         ]);
         $this->assertFalse($annualSub->fresh()->isCancelledWithRemainingPaidTerm());
     }
+
+    public function test_diet_subscription_invoice_renders_clean_pdf_and_blocks_other_parents(): void
+    {
+        $owner = User::factory()->create(['name' => 'Customer 6270', 'email' => '', 'phone' => '6261116270']);
+        $other = User::factory()->create();
+        $plan = SubscriptionPlan::firstOrCreate(['slug' => 'pro'], [
+            'name'            => 'Pro',
+            'price'           => 499,
+            'monthly_price'   => 499,
+            'quarterly_price' => 2499,
+            'annual_price'    => 7999,
+            'is_active'       => true,
+        ]);
+        $child = Child::create([
+            'user_id' => $owner->id,
+            'name'    => 'Adarsh Vishwakarma',
+            'dob'     => now()->subYears(7)->toDateString(),
+            'sex'     => 'boy',
+        ]);
+        $subscription = DietSubscription::create([
+            'user_id'              => $owner->id,
+            'child_id'             => $child->id,
+            'subscription_plan_id' => $plan->id,
+            'model'                => 'Pro (Quarterly)',
+            'status'               => 'active',
+            'payment_status'       => 'paid',
+            'amount_paid'          => 2499,
+            'starts_at'            => now(),
+            'expires_at'           => now()->addDays(90),
+        ]);
+
+        $html = view('pdf.invoices.diet-subscription', [
+            'subscription'  => $subscription->load(['user', 'child', 'subscriptionPlan']),
+            'invoiceNumber' => 'NB-DIET-' . $subscription->id,
+        ])->render();
+
+        $this->assertStringContainsString('Diet Chart Subscription Receipt', $html);
+        $this->assertStringContainsString('Adarsh Vishwakarma', $html);
+        $this->assertStringContainsString('Total Paid', $html);
+        $this->assertStringNotContainsString('data:image/svg+xml', $html);
+
+        $response = $this->actingAs($owner)
+            ->get(route('diet-subscriptions.invoice-download', $subscription));
+
+        $response->assertOk();
+        $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
+
+        $this->actingAs($other)
+            ->get(route('diet-subscriptions.invoice-download', $subscription))
+            ->assertForbidden();
+    }
 }
