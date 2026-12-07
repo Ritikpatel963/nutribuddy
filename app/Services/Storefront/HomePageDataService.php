@@ -7,11 +7,12 @@ use App\Models\Nutrition\QuestionnaireQuestion;
 use App\Models\Product;
 use App\Models\SubscriptionPlan;
 use App\Support\StorefrontCache;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 class HomePageDataService
 {
-    /** @return array{featuredProducts: \Illuminate\Support\Collection, featuredIngredients: \Illuminate\Support\Collection, basicDietQuestions: \Illuminate\Support\Collection, dietPlans: \Illuminate\Support\Collection} */
+    /** @return array{featuredProducts: Collection, featuredIngredients: Collection, basicDietQuestions: Collection, dietPlans: Collection} */
     public function get(): array
     {
         return Cache::remember(StorefrontCache::HOME_PAGE_DATA, now()->addMinutes(5), function (): array {
@@ -21,7 +22,8 @@ class HomePageDataService
                     ->where(function ($query) {
                         $query->where('is_combo', false)->orWhereNull('is_combo');
                     })
-                    ->with(['primaryImage', 'category', 'images', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
+                    ->with(['primaryImage', 'category', 'images', 'taxRate', 'variants.product.taxRate'])
+                    ->withLiveStock()
                     ->withCount(['reviews' => fn ($query) => $query->where('is_active', true)])
                     ->withAvg(['reviews' => fn ($query) => $query->where('is_active', true)], 'rating')
                     ->latest()

@@ -5,6 +5,7 @@ namespace App\Services\Ecommerce;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\InventoryBatchService;
 use Illuminate\Support\Str;
 
 class ProductVariantService
@@ -38,9 +39,8 @@ class ProductVariantService
                 'track_stock' => (bool) ($data['track_stock'] ?? true),
                 'is_batch_tracked' => true,
                 'stock_qty' => 0,
-                'reserved_qty' => 0,
                 'low_stock_threshold' => $data['low_stock_threshold'] ?? 5,
-                'is_in_stock' => false,
+                'is_in_stock' => ! (bool) ($data['track_stock'] ?? true),
             ]
         );
         Product::whereKey($variant->product_id)->update(['is_variant_enabled' => true, 'product_type' => 'variable']);
@@ -48,7 +48,7 @@ class ProductVariantService
         return $variant;
     }
 
-    public function update(ProductVariant $variant, array $data, bool $hasStock): void
+    public function update(ProductVariant $variant, array $data, bool $syncInventorySettings = true): void
     {
         $attributes = isset($data['attributes']) ? json_decode($data['attributes'], true) : null;
         $isDefault = (bool) ($data['is_default'] ?? false);
@@ -70,7 +70,7 @@ class ProductVariantService
             'currency' => 'INR',
         ]);
 
-        if ($hasStock) {
+        if ($syncInventorySettings) {
             $inventory = Inventory::firstOrCreate(
                 ['product_variant_id' => $variant->id],
                 ['product_id' => $variant->product_id, 'track_stock' => true, 'is_batch_tracked' => true, 'stock_qty' => 0, 'is_in_stock' => false]
@@ -80,7 +80,7 @@ class ProductVariantService
                 'low_stock_threshold' => $data['low_stock_threshold'] ?? $inventory->low_stock_threshold ?? 5,
                 'is_batch_tracked' => true,
             ]);
-            app(\App\Services\InventoryBatchService::class)->recalculateSellableStock($variant->product_id, $variant->id);
+            app(InventoryBatchService::class)->recalculateSellableStock($variant->product_id, $variant->id);
         }
     }
 
@@ -95,34 +95,36 @@ class ProductVariantService
             'low_stock_threshold' => $data['low_stock_threshold'] ?? $inventory->low_stock_threshold ?? 5,
             'is_batch_tracked' => true,
         ]);
-        app(\App\Services\InventoryBatchService::class)->recalculateSellableStock($variant->product_id, $variant->id);
+        app(InventoryBatchService::class)->recalculateSellableStock($variant->product_id, $variant->id);
     }
 
     public function delete(ProductVariant $variant): void
     {
-        $productId = $variant->product_id;
+        $productId = (int) $variant->product_id;
         Inventory::where('product_variant_id', $variant->id)->delete();
         $variant->delete();
 
         if (! ProductVariant::where('product_id', $productId)->exists()) {
             Product::whereKey($productId)->update(['is_variant_enabled' => false, 'product_type' => 'simple']);
         }
+
+        app(InventoryBatchService::class)->recalculateParentAggregate($productId);
     }
 
     private function uniqueSku(?string $sku, string $name, ?int $ignoreVariantId = null): string
     {
         $baseSku = trim((string) $sku);
         if ($baseSku === '') {
-            $baseSku = 'NB-' . Str::upper(Str::random(4)) . '-' . Str::upper(Str::slug($name ?: 'variant', '-'));
+            $baseSku = 'NB-'.Str::upper(Str::random(4)).'-'.Str::upper(Str::slug($name ?: 'variant', '-'));
         }
-        $baseSku = Str::upper(Str::slug($baseSku, '-')) ?: 'NB-' . Str::upper(Str::random(8));
+        $baseSku = Str::upper(Str::slug($baseSku, '-')) ?: 'NB-'.Str::upper(Str::random(8));
         $candidate = Str::limit($baseSku, 240, '');
         $suffix = 1;
 
         while (ProductVariant::where('sku', $candidate)
             ->when($ignoreVariantId, fn ($query) => $query->whereKeyNot($ignoreVariantId))->exists()) {
-            $suffixText = '-' . $suffix++;
-            $candidate = Str::limit($baseSku, 255 - strlen($suffixText), '') . $suffixText;
+            $suffixText = '-'.$suffix++;
+            $candidate = Str::limit($baseSku, 255 - strlen($suffixText), '').$suffixText;
         }
 
         return $candidate;

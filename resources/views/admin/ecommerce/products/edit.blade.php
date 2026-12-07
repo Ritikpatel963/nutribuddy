@@ -122,7 +122,7 @@
                                 <label class="form-label fw-bold">Combined Available Batch Stock (Read-Only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="number" id="productStockInput" value="{{ $product->inventory?->stock_qty ?? 0 }}" class="form-control bg-light fw-bold" readonly>
+                                    <input type="number" id="productStockInput" value="{{ $product->liveSellableStock() ?? 0 }}" class="form-control bg-light fw-bold" readonly>
                                     <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="btn btn-outline-primary">
                                         Manage / Add Batches
                                     </a>

@@ -89,7 +89,7 @@ class DashboardOverviewService
 
         // Top Selling Products
         $topSellingProducts = OrderItem::select('product_id', 'product_name', DB::raw('SUM(quantity) as total_qty'), DB::raw('SUM(line_total) as total_revenue'))
-            ->whereHas('order', function($q) use ($startDate, $endDate) {
+            ->whereHas('order', function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('created_at', [$startDate, $endDate])->where('payment_status', 'paid');
             })
             ->groupBy('product_id', 'product_name')
@@ -139,8 +139,17 @@ class DashboardOverviewService
         $returnsToProcess = OrderReturn::where('status', 'pending')->count();
         $expiringBatches = InventoryBatch::active()->expiringSoon(30)->where('qty_available', '>', 0)->count();
         $expiredBlockedUnits = (int) InventoryBatch::expired()->where('qty_available', '>', 0)->sum('qty_available');
-        $lowStockItems = Inventory::where('track_stock', true)
-            ->whereRaw('(stock_qty - COALESCE(reserved_qty, 0)) <= 10')
+        $lowStockItems = Inventory::query()
+            ->where('track_stock', true)
+            ->where('stock_qty', '<=', 10)
+            ->whereHas('product', fn ($pq) => $pq->where('is_active', true)->where(fn ($c) => $c->where('is_combo', false)->orWhereNull('is_combo')))
+            ->where(function ($q) {
+                $q->whereHas('productVariant', fn ($vq) => $vq->where('is_active', true))
+                    ->orWhere(function ($standalone) {
+                        $standalone->whereNull('product_variant_id')
+                            ->whereDoesntHave('product.inventories', fn ($iq) => $iq->whereNotNull('product_variant_id'));
+                    });
+            })
             ->count();
 
         $activeProductSubscriptions = ProductSubscription::where('status', 'ACTIVE')->count();
@@ -218,6 +227,7 @@ class DashboardOverviewService
                 'subscriptions' => $subscriptionSeries,
                 'aov' => collect($revenueSeries)->map(function ($revenue, $index) use ($orderCountSeries) {
                     $orders = (int) ($orderCountSeries[$index] ?? 0);
+
                     return $orders > 0 ? round((float) $revenue / $orders, 2) : 0;
                 })->values()->all(),
             ],

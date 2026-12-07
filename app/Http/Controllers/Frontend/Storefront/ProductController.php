@@ -44,8 +44,10 @@ class ProductController extends Controller
             $prices = $products->map(function ($item) {
                 if ($item->is_variant_enabled && $item->variants->isNotEmpty()) {
                     $variant = $item->variants->firstWhere('is_default', true) ?: $item->variants->first();
+
                     return (float) ($variant?->display_price ?? $item->display_price);
                 }
+
                 return (float) $item->display_price;
             });
 
@@ -101,12 +103,14 @@ class ProductController extends Controller
                 'category:id,name,slug,deleted_at',
                 'images:id,product_id,image_path,is_primary,sort_order',
                 'taxRate:id,rate,show_in_checkout',
+                'inventory',
                 'variants' => fn ($query) => $query
                     ->select(['id', 'product_id', 'name', 'sku', 'attributes', 'price', 'compare_at_price', 'is_default', 'is_active', 'position', 'image_path'])
                     ->where('is_active', true)
-                    ->with(['inventory:id,product_variant_id,stock_qty,track_stock,is_in_stock'])
+                    ->withLiveStock()
                     ->orderBy('position')
                     ->orderBy('id'),
+                'comboItems.childVariant' => fn ($query) => $query->withLiveStock(),
                 'comboItems.childVariant.product',
                 'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order'),
             ])
@@ -133,7 +137,8 @@ class ProductController extends Controller
             'category',
             'taxRate',
             'images',
-            'variants.inventory',
+            'inventory',
+            'variants' => fn ($query) => $query->withLiveStock(),
             'variants.product.taxRate',
             'reviews.user',
             'ingredients' => fn ($query) => $query
@@ -142,9 +147,9 @@ class ProductController extends Controller
                 ->orderBy('id'),
             'ingredients.benefits',
             'ingredients.category',
+            'comboItems.childVariant' => fn ($query) => $query->withLiveStock(),
             'comboItems.childVariant.product.primaryImage',
             'comboItems.childVariant.product.images',
-            'comboItems.childVariant.inventory',
             'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
             'subscriptionPlans.freeGiftVariant',
         ])
@@ -176,9 +181,11 @@ class ProductController extends Controller
                 'category',
                 'images',
                 'taxRate',
+                'inventory',
                 'variants' => fn ($query) => $query
                     ->where('is_active', true)
-                    ->with(['inventory', 'product.taxRate'])
+                    ->withLiveStock()
+                    ->with('product.taxRate')
                     ->orderBy('position')
                     ->orderBy('id'),
                 'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
@@ -204,12 +211,13 @@ class ProductController extends Controller
                 'taxRate',
                 'variants' => fn ($query) => $query
                     ->where('is_active', true)
-                    ->with(['inventory', 'product.taxRate'])
+                    ->withLiveStock()
+                    ->with('product.taxRate')
                     ->orderBy('position')
                     ->orderBy('id'),
+                'comboItems.childVariant' => fn ($query) => $query->withLiveStock(),
                 'comboItems.childVariant.product.primaryImage',
                 'comboItems.childVariant.product.images',
-                'comboItems.childVariant.inventory',
                 'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
             ])
             ->orderByDesc('is_featured')
@@ -255,7 +263,8 @@ class ProductController extends Controller
         return Product::query()
             ->where('id', '!=', $excludeProductId)
             ->where('is_active', true)
-            ->with(['primaryImage', 'category', 'images', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
+            ->with(['primaryImage', 'category', 'images', 'taxRate', 'variants.product.taxRate'])
+            ->withLiveStock()
             ->withCount(['reviews' => fn ($query) => $query->where('is_active', true)])
             ->withAvg(['reviews' => fn ($query) => $query->where('is_active', true)], 'rating');
     }

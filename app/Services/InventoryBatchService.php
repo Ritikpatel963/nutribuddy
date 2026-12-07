@@ -9,9 +9,9 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemBatchAllocation;
 use App\Models\Product;
-use App\Models\ProductComboItem;
 use App\Models\ProductVariant;
 use App\Models\Setting;
+use App\Support\StorefrontCache;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -395,9 +395,10 @@ class InventoryBatchService
                         'is_batch_tracked' => true,
                         'unallocated_batch_qty' => 0,
                         'stock_qty' => 0,
-                        'is_in_stock' => false,
+                        'is_in_stock' => ! $inventory->track_stock,
                     ]);
                     $this->recalculateParentAggregate($productId);
+                    $this->flushStorefrontCacheAfterCommit();
                 }
 
                 return;
@@ -409,13 +410,25 @@ class InventoryBatchService
 
     /**
      * Synchronizes aggregate sellable `inventories.stock_qty` strictly from active non-expired batches
-     * minus any unallocated demand held for placed orders.
+     * minus any unallocated demand held for placed orders, then keeps parent aggregate and storefront cache fresh.
      */
     public function recalculateSellableStock(int $productId, ?int $variantId): int
     {
         $inventory = $this->lockInventoryRow($productId, $variantId);
         if (! $inventory) {
+            if ($variantId === null && ProductVariant::where('product_id', $productId)->where('is_active', true)->exists()) {
+                $this->recalculateParentAggregate($productId);
+
+                return (int) (Inventory::where('product_id', $productId)->whereNull('product_variant_id')->value('stock_qty') ?? 0);
+            }
+
             return 0;
+        }
+
+        if ($variantId === null && ProductVariant::where('product_id', $productId)->where('is_active', true)->exists()) {
+            $this->recalculateParentAggregate($productId);
+
+            return (int) ($inventory->fresh()?->stock_qty ?? 0);
         }
 
         if (! $inventory->is_batch_tracked) {
@@ -438,47 +451,95 @@ class InventoryBatchService
 
         $inventory->update([
             'stock_qty' => $sellable,
-            'is_in_stock' => $sellable > 0,
+            'is_in_stock' => $inventory->track_stock ? ($sellable > 0) : true,
         ]);
 
         if ($variantId !== null) {
             $this->recalculateParentAggregate($productId);
+        } else {
+            $this->flushStorefrontCacheAfterCommit();
         }
 
         return $sellable;
     }
 
-    /** Re-sums child variant sellable stock onto the product's parent (null-variant) inventory row. */
+    /** Re-sums active child variant sellable stock + any direct batches onto the parent (null-variant) inventory row. */
     public function recalculateParentAggregate(int $productId): void
     {
-        if (! ProductVariant::where('product_id', $productId)->exists()) {
+        $product = Product::query()->select(['id', 'is_combo'])->find($productId);
+        if (! $product) {
             return;
         }
 
         $parentInventory = $this->lockInventoryRow($productId, null);
-        if (! $parentInventory || $parentInventory->is_batch_tracked) {
+        if (! $parentInventory) {
+            $parentInventory = Inventory::create([
+                'product_id' => $productId,
+                'product_variant_id' => null,
+                'track_stock' => ! $product->is_combo,
+                'is_batch_tracked' => true,
+                'stock_qty' => 0,
+                'reserved_qty' => 0,
+                'unallocated_batch_qty' => 0,
+                'low_stock_threshold' => 5,
+                'is_in_stock' => (bool) $product->is_combo,
+            ]);
+        }
+
+        // Virtual combos derive availability dynamically from their child SKUs rather than self-stock.
+        if ($product->is_combo) {
+            $parentInventory->update([
+                'track_stock' => false,
+                'is_batch_tracked' => true,
+                'stock_qty' => 0,
+                'is_in_stock' => true,
+            ]);
+            $this->flushStorefrontCacheAfterCommit();
+
             return;
         }
 
-        $totalVariantStock = (int) Inventory::query()
+        $hasVariants = ProductVariant::where('product_id', $productId)->exists();
+        $totalVariantStock = 0;
+        if ($hasVariants) {
+            $totalVariantStock = (int) Inventory::query()
+                ->where('product_id', $productId)
+                ->whereHas('productVariant', fn ($q) => $q->where('is_active', true))
+                ->sum('stock_qty');
+        }
+
+        $directValidShelfQty = (int) InventoryBatch::query()
             ->where('product_id', $productId)
-            ->whereNotNull('product_variant_id')
-            ->sum('stock_qty');
+            ->whereNull('product_variant_id')
+            ->active()
+            ->notExpired($this->minShelfDays())
+            ->sum('qty_available');
+
+        $directSellable = max(0, $directValidShelfQty - max(0, (int) $parentInventory->unallocated_batch_qty));
+        $combinedTotal = max(0, $totalVariantStock + $directSellable);
+
+        if (! $parentInventory->is_batch_tracked && ! $hasVariants) {
+            return;
+        }
 
         $parentInventory->update([
-            'stock_qty' => max(0, $totalVariantStock),
-            'is_in_stock' => $totalVariantStock > 0,
+            'stock_qty' => $combinedTotal,
+            'is_in_stock' => $parentInventory->track_stock ? ($combinedTotal > 0) : true,
         ]);
+
+        $this->flushStorefrontCacheAfterCommit();
     }
 
-    /** Synchronizes all batch-tracked SKUs so expired batches immediately stop selling on the storefront. */
+    /** Synchronizes all batch-tracked SKUs & parent rollups so expired batches immediately stop selling. */
     public function recalculateAllActiveBatchedSkus(): int
     {
         $skus = Inventory::query()
             ->where('is_batch_tracked', true)
+            ->orderByRaw('CASE WHEN product_variant_id IS NULL THEN 1 ELSE 0 END')
             ->get(['product_id', 'product_variant_id']);
 
         $count = 0;
+        $productIds = [];
         foreach ($skus as $sku) {
             DB::transaction(function () use ($sku): void {
                 $this->recalculateSellableStock(
@@ -486,10 +547,28 @@ class InventoryBatchService
                     $sku->product_variant_id ? (int) $sku->product_variant_id : null
                 );
             });
+            $productIds[(int) $sku->product_id] = true;
             $count++;
         }
 
+        foreach (array_keys($productIds) as $productId) {
+            DB::transaction(fn () => $this->recalculateParentAggregate($productId));
+        }
+
+        StorefrontCache::forgetCatalogAndHome();
+
         return $count;
+    }
+
+    private function flushStorefrontCacheAfterCommit(): void
+    {
+        if (DB::transactionLevel() > 0) {
+            DB::afterCommit(static fn () => StorefrontCache::forgetCatalogAndHome());
+
+            return;
+        }
+
+        StorefrontCache::forgetCatalogAndHome();
     }
 
     /**
@@ -533,6 +612,7 @@ class InventoryBatchService
                         $minShelf
                     ));
                 }
+
                 continue;
             }
 
@@ -904,6 +984,7 @@ class InventoryBatchService
     {
         $variantId = ProductVariant::query()
             ->where('product_id', $productId)
+            ->orderByDesc('is_active')
             ->orderByDesc('is_default')
             ->orderBy('id')
             ->value('id');

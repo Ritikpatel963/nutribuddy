@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\CustomerAddress;
-use App\Models\Inventory;
 use App\Models\Ingredient;
+use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -562,6 +562,16 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
         $comboEdit->assertStatus(200);
         $comboEdit->assertSee('Constituent Bundle Items');
         $comboEdit->assertSee('Subscribe & Save Plans', false);
+
+        // Products index points combo Edit link directly to combos.edit, and products.edit redirects combos cleanly.
+        $productsIndex = $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.products.index'));
+        $productsIndex->assertStatus(200);
+        $productsIndex->assertSee(route('admin.ecommerce.combos.edit', $comboProduct), false);
+        $productsIndex->assertDontSee(route('admin.ecommerce.products.edit', $comboProduct), false);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.edit', $comboProduct))
+            ->assertRedirect(route('admin.ecommerce.combos.edit', $comboProduct));
     }
 
     /**

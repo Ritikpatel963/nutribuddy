@@ -25,7 +25,7 @@
                                 <span style="font-family: 'Fredoka One', cursive; font-size: 1.3rem; color: var(--dk);">#{{ $return->return_number }}</span>
                                 <span class="status-badge {{ $return->status === 'completed' ? 's-delivered' : ($return->status === 'rejected' ? 's-cancelled' : 's-pending') }}"
                                     style="font-size: 0.75rem; padding: 6px 14px; border-radius: 50px; font-weight: 800; letter-spacing: 0.5px; display: inline-flex; align-items: center; gap: 6px;">
-                                    {{ strtoupper($return->status) }}
+                                    {{ strtoupper(\App\Support\OrderFlow::returnStatusLabel($return->status)) }}
                                 </span>
                             </div>
                             <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -56,14 +56,17 @@
                                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
                                     @php
                                         $stages = [
-                                            'pending' => ['name' => 'Pickup Scheduled', 'color' => '#fff3cd'],
-                                            'approved' => ['name' => 'Pickup Done', 'color' => '#d1e7dd'],
+                                            'pending' => ['name' => 'Requested', 'color' => '#fff3cd'],
+                                            'approved' => ['name' => 'Approved', 'color' => '#d1fae5'],
+                                            'pickup_scheduled' => ['name' => 'Pickup Scheduled', 'color' => '#fef3c7'],
+                                            'pickup_done' => ['name' => 'Pickup Done', 'color' => '#e0f2fe'],
                                             'in_transit' => ['name' => 'In Transit', 'color' => '#cfe2ff'],
-                                            'received' => ['name' => 'Product Received', 'color' => '#e2e3e5'],
+                                            'product_received' => ['name' => 'Product Received', 'color' => '#e2e3e5'],
                                             'completed' => ['name' => 'Refund Processed', 'color' => '#d1e7dd'],
                                         ];
-                                        $stageOrder = ['pending', 'approved', 'in_transit', 'received', 'completed'];
-                                        $currentIndex = array_search($return->status, $stageOrder);
+                                        $stageOrder = ['pending', 'approved', 'pickup_scheduled', 'pickup_done', 'in_transit', 'product_received', 'completed'];
+                                        $normalizedStage = $return->status === 'received' ? 'product_received' : $return->status;
+                                        $currentIndex = array_search($normalizedStage, $stageOrder);
                                     @endphp
                                     
                                     @foreach($stageOrder as $index => $stage)
@@ -79,8 +82,10 @@
                                                     @switch($stage)
                                                         @case('pending')<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />@break
                                                         @case('approved')<circle cx="12" cy="12" r="9" /><path d="m7.5 12.5 3 3 6-7" />@break
+                                                        @case('pickup_scheduled')<rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />@break
+                                                        @case('pickup_done')<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m9 12 2 2 4-4" />@break
                                                         @case('in_transit')<path d="M10 17h4V5H2v12h3" /><path d="M20 17h2v-3.3a4 4 0 0 0-1.2-2.9L19 9h-5" /><circle cx="7.5" cy="17.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" />@break
-                                                        @case('received')<path d="m3 7 9-4 9 4-9 4-9-4Z" /><path d="M3 7v10l9 4 9-4V7M12 11v10" />@break
+                                                        @case('product_received')<path d="m3 7 9-4 9 4-9 4-9-4Z" /><path d="M3 7v10l9 4 9-4V7M12 11v10" />@break
                                                         @case('completed')<rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18" />@break
                                                     @endswitch
                                                 </svg>

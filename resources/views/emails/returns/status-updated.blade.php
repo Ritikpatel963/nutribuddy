@@ -1,12 +1,15 @@
 @extends('emails.layout')
 
 @section('title', 'Return Update — Return #' . $orderReturn->return_number)
-@section('preheader', 'Your return request status is now ' . strtoupper($orderReturn->status))
+@section('preheader', 'Your return request status is now ' . strtoupper(\App\Support\OrderFlow::returnStatusLabel($orderReturn->status)))
 
 @section('hero')
     @php
+        $statusLabel = strtoupper(\App\Support\OrderFlow::returnStatusLabel($orderReturn->status));
         $badgeColor = match($orderReturn->status) {
-            'approved' => '#10b981',
+            'approved', 'pickup_done', 'product_received' => '#10b981',
+            'pickup_scheduled' => '#f59e0b',
+            'in_transit' => '#3b82f6',
             'rejected' => '#ef4444',
             'completed' => '#00bfff',
             default => '#7c3aed'
@@ -19,7 +22,7 @@
         Return #{{ $orderReturn->return_number }}
     </h1>
     <div style="display: inline-block; padding: 6px 16px; border-radius: 20px; background-color: {{ $badgeColor }}; color: #ffffff; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px;">
-        {{ strtoupper($orderReturn->status) }}
+        {{ $statusLabel }}
     </div>
 @endsection
 
@@ -28,7 +31,7 @@
         Hello <strong>{{ $orderReturn->order?->customer_name ?? 'Customer' }}</strong>,
     </p>
     <p style="margin: 0 0 20px; color: #555166; line-height: 1.7;">
-        Your return request for order <strong>#{{ $orderReturn->order?->order_number }}</strong> has been updated to <strong>{{ strtoupper($orderReturn->status) }}</strong>.
+        Your return request for order <strong>#{{ $orderReturn->order?->order_number }}</strong> has been updated to <strong>{{ $statusLabel }}</strong>.
     </p>
 
     <!-- STATUS CARD -->
@@ -40,7 +43,7 @@
             </tr>
             <tr>
                 <td style="padding: 5px 0; color: #6b6b80;">Status:</td>
-                <td style="padding: 5px 0; font-weight: 800; color: {{ $badgeColor }};">{{ strtoupper($orderReturn->status) }}</td>
+                <td style="padding: 5px 0; font-weight: 800; color: {{ $badgeColor }};">{{ $statusLabel }}</td>
             </tr>
             @if($orderReturn->admin_note)
                 <tr>

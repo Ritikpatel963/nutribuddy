@@ -41,10 +41,11 @@
                                 <td><span class="fw-bold text-primary-600">INR
                                         {{ number_format((float) $variant->price, 2) }}</span></td>
                                 <td>
+                                    @php $variantStock = $variant->combined_batch_stock; @endphp
                                     <div class="d-flex flex-column">
                                         <span
-                                            class="text-sm fw-bold {{ ($variant->inventory?->stock_qty ?? 0) > 5 ? 'text-success-main' : 'text-danger-main' }}">
-                                            Batch Stock: {{ $variant->inventory?->stock_qty ?? 0 }}
+                                            class="text-sm fw-bold {{ $variantStock > 5 ? 'text-success-main' : 'text-danger-main' }}">
+                                            Batch Stock: {{ $variantStock }}
                                         </span>
                                         <small class="text-secondary-light">
                                             {{ $variant->active_batches_count }} active batch(es) ·
@@ -74,10 +75,9 @@
                                             data-attributes='{{ $variant->attributes ? json_encode($variant->attributes) : "" }}'
                                             data-is_default="{{ $variant->is_default }}"
                                             data-is_active="{{ $variant->is_active }}"
-                                            data-stock_qty="{{ $variant->inventory?->stock_qty ?? 0 }}"
+                                            data-stock_qty="{{ $variantStock }}"
                                             data-low_stock_threshold="{{ $variant->inventory?->low_stock_threshold ?? 5 }}"
                                             data-track_stock="{{ $variant->inventory?->track_stock ?? 1 }}"
-                                            data-is_in_stock="{{ $variant->inventory?->is_in_stock ?? 1 }}"
                                             data-action="{{ route('admin.ecommerce.variants.update', $variant) }}">
                                             <iconify-icon icon="lucide:edit"></iconify-icon> Edit
                                         </button>
@@ -232,7 +232,6 @@
                     const stockQty = button.getAttribute('data-stock_qty');
                     const lowStockThreshold = button.getAttribute('data-low_stock_threshold');
                     const trackStock = button.getAttribute('data-track_stock');
-                    const isInStock = button.getAttribute('data-is_in_stock');
 
                     // Update the modal's content.
                     const form = editModal.querySelector('#editVariantForm');

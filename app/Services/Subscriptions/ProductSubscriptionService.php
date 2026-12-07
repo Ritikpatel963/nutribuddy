@@ -3,7 +3,6 @@
 namespace App\Services\Subscriptions;
 
 use App\Models\CustomerAddress;
-use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductSubscription;
@@ -14,6 +13,7 @@ use App\Models\User;
 use App\Services\Payments\CashfreeSubscriptionService;
 use App\Services\PricingService;
 use App\Services\ProductSubscriptionFulfillmentService;
+use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -106,11 +106,8 @@ class ProductSubscriptionService
 
         $calculation = $plan->calculateTotal((float) ($variant->display_compare_price ?: $variant->display_price));
 
-        $inStock = true;
-        if ($variant->inventory && $variant->inventory->track_stock) {
-            $available = max(0, (int) $variant->inventory->stock_qty - (int) $variant->inventory->reserved_qty);
-            $inStock = $available >= 1;
-        }
+        $available = app(StockService::class)->availableQuantityForProduct($product, $variant);
+        $inStock = $available === null || $available >= 1;
 
         return [
             'plan' => $plan,
@@ -143,19 +140,17 @@ class ProductSubscriptionService
         $product = $variant->product;
 
         [$subscription, $address, $month1Charge] = DB::transaction(function () use ($user, $plan, $variant, $product, $validated) {
-            $inventory = Inventory::query()
-                ->where('product_id', $product->id)
-                ->where('product_variant_id', $variant->id)
-                ->lockForUpdate()
-                ->first();
+            $stockService = app(StockService::class);
+            if ($product->is_combo) {
+                $available = $stockService->availableQuantityForProduct($product, $variant);
+            } else {
+                $available = $stockService->availableQuantityForSku((int) $product->id, (int) $variant->id, true);
+            }
 
-            if ($inventory && $inventory->track_stock) {
-                $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
-                if ($available < 1) {
-                    throw ValidationException::withMessages([
-                        'variant_id' => ['Selected variant is currently out of stock for subscription.'],
-                    ]);
-                }
+            if ($available !== null && $available < 1) {
+                throw ValidationException::withMessages([
+                    'variant_id' => ['Selected variant is currently out of stock for subscription.'],
+                ]);
             }
 
             $address = $this->resolveOrCreateAddress($user, $validated);
@@ -180,7 +175,7 @@ class ProductSubscriptionService
                 'country' => $address->country ?? 'India',
             ];
 
-            $subRef = 'PSUB_' . strtoupper(Str::random(12));
+            $subRef = 'PSUB_'.strtoupper(Str::random(12));
             $month1Pricing = $this->pricingService->calculateSubscriptionCharge(
                 $product,
                 (float) $plan->month_1_price,
@@ -237,7 +232,7 @@ class ProductSubscriptionService
             $customerEmail = $user->email ?: trim((string) ($validated['customer_email'] ?? ''));
 
             $customerDetails = array_filter([
-                'customer_id' => 'user_' . $user->id,
+                'customer_id' => 'user_'.$user->id,
                 'customer_name' => $address->full_name ?: ($user->name ?: 'Customer'),
                 'customer_email' => $customerEmail !== '' ? $customerEmail : null,
                 'customer_phone' => $customerPhone,
@@ -251,7 +246,7 @@ class ProductSubscriptionService
                 'customer_details' => $customerDetails,
                 'first_charge' => (float) $month1Charge['grand_total'],
                 'subscription_meta' => [
-                    'return_url' => route('subscribe.return') . '?sub_ref=' . $subscription->cf_sub_reference,
+                    'return_url' => route('subscribe.return').'?sub_ref='.$subscription->cf_sub_reference,
                     'notify_url' => route('webhooks.cashfree.product-subscription'),
                     'notification_details' => [
                         'notification_modes' => $customerEmail !== '' ? ['EMAIL', 'SMS'] : ['SMS'],
@@ -408,7 +403,7 @@ class ProductSubscriptionService
 
             foreach ($payments as $index => $paidPayment) {
                 $cycle = (int) ($paidPayment['cycle'] ?? $paidPayment['payment_cycle'] ?? ($index + 1));
-                $cfPaymentId = (string) ($paidPayment['cf_payment_id'] ?? $paidPayment['payment_id'] ?? ('CF_SUB_' . $cycle));
+                $cfPaymentId = (string) ($paidPayment['cf_payment_id'] ?? $paidPayment['payment_id'] ?? ('CF_SUB_'.$cycle));
                 $defaultGross = $this->pricingService->calculateSubscriptionCharge(
                     $subscription->product,
                     $cycle === 1 ? (float) $subscription->month_1_price : (float) $subscription->recurring_price,

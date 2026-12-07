@@ -100,8 +100,17 @@
                                         @else
                                             <span class="badge bg-danger-100 text-danger-600 w-fit">Inactive</span>
                                         @endif
-                                        <small class="text-xs {{ ($product->inventory?->stock_qty ?? 0) > 10 ? 'text-success-main' : 'text-danger-main' }} fw-bold">
-                                            Stock: {{ $product->inventory?->stock_qty ?? 0 }}
+                                        @php
+                                            $productLiveStock = $product->liveSellableStock();
+                                        @endphp
+                                        <small class="text-xs {{ ($productLiveStock === null || $productLiveStock > 10) ? 'text-success-main' : 'text-danger-main' }} fw-bold">
+                                            @if($product->is_combo)
+                                                Combo Stock: {{ $productLiveStock !== null ? number_format($productLiveStock) : 'Unlimited' }}
+                                            @elseif($productLiveStock === null)
+                                                Stock: Untracked
+                                            @else
+                                                Stock: {{ number_format($productLiveStock) }}
+                                            @endif
                                         </small>
                                         @if(!$product->is_combo)
                                             <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="text-xs text-primary-600 text-decoration-underline">
@@ -121,7 +130,7 @@
                                           class="btn btn-sm btn-outline-secondary radius-8 d-inline-flex align-items-center gap-1" title="Preview at phone width">
                                           <iconify-icon icon="lucide:smartphone"></iconify-icon> Mobile
                                         </a>
-                                        <a href="{{ route('admin.ecommerce.products.edit', $product) }}" class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1">
+                                        <a href="{{ $product->is_combo ? route('admin.ecommerce.combos.edit', $product) : route('admin.ecommerce.products.edit', $product) }}" class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1">
                                             <iconify-icon icon="lucide:edit"></iconify-icon> Edit
                                         </a>
                                         <form method="POST" action="{{ route('admin.ecommerce.products.destroy', $product) }}" class="d-inline">
