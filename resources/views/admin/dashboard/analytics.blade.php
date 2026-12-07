@@ -194,6 +194,22 @@ SCRIPT;
 
     <div class="nb-analytics">
         <form method="GET" action="{{ route('admin.analytics') }}" class="nb-filter-bar mb-24">
+            <div class="nb-seg" role="group" aria-label="Quick date presets">
+                @foreach ([
+                    'all' => 'All Time',
+                    '30d' => '30D',
+                    '90d' => '90D',
+                    '1y' => '1Y',
+                    'this_month' => 'This Month',
+                ] as $presetKey => $presetLabel)
+                    <a href="{{ route('admin.analytics', array_filter(['preset' => $presetKey, 'product_id' => $filters['product_id'], 'segment' => $filters['segment'] !== 'all' ? $filters['segment'] : null])) }}"
+                       class="text-decoration-none {{ ($filters['preset'] ?? 'all') === $presetKey ? 'active' : '' }}"
+                       style="display:inline-flex;align-items:center;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:700;color:{{ ($filters['preset'] ?? 'all') === $presetKey ? '#2f5d3a' : '#5f6a61' }};background:{{ ($filters['preset'] ?? 'all') === $presetKey ? '#fff' : 'transparent' }};">
+                        {{ $presetLabel }}
+                    </a>
+                @endforeach
+            </div>
+
             <span class="text-sm fw-bold text-secondary-light">Range</span>
             <input type="date" name="start_date" class="form-control nb-date-input" value="{{ $filters['start_date'] }}">
             <span class="text-secondary-light">to</span>
@@ -247,11 +263,11 @@ SCRIPT;
                 </div>
             </div>
             <div class="col-xxl-3 col-sm-6">
-                <div class="card nb-kpi h-100">
+                <div class="card nb-kpi h-100" style="border-left-color: #c1452b;">
                     <div class="card-body p-20">
                         <div class="nb-kpi-label">Returns</div>
                         <div class="nb-kpi-value">{{ number_format($summary['returns'] ?? 0) }}</div>
-                        <div class="nb-kpi-note">{{ number_format($summary['return_rate'] ?? 0, 2) }}% rate - Rs. {{ number_format($summary['refunds'] ?? 0, 0) }} refund</div>
+                        <div class="nb-kpi-note">{{ number_format($summary['return_rate'] ?? 0, 2) }}% rate - Rs. {{ number_format($summary['refunds'] ?? 0, 0) }} approved refund</div>
                     </div>
                 </div>
             </div>
@@ -412,19 +428,63 @@ SCRIPT;
                         <div class="nb-section-title">
                             <div>
                                 <h6 class="mb-2 fw-bold">Return Analytics</h6>
-                                <p class="text-sm text-secondary-light mb-0">Return status and top reasons</p>
+                                <p class="text-sm text-secondary-light mb-0">Return statuses, top reasons &amp; returned SKUs</p>
+                            </div>
+                            @canany(['view orders', 'manage orders'])
+                                <a href="{{ route('admin.ecommerce.order-returns.index') }}" class="btn btn-sm btn-outline-secondary">
+                                    Manage Returns
+                                </a>
+                            @endcanany
+                        </div>
+
+                        <div class="row g-2 mb-16">
+                            <div class="col-4">
+                                <div class="p-10 rounded-3 border bg-light-soft">
+                                    <div class="text-xs text-secondary-light fw-bold">Pending</div>
+                                    <div class="fw-bold text-warning-600">{{ number_format($summary['pending_returns'] ?? 0) }}</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-10 rounded-3 border bg-light-soft">
+                                    <div class="text-xs text-secondary-light fw-bold">Approved Refunds</div>
+                                    <div class="fw-bold text-success-600">Rs. {{ number_format($summary['refunds'] ?? 0, 0) }}</div>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-10 rounded-3 border bg-light-soft">
+                                    <div class="text-xs text-secondary-light fw-bold">Rejected</div>
+                                    <div class="fw-bold text-danger-600">{{ number_format($summary['rejected_returns'] ?? 0) }}</div>
+                                </div>
                             </div>
                         </div>
+
                         <div class="row gy-4">
                             <div class="col-lg-6">
                                 <p class="text-xs text-secondary-light fw-bold mb-8">RETURN STATUS</p>
                                 @forelse ($returnRows as $row)
+                                    @php
+                                        $retStatusClass = match ($row['key'] ?? strtolower($row['status'])) {
+                                            'completed' => 'success',
+                                            'approved' => 'info',
+                                            'rejected' => 'danger',
+                                            default => 'warning',
+                                        };
+                                    @endphp
                                     <div class="d-flex align-items-center justify-content-between py-8 border-bottom">
-                                        <span class="text-sm fw-bold">{{ $row['status'] }}</span>
-                                        <span class="text-sm">{{ number_format($row['returns']) }} - Rs. {{ number_format($row['refund'], 0) }}</span>
+                                        <span class="badge bg-{{ $retStatusClass }}-100 text-{{ $retStatusClass }}-600 fw-semibold">{{ $row['status'] }}</span>
+                                        <span class="text-sm fw-medium">{{ number_format($row['returns']) }} · Rs. {{ number_format($row['refund'], 0) }}</span>
                                     </div>
                                 @empty
-                                    <div class="text-sm text-secondary-light">No returns found.</div>
+                                    <div class="text-sm text-secondary-light">
+                                        No returns found in this range.
+                                        @if (($summary['all_time_returns'] ?? 0) > 0)
+                                            <div class="mt-2">
+                                                <a href="{{ route('admin.analytics', ['preset' => 'all']) }}" class="text-primary-600 fw-semibold text-decoration-underline">
+                                                    View {{ number_format($summary['all_time_returns']) }} all-time return(s)
+                                                </a>
+                                            </div>
+                                        @endif
+                                    </div>
                                 @endforelse
                             </div>
                             <div class="col-lg-6">
@@ -432,16 +492,32 @@ SCRIPT;
                                 @forelse ($returnReasonRows as $row)
                                     <div class="py-8 border-bottom">
                                         <div class="d-flex align-items-center justify-content-between gap-2">
-                                            <span class="text-sm fw-bold">{{ $row['reason'] }}</span>
-                                            <span class="text-sm">{{ number_format($row['returns']) }}</span>
+                                            <span class="text-sm fw-bold text-truncate">{{ $row['reason'] }}</span>
+                                            <span class="badge bg-light text-dark border">{{ number_format($row['returns']) }}</span>
                                         </div>
-                                        <div class="text-xs text-secondary-light">Refund Rs. {{ number_format($row['refund'], 0) }}</div>
+                                        <div class="text-xs text-secondary-light">
+                                            Approved Rs. {{ number_format($row['refund'], 0) }}
+                                            @if (($row['requested'] ?? 0) > $row['refund'])
+                                                · Requested Rs. {{ number_format($row['requested'], 0) }}
+                                            @endif
+                                        </div>
                                     </div>
                                 @empty
                                     <div class="text-sm text-secondary-light">No return reasons found.</div>
                                 @endforelse
                             </div>
                         </div>
+
+                        @if (($returnedProductRows ?? collect())->isNotEmpty())
+                            <hr class="my-16">
+                            <p class="text-xs text-secondary-light fw-bold mb-8">MOST RETURNED ITEMS</p>
+                            @foreach ($returnedProductRows as $itemRow)
+                                <div class="d-flex align-items-center justify-content-between py-6 border-bottom">
+                                    <span class="text-sm fw-medium text-truncate me-2">{{ $itemRow['product'] }}</span>
+                                    <span class="text-xs text-secondary-light flex-shrink-0">{{ number_format($itemRow['quantity']) }} unit(s) · Rs. {{ number_format($itemRow['value'], 0) }}</span>
+                                </div>
+                            @endforeach
+                        @endif
                     </div>
                 </div>
             </div>

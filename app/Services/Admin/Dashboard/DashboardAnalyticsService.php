@@ -22,23 +22,7 @@ class DashboardAnalyticsService
     ];
     public function build(): array
     {
-        $request = request();
-        $startDate = $request->filled('start_date')
-            ? Carbon::parse($request->get('start_date'))->startOfDay()
-            : now()->startOfMonth();
-        $endDate = $request->filled('end_date')
-            ? Carbon::parse($request->get('end_date'))->endOfDay()
-            : now()->endOfDay();
-
-        if ($startDate->gt($endDate)) {
-            [$startDate, $endDate] = [$endDate->copy()->startOfDay(), $startDate->copy()->endOfDay()];
-        }
-
-        $productId = $request->filled('product_id') ? (int) $request->get('product_id') : null;
-        $segment = $request->get('segment', 'all');
-        if (! in_array($segment, ['all', 'new', 'returning', 'subscribers'], true)) {
-            $segment = 'all';
-        }
+        [$startDate, $endDate, $preset, $productId, $segment] = $this->resolveFilters();
 
         $ordersQuery = $this->analyticsOrdersQuery($startDate, $endDate, $productId, $segment);
         $allOrdersQuery = $this->analyticsOrdersQuery($startDate, $endDate, $productId, $segment, false);
@@ -155,15 +139,34 @@ class DashboardAnalyticsService
                 'status' => ucfirst(str_replace('_', ' ', (string) $row->payment_label)), 'orders' => (int) $row->orders, 'amount' => (float) $row->amount,
             ])->values();
 
-        $returnQuery = OrderReturn::with('order')
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->whereHas('order', function ($query) use ($startDate, $endDate, $productId, $segment) {
-                $this->applyAnalyticsOrderFilters($query, $startDate, $endDate, $productId, $segment, false);
+        $returnQuery = OrderReturn::with(['order', 'items.orderItem'])
+            ->whereBetween('created_at', [$startDate, $endDate]);
+
+        if ($productId) {
+            $returnQuery->where(function (Builder $query) use ($productId) {
+                $query->whereHas('items.orderItem', fn (Builder $itemQuery) => $itemQuery->where('product_id', $productId))
+                    ->orWhere(function (Builder $legacyQuery) use ($productId) {
+                        $legacyQuery->whereDoesntHave('items')
+                            ->whereHas('order.items', fn (Builder $orderItemQuery) => $orderItemQuery->where('product_id', $productId));
+                    });
             });
+        }
+
+        if ($segment !== 'all') {
+            $returnQuery->whereHas('order', function (Builder $query) use ($startDate, $segment) {
+                $this->applyAnalyticsOrderSegmentFilter($query, $startDate, $segment);
+            });
+        }
 
         $returns = $returnQuery->get();
-        $returnRows = $returns->groupBy(fn ($return) => $return->status ?: 'unknown')
+        $approvedRefunds = (float) $returns->whereIn('status', ['approved', 'completed'])->sum('refund_amount');
+        $requestedRefunds = (float) $returns->sum('refund_amount');
+        $pendingReturnCount = $returns->where('status', 'pending')->count();
+        $rejectedReturnCount = $returns->where('status', 'rejected')->count();
+
+        $returnRows = $returns->groupBy(fn ($return) => strtolower((string) ($return->status ?: 'unknown')))
             ->map(fn ($rows, $status) => [
+                'key' => $status,
                 'status' => ucfirst(str_replace('_', ' ', (string) $status)),
                 'returns' => $rows->count(),
                 'refund' => (float) $rows->sum('refund_amount'),
@@ -171,20 +174,52 @@ class DashboardAnalyticsService
             ->sortByDesc('returns')
             ->values();
 
-        $returnReasonRows = $returns->groupBy(fn ($return) => $return->reason ?: 'Not specified')
+        $returnReasonRows = $returns->groupBy(function ($return): string {
+            $raw = trim((string) $return->reason);
+            if ($raw === '') {
+                return 'Not specified';
+            }
+
+            $base = trim(explode(':', $raw, 2)[0]);
+
+            return $base !== '' ? $base : $raw;
+        })
             ->map(fn ($rows, $reason) => [
                 'reason' => $reason,
                 'returns' => $rows->count(),
-                'refund' => (float) $rows->sum('refund_amount'),
+                'refund' => (float) $rows->whereIn('status', ['approved', 'completed'])->sum('refund_amount'),
+                'requested' => (float) $rows->sum('refund_amount'),
             ])
             ->sortByDesc('returns')
             ->take(8)
+            ->values();
+
+        $returnedProductRows = $returns->flatMap(function (OrderReturn $return) use ($productId) {
+            return $return->items
+                ->filter(fn ($item) => ! $productId || (int) ($item->orderItem?->product_id ?? 0) === $productId)
+                ->map(fn ($item) => [
+                    'product' => $item->product_name ?: ($item->orderItem?->product_name ?? 'Unknown Product'),
+                    'quantity' => (int) $item->quantity,
+                    'value' => (float) $item->line_total,
+                    'return_id' => $return->id,
+                ]);
+        })
+            ->groupBy('product')
+            ->map(fn ($rows, $product) => [
+                'product' => $product,
+                'returns' => $rows->pluck('return_id')->unique()->count(),
+                'quantity' => (int) $rows->sum('quantity'),
+                'value' => (float) $rows->sum('value'),
+            ])
+            ->sortByDesc('quantity')
+            ->take(5)
             ->values();
 
         return [
             'filters' => [
                 'start_date' => $startDate->toDateString(),
                 'end_date' => $endDate->toDateString(),
+                'preset' => $preset,
                 'product_id' => $productId,
                 'segment' => $segment,
             ],
@@ -206,7 +241,11 @@ class DashboardAnalyticsService
                 'discount' => $totalDiscount,
                 'shipping' => $totalShipping,
                 'returns' => $returns->count(),
-                'refunds' => (float) $returns->sum('refund_amount'),
+                'all_time_returns' => OrderReturn::count(),
+                'refunds' => $approvedRefunds,
+                'requested_refunds' => $requestedRefunds,
+                'pending_returns' => $pendingReturnCount,
+                'rejected_returns' => $rejectedReturnCount,
                 'return_rate' => $allOrderCount > 0 ? round(($returns->count() / $allOrderCount) * 100, 2) : 0,
             ],
             'productRows' => $productRows,
@@ -216,18 +255,15 @@ class DashboardAnalyticsService
             'shipmentRows' => [],
             'returnRows' => $returnRows,
             'returnReasonRows' => $returnReasonRows,
+            'returnedProductRows' => $returnedProductRows,
         ];
     }
 
     /** Return one analytics table page using database aggregates and bounded results. */
     public function table(string $table): array
     {
+        [$startDate, $endDate, , $productId, $segment] = $this->resolveFilters();
         $request = request();
-        $startDate = $request->filled('start_date') ? Carbon::parse($request->get('start_date'))->startOfDay() : now()->startOfMonth();
-        $endDate = $request->filled('end_date') ? Carbon::parse($request->get('end_date'))->endOfDay() : now()->endOfDay();
-        if ($startDate->gt($endDate)) [$startDate, $endDate] = [$endDate->copy()->startOfDay(), $startDate->copy()->endOfDay()];
-        $productId = $request->filled('product_id') ? (int) $request->get('product_id') : null;
-        $segment = in_array($request->get('segment', 'all'), ['all', 'new', 'returning', 'subscribers'], true) ? $request->get('segment', 'all') : 'all';
         $start = max(0, (int) $request->get('start', 0));
         $length = min(100, max(1, (int) $request->get('length', 10)));
         $search = trim((string) data_get($request->all(), 'search.value', ''));
@@ -276,6 +312,67 @@ class DashboardAnalyticsService
         return ['draw' => (int) $request->get('draw', 1), 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => $rows];
     }
 
+    /**
+     * Resolve analytics date range and filter parameters consistently across cards and AJAX tables.
+     *
+     * @return array{0: Carbon, 1: Carbon, 2: string, 3: int|null, 4: string}
+     */
+    private function resolveFilters(): array
+    {
+        $request = request();
+        $preset = (string) $request->get('preset', '');
+        $hasExplicitDates = $request->filled('start_date') || $request->filled('end_date');
+
+        if (! $hasExplicitDates && $preset === '') {
+            $preset = 'all';
+        }
+
+        if ($preset !== '' && in_array($preset, ['all', 'this_month', '30d', '90d', '1y'], true) && ! $hasExplicitDates) {
+            $endDate = now()->endOfDay();
+            $startDate = match ($preset) {
+                'this_month' => now()->startOfMonth(),
+                '30d' => now()->subDays(29)->startOfDay(),
+                '90d' => now()->subDays(89)->startOfDay(),
+                '1y' => now()->subDays(364)->startOfDay(),
+                default => $this->earliestRecordDate(),
+            };
+        } else {
+            $preset = $hasExplicitDates ? 'custom' : 'all';
+            $startDate = $request->filled('start_date')
+                ? Carbon::parse($request->get('start_date'))->startOfDay()
+                : $this->earliestRecordDate();
+            $endDate = $request->filled('end_date')
+                ? Carbon::parse($request->get('end_date'))->endOfDay()
+                : now()->endOfDay();
+        }
+
+        if ($startDate->gt($endDate)) {
+            [$startDate, $endDate] = [$endDate->copy()->startOfDay(), $startDate->copy()->endOfDay()];
+        }
+
+        $productId = $request->filled('product_id') ? (int) $request->get('product_id') : null;
+        $segment = (string) $request->get('segment', 'all');
+        if (! in_array($segment, ['all', 'new', 'returning', 'subscribers'], true)) {
+            $segment = 'all';
+        }
+
+        return [$startDate, $endDate, $preset, $productId, $segment];
+    }
+
+    private function earliestRecordDate(): Carbon
+    {
+        $dates = array_filter([
+            Order::min('created_at'),
+            OrderReturn::min('created_at'),
+        ]);
+
+        if ($dates === []) {
+            return now()->startOfMonth();
+        }
+
+        return Carbon::parse(min($dates))->startOfDay();
+    }
+
     private function analyticsOrdersQuery(Carbon $startDate, Carbon $endDate, ?int $productId, string $segment, bool $paidOnly = true): Builder
     {
         $query = Order::query();
@@ -297,12 +394,20 @@ class DashboardAnalyticsService
             $query->whereHas('items', fn ($itemQuery) => $itemQuery->where('product_id', $productId));
         }
 
+        $this->applyAnalyticsOrderSegmentFilter($query, $startDate, $segment);
+    }
+
+    private function applyAnalyticsOrderSegmentFilter(Builder $query, Carbon $startDate, string $segment): void
+    {
         if ($segment === 'new') {
             $query->whereDoesntHave('user.orders', fn ($orderQuery) => $orderQuery->where('created_at', '<', $startDate));
         } elseif ($segment === 'returning') {
             $query->whereHas('user.orders', fn ($orderQuery) => $orderQuery->where('created_at', '<', $startDate));
         } elseif ($segment === 'subscribers') {
-            $query->whereRaw('1 = 0');
+            $query->whereHas('user', function (Builder $userQuery) {
+                $userQuery->whereHas('productSubscriptions')
+                    ->orWhereHas('dietSubscriptions');
+            });
         }
     }
 
