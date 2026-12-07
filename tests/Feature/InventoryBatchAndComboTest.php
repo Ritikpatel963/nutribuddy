@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\CustomerAddress;
 use App\Models\Inventory;
 use App\Models\InventoryBatch;
+use App\Models\ManufacturingBatch;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemBatchAllocation;
@@ -15,12 +16,14 @@ use App\Models\OrderReturnItem;
 use App\Models\Product;
 use App\Models\ProductComboItem;
 use App\Models\ProductVariant;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\InventoryBatchService;
 use App\Services\Shipping\ShipmentService;
+use App\Support\StorefrontCache;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -447,7 +450,7 @@ class InventoryBatchAndComboTest extends TestCase
     public function test_combo_product_with_zero_wrapper_stock_validates_cross_cart_demand_deducts_children_and_allocates_batches(): void
     {
         $this->withoutMiddleware(ValidateCsrfToken::class);
-        \App\Models\Setting::set('cod_otp_enabled', '0');
+        Setting::set('cod_otp_enabled', '0');
         $admin = $this->makeAdminWithPermissions(['view products', 'manage products', 'view orders', 'manage orders']);
         $customer = User::factory()->create(['is_active' => true]);
         $address = CustomerAddress::create([
@@ -666,7 +669,7 @@ class InventoryBatchAndComboTest extends TestCase
             ])
             ->assertRedirect();
 
-        $master = \App\Models\ManufacturingBatch::where('batch_no', 'NB-LOT-DEC-01')->firstOrFail();
+        $master = ManufacturingBatch::where('batch_no', 'NB-LOT-DEC-01')->firstOrFail();
         $this->assertSame(2, $master->items()->count());
         $this->assertSame(25, (int) $varA->inventory->fresh()->stock_qty);
         $this->assertSame(40, (int) $invB->fresh()->stock_qty);
@@ -749,5 +752,185 @@ class InventoryBatchAndComboTest extends TestCase
             ->assertSee('Multi Batch Vitamin Updated')
             ->assertSee('Probiotic Gummies')
             ->assertSee('Sleep Melatonin');
+    }
+
+    public function test_simple_and_variable_products_sync_parent_aggregate_invalidate_home_cache_and_exclude_expired_batches_on_storefront(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $admin = $this->makeAdminWithPermissions(['view products', 'manage products', 'view inventory', 'manage inventory']);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $category = Category::factory()->create(['is_active' => true]);
+
+        // 1. Create a simple product via Admin endpoint (creates parent Inventory(null) + simple default variant Inventory(V)).
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.ecommerce.products.store'), [
+                'name' => 'Unified Simple Gummies',
+                'product_type' => 'simple',
+                'category_id' => $category->id,
+                'base_price' => 499,
+                'track_stock' => 1,
+                'is_active' => 1,
+            ])
+            ->assertRedirect(route('admin.ecommerce.products.index'));
+
+        $product = Product::where('name', 'Unified Simple Gummies')->firstOrFail();
+        $variant = $product->variants()->firstOrFail();
+
+        // Warm storefront homepage cache BEFORE adding any batch (cached with 0 stock).
+        Cache::put(StorefrontCache::HOME_PAGE_DATA, ['stale' => true], now()->addMinutes(5));
+
+        // 2. Add two unexpired active batches (20 + 15) and one already-expired batch (50, must be excluded!).
+        $batchService = app(InventoryBatchService::class);
+        $batchService->createBatch([
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'batch_no' => 'NB-UNI-01',
+            'mfg_date' => now()->subDays(20)->toDateString(),
+            'expiry_date' => now()->addMonths(6)->toDateString(),
+            'manufacturer_name' => 'NutriLabs',
+            'qty_received' => 20,
+        ], $admin->id);
+
+        $batchService->createBatch([
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'batch_no' => 'NB-UNI-02',
+            'mfg_date' => now()->subDays(10)->toDateString(),
+            'expiry_date' => now()->addMonths(9)->toDateString(),
+            'manufacturer_name' => 'NutriLabs',
+            'qty_received' => 15,
+        ], $admin->id);
+
+        $batchService->createBatch([
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'batch_no' => 'NB-UNI-EXP',
+            'mfg_date' => now()->subMonths(12)->toDateString(),
+            'expiry_date' => now()->subDays(2)->toDateString(),
+            'manufacturer_name' => 'NutriLabs',
+            'qty_received' => 50,
+        ], $admin->id);
+
+        // Cache MUST be invalidated automatically on batch mutations.
+        $this->assertFalse(Cache::has(StorefrontCache::HOME_PAGE_DATA));
+
+        // BOTH variant row and parent aggregate row (product_variant_id = null) MUST sync to 35!
+        $product->refresh();
+        $this->assertSame(35, (int) $variant->inventory->fresh()->stock_qty);
+        $this->assertSame(35, (int) $product->inventory->fresh()->stock_qty);
+        $this->assertTrue((bool) $product->inventory->fresh()->is_in_stock);
+        $this->assertSame(35, $product->fresh()->liveSellableStock());
+
+        // Admin products index & edit MUST show Stock: 35 (not 0).
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.index'))
+            ->assertOk()
+            ->assertSee('Stock: 35');
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.edit', $product))
+            ->assertOk()
+            ->assertSee('value="35"', false);
+
+        // Storefront PDP renders simpleAvailable=true & simpleStock=35 and allows Add to Cart even without variant_id.
+        $this->get(route('product.show', $product->slug))
+            ->assertOk()
+            ->assertSee('"simpleAvailable":true', false)
+            ->assertSee('"simpleStock":35', false)
+            ->assertDontSee('disabled>Out of Stock');
+
+        // Storefront index & home reflect available status cleanly.
+        $this->get(route('product'))
+            ->assertOk()
+            ->assertSee('Unified Simple Gummies');
+
+        $this->actingAs($customer)
+            ->postJson(route('user.cart.store'), [
+                'product_id' => $product->id,
+                'quantity' => 5,
+            ])
+            ->assertOk();
+
+        // Quarantining both unexpired batches leaves ONLY expired batch -> stock drops immediately to 0 everywhere!
+        InventoryBatch::whereIn('batch_no', ['NB-UNI-01', 'NB-UNI-02'])
+            ->get()
+            ->each(fn (InventoryBatch $b) => $batchService->toggleBatchStatus($b, false));
+
+        $this->assertSame(0, (int) $product->inventory->fresh()->stock_qty);
+        $this->assertSame(0, $product->fresh()->liveSellableStock());
+        $this->assertFalse($product->fresh()->isAvailableForPurchase());
+    }
+
+    public function test_combo_pack_availability_uses_child_component_batches_without_self_stock_blocking(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $admin = $this->makeAdminWithPermissions(['view products', 'manage products', 'view inventory', 'manage inventory']);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $category = Category::factory()->create(['is_active' => true]);
+
+        [$childProdA, $childVarA] = $this->createProductWithVariant('Combo Child Alpha', 0);
+        [$childProdB, $childVarB] = $this->createProductWithVariant('Combo Child Beta', 0);
+
+        $batchService = app(InventoryBatchService::class);
+        $batchService->createBatch([
+            'product_id' => $childProdA->id,
+            'product_variant_id' => $childVarA->id,
+            'batch_no' => 'CMB-A-01',
+            'mfg_date' => now()->subDays(10)->toDateString(),
+            'expiry_date' => now()->addMonths(8)->toDateString(),
+            'manufacturer_name' => 'NutriLabs',
+            'qty_received' => 10,
+        ], $admin->id);
+        $batchService->createBatch([
+            'product_id' => $childProdB->id,
+            'product_variant_id' => $childVarB->id,
+            'batch_no' => 'CMB-B-01',
+            'mfg_date' => now()->subDays(10)->toDateString(),
+            'expiry_date' => now()->addMonths(8)->toDateString(),
+            'manufacturer_name' => 'NutriLabs',
+            'qty_received' => 9,
+        ], $admin->id);
+
+        // Create combo pack via Admin endpoint (has 0 self-batches, 2x Child A + 1x Child B -> max 5 combos).
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.ecommerce.combos.store'), [
+                'name' => 'Super Wellness Duo Pack',
+                'product_type' => 'simple',
+                'category_id' => $category->id,
+                'base_price' => 899,
+                'is_active' => 1,
+                'combo_items' => [
+                    ['child_variant_id' => $childVarA->id, 'quantity' => 2],
+                    ['child_variant_id' => $childVarB->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertRedirect(route('admin.ecommerce.combos.index'));
+
+        $combo = Product::where('name', 'Super Wellness Duo Pack')->firstOrFail();
+
+        $this->assertFalse((bool) $combo->inventory->track_stock);
+        $this->assertSame(5, $combo->liveSellableStock());
+        $this->assertTrue($combo->isAvailableForPurchase());
+
+        // Storefront PDP & combo card must be purchasable (not blocked by dummy self-inventory = 0).
+        $this->get(route('product.show', $combo->slug))
+            ->assertOk()
+            ->assertSee('"simpleAvailable":true', false)
+            ->assertSee('"simpleStock":5', false);
+
+        // Customer can add up to 5 combos, and adding 6th is rejected cleanly.
+        $this->actingAs($customer)
+            ->postJson(route('user.cart.store'), [
+                'product_id' => $combo->id,
+                'quantity' => 5,
+            ])
+            ->assertOk();
+
+        $this->actingAs($customer)
+            ->postJson(route('user.cart.store'), [
+                'product_id' => $combo->id,
+                'quantity' => 1,
+            ])
+            ->assertStatus(422);
     }
 }

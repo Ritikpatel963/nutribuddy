@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Inventory extends Model
 {
@@ -35,9 +36,14 @@ class Inventory extends Model
         ];
     }
 
-    public function batches(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function batches(): HasMany
     {
-        return $this->hasMany(InventoryBatch::class, 'product_variant_id', 'product_variant_id');
+        return $this->hasMany(InventoryBatch::class, 'product_id', 'product_id')
+            ->when(
+                $this->product_variant_id !== null,
+                fn ($q) => $q->where('product_variant_id', $this->product_variant_id),
+                fn ($q) => $q->whereNull('product_variant_id')
+            );
     }
 
     public function product(): BelongsTo

@@ -11,8 +11,8 @@ use App\Http\Requests\Admin\Ecommerce\UpdateProductProblemSolutionRequest;
 use App\Http\Requests\Admin\Ecommerce\UpdateProductRequest;
 use App\Models\Attribute;
 use App\Models\Category;
-use App\Models\Product;
 use App\Models\Ingredient;
+use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\TaxRate;
@@ -28,7 +28,7 @@ class ProductController extends Controller
 
     public function index(Request $request): View
     {
-        $query = Product::with(['category', 'taxRate', 'variants', 'inventory', 'images']);
+        $query = Product::with(['category', 'taxRate', 'images'])->withLiveStock();
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
@@ -50,7 +50,7 @@ class ProductController extends Controller
 
     public function trash(Request $request): View
     {
-        $query = Product::onlyTrashed()->with(['category', 'taxRate', 'variants', 'inventory', 'images']);
+        $query = Product::onlyTrashed()->with(['category', 'taxRate', 'images'])->withLiveStock();
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
@@ -76,7 +76,7 @@ class ProductController extends Controller
             'taxRates' => TaxRate::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'rate']),
             'attributes' => Attribute::where('is_active', true)->orderBy('position')->orderBy('name')->get(),
             'availableIngredients' => Ingredient::with('category:id,name')->where('is_active', true)->orderBy('sort_order')->orderBy('main_heading')->get(['id', 'ingredient_category_id', 'main_heading', 'short_heading']),
-            'availableVariants' => ProductVariant::with(['product:id,name', 'inventory:id,product_variant_id,stock_qty'])
+            'availableVariants' => ProductVariant::with(['product:id,name'])->withLiveStock()
                 ->where('is_active', true)
                 ->get(),
         ]);
@@ -89,7 +89,15 @@ class ProductController extends Controller
 
     public function edit(Product $product, ProductContentService $content): View
     {
-        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients', 'variants.inventory', 'variants.batches.manufacturingBatch', 'inventory']);
+        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients', 'inventory']);
+        $product->loadSum(
+            ['batches as direct_valid_batch_qty' => fn ($q) => $q->whereNull('product_variant_id')->active()->notExpired()],
+            'qty_available'
+        );
+        $product->load([
+            'variants' => fn ($q) => $q->withLiveStock(),
+            'comboItems.childVariant' => fn ($q) => $q->withLiveStock(),
+        ]);
 
         return view('admin.ecommerce.products.edit', [
             'product' => $product,
@@ -98,7 +106,7 @@ class ProductController extends Controller
             'attributes' => Attribute::where('is_active', true)->orderBy('position')->orderBy('name')->get(),
             'availableIngredients' => Ingredient::with('category:id,name')->where('is_active', true)->orderBy('sort_order')->orderBy('main_heading')->get(['id', 'ingredient_category_id', 'main_heading', 'short_heading']),
             'problemSolutionDefaults' => $content->defaultProblemSolutionContent(),
-            'availableVariants' => ProductVariant::with(['product:id,name', 'inventory:id,product_variant_id,stock_qty'])
+            'availableVariants' => ProductVariant::with(['product:id,name'])->withLiveStock()
                 ->where('is_active', true)
                 ->get(),
         ]);

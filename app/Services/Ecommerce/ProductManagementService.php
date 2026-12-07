@@ -9,10 +9,11 @@ use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductComboItem;
 use App\Models\ProductImage;
 use App\Models\ProductSubscriptionPlan;
+use App\Services\InventoryBatchService;
 use App\Services\Payments\CashfreeSubscriptionService;
+use App\Support\StorefrontCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -30,9 +31,6 @@ class ProductManagementService
         $variations = $this->variants->normalizedVariations($validated['variations'] ?? []);
         $this->variants->validateVariationSkus($variations);
         $hasVariations = ! empty($variations);
-        $parentStockQty = $hasVariations
-            ? collect($variations)->sum(fn ($variation) => (int) ($variation['stock_qty'] ?? 0))
-            : (int) $request->input('stock_qty', 0);
 
         $validated['slug'] = $this->uniqueProductSlug($validated['name'], null, $validated['slug'] ?? null);
         $validated['sku'] = $this->variants->uniqueProductSku($validated['sku'] ?? null, $validated['name']);
@@ -78,8 +76,9 @@ class ProductManagementService
         unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
         $this->content->unsetTransformSectionFields($validated);
 
-        DB::transaction(function () use ($validated, $request, $hasVariations, $variations, $parentStockQty) {
+        DB::transaction(function () use ($validated, $request, $hasVariations, $variations) {
             $product = Product::create($validated);
+            $trackStock = ! $product->is_combo && (bool) ($request->track_stock ?? true);
             $this->syncProductIngredients($product, $request);
             $this->syncComboItems($product, $request);
             $this->syncSubscriptionPlans($product, $request);
@@ -102,20 +101,20 @@ class ProductManagementService
                 Inventory::create([
                     'product_id' => $product->id,
                     'product_variant_id' => $variant->id,
-                    'track_stock' => (bool) ($request->track_stock ?? true),
+                    'track_stock' => $trackStock,
                     'is_batch_tracked' => true,
                     'stock_qty' => 0,
-                    'is_in_stock' => false,
+                    'is_in_stock' => $product->is_combo || ! $trackStock,
                 ]);
             }
 
             Inventory::create([
                 'product_id' => $product->id,
                 'product_variant_id' => null,
-                'track_stock' => (bool) ($request->track_stock ?? true),
-                'is_batch_tracked' => ! $hasVariations,
+                'track_stock' => $trackStock,
+                'is_batch_tracked' => true,
                 'stock_qty' => 0,
-                'is_in_stock' => false,
+                'is_in_stock' => $product->is_combo || ! $trackStock,
             ]);
 
             // Handle Image Uploads
@@ -199,9 +198,6 @@ class ProductManagementService
         $variations = $this->variants->normalizedVariations($validated['variations'] ?? []);
         $this->variants->validateVariationSkus($variations, $product);
         $hasVariations = ! empty($variations);
-        $parentStockQty = $hasVariations
-            ? collect($variations)->sum(fn ($variation) => (int) ($variation['stock_qty'] ?? 0))
-            : (int) $request->input('stock_qty', 0);
 
         $validated['slug'] = $this->uniqueProductSlug($validated['name'], $product->id, $validated['slug'] ?? null);
         $validated['sku'] = $this->variants->uniqueProductSku($validated['sku'] ?? null, $validated['name'], $product->id);
@@ -250,8 +246,9 @@ class ProductManagementService
 
         $taxRateChanged = (int) ($product->tax_rate_id ?? 0) !== (int) ($validated['tax_rate_id'] ?? 0);
 
-        DB::transaction(function () use ($product, $validated, $request, $hasVariations, $variations, $parentStockQty, $taxRateChanged) {
+        DB::transaction(function () use ($product, $validated, $request, $hasVariations, $variations, $taxRateChanged) {
             $product->update($validated);
+            $trackStock = ! $product->is_combo && (bool) ($request->track_stock ?? true);
             $this->syncProductIngredients($product, $request);
             $this->syncComboItems($product, $request);
             $this->syncSubscriptionPlans($product, $request, $taxRateChanged);
@@ -277,14 +274,14 @@ class ProductManagementService
                     Inventory::create([
                         'product_id' => $product->id,
                         'product_variant_id' => $variant->id,
-                        'track_stock' => (bool) ($request->track_stock ?? true),
+                        'track_stock' => $trackStock,
                         'is_batch_tracked' => true,
                         'stock_qty' => 0,
-                        'is_in_stock' => false,
+                        'is_in_stock' => $product->is_combo || ! $trackStock,
                     ]);
                 } else {
                     $variantInv->update([
-                        'track_stock' => (bool) ($request->track_stock ?? true),
+                        'track_stock' => $trackStock,
                         'is_batch_tracked' => true,
                     ]);
                 }
@@ -295,16 +292,19 @@ class ProductManagementService
                 Inventory::create([
                     'product_id' => $product->id,
                     'product_variant_id' => null,
-                    'track_stock' => (bool) ($request->track_stock ?? true),
-                    'is_batch_tracked' => ! $hasVariations,
+                    'track_stock' => $trackStock,
+                    'is_batch_tracked' => true,
                     'stock_qty' => 0,
-                    'is_in_stock' => false,
+                    'is_in_stock' => $product->is_combo || ! $trackStock,
                 ]);
             } else {
-                $mainInv->update(['track_stock' => (bool) ($request->track_stock ?? true)]);
+                $mainInv->update([
+                    'track_stock' => $trackStock,
+                    'is_batch_tracked' => true,
+                ]);
             }
 
-            app(\App\Services\InventoryBatchService::class)->recalculateParentAggregate($product->id);
+            app(InventoryBatchService::class)->recalculateParentAggregate($product->id);
 
             // Update primary selection on existing gallery images if requested
             $requestedPrimaryId = $request->input('primary_image_id');
@@ -410,17 +410,37 @@ class ProductManagementService
 
     public function updateInventory(Product $product, array $validated): RedirectResponse
     {
-        $inventory = Inventory::firstOrCreate(
-            ['product_id' => $product->id, 'product_variant_id' => null],
-            ['track_stock' => true, 'is_batch_tracked' => true, 'stock_qty' => 0, 'is_in_stock' => false]
-        );
+        $trackStock = ! $product->is_combo && (bool) ($validated['track_stock'] ?? true);
+        $lowThreshold = $validated['low_stock_threshold'] ?? 5;
 
-        $inventory->update([
-            'track_stock' => (bool) ($validated['track_stock'] ?? $inventory->track_stock),
-            'low_stock_threshold' => $validated['low_stock_threshold'] ?? $inventory->low_stock_threshold ?? 5,
-        ]);
+        DB::transaction(function () use ($product, $validated, $trackStock, $lowThreshold): void {
+            $inventory = Inventory::firstOrCreate(
+                ['product_id' => $product->id, 'product_variant_id' => null],
+                ['track_stock' => $trackStock, 'is_batch_tracked' => true, 'stock_qty' => 0, 'is_in_stock' => ! $trackStock]
+            );
 
-        app(\App\Services\InventoryBatchService::class)->recalculateSellableStock($product->id, null);
+            $inventory->update([
+                'track_stock' => array_key_exists('track_stock', $validated) && ! $product->is_combo ? $trackStock : $inventory->track_stock,
+                'low_stock_threshold' => $validated['low_stock_threshold'] ?? $inventory->low_stock_threshold ?? $lowThreshold,
+                'is_batch_tracked' => true,
+            ]);
+
+            if (! $product->is_variant_enabled && ! $product->is_combo) {
+                $simpleVariant = $product->variants()->where('is_active', true)->orderByDesc('is_default')->orderBy('id')->first();
+                if ($simpleVariant && $simpleVariant->inventory) {
+                    $simpleVariant->inventory->update([
+                        'track_stock' => array_key_exists('track_stock', $validated) ? $trackStock : $simpleVariant->inventory->track_stock,
+                        'low_stock_threshold' => $validated['low_stock_threshold'] ?? $simpleVariant->inventory->low_stock_threshold ?? $lowThreshold,
+                    ]);
+                    app(InventoryBatchService::class)->recalculateSellableStock($product->id, (int) $simpleVariant->id);
+
+                    return;
+                }
+            }
+
+            app(InventoryBatchService::class)->recalculateParentAggregate($product->id);
+        });
+
         $this->forgetStorefrontCatalogCache();
 
         return back()->with('success', 'Inventory settings saved. Stock quantities are calculated strictly from active batches.');
@@ -469,7 +489,7 @@ class ProductManagementService
 
     private function forgetStorefrontCatalogCache(): void
     {
-        \App\Support\StorefrontCache::forgetCatalogAndHome();
+        StorefrontCache::forgetCatalogAndHome();
     }
 
     protected function syncComboItems(Product $product, Request $request): void

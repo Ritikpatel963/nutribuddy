@@ -113,17 +113,8 @@
             if (!$comboProduct || !$comboProduct->is_combo) {
                 return true;
             }
-            foreach ($comboProduct->comboItems as $comboItem) {
-                $childVariant = $comboItem->childVariant;
-                $inv = $childVariant?->inventory;
-                if ($inv && $inv->track_stock) {
-                    $available = max(0, (int) $inv->stock_qty - (int) $inv->reserved_qty);
-                    if ($available < max(1, (int) $comboItem->quantity)) {
-                        return false;
-                    }
-                }
-            }
-            return true;
+
+            return $comboProduct->isAvailableForPurchase();
         };
         $variantAttributeGroups = [];
         if (!empty($product->variant_types)) {
@@ -219,7 +210,7 @@
                 }
                 $price = (float) $variant->display_price;
                 $comparePrice = (float) ($variant->display_compare_price ?? 0);
-                $stockQty = (int) ($variant->inventory?->stock_qty ?? 0);
+                $vLiveStock = $variant->liveSellableStock();
                 return [
                     'id' => $variant->id,
                     'name' => $variant->name,
@@ -231,12 +222,10 @@
                     'discount_percent' =>
                         $comparePrice > $price ? round((($comparePrice - $price) / $comparePrice) * 100) : 0,
                     'coins' => \App\Services\Loyalty\CoinRewardCalculator::forAmount($price),
-                    'stock_qty' => $stockQty,
-                    'track_stock' => (bool) ($variant->inventory?->track_stock ?? false),
-                    'is_in_stock' => (bool) ($variant->inventory?->is_in_stock ?? true),
-                    'available' =>
-                        !$variant->inventory?->track_stock ||
-                        (($variant->inventory?->is_in_stock ?? true) && $stockQty > 0),
+                    'stock_qty' => (int) ($vLiveStock ?? 0),
+                    'track_stock' => $vLiveStock !== null,
+                    'is_in_stock' => $variant->isAvailableForPurchase(),
+                    'available' => $variant->isAvailableForPurchase(),
                 ];
             })
             ->values();
@@ -736,8 +725,11 @@
                 </div>
 
                 <!-- CTAs -->
-                <button type="button" class="btn-cart" id="pdpAddToCartBtn" onclick="handleAddToCart('{{ $product->id }}', this)">Add to Cart</button>
-                <button type="button" class="btn-buy" id="pdpBuyNowBtn" onclick="handleBuyNow('{{ $product->id }}', this)">Buy Now</button>
+                @php
+                    $pdpInitialAvailable = $product->isAvailableForPurchase($defVariant);
+                @endphp
+                <button type="button" class="btn-cart" id="pdpAddToCartBtn" onclick="handleAddToCart('{{ $product->id }}', this)" @disabled(!$pdpInitialAvailable)>{{ $pdpInitialAvailable ? 'Add to Cart' : 'Out of Stock' }}</button>
+                <button type="button" class="btn-buy" id="pdpBuyNowBtn" onclick="handleBuyNow('{{ $product->id }}', this)" @disabled(!$pdpInitialAvailable)>Buy Now</button>
             </div>
 
             <button type="button" class="pdp-subscription-cta" id="pdpSubscriptionCta" hidden>
@@ -1593,9 +1585,6 @@
                             }
 
                             $famVariantsPayload = $famPool->map(function ($v) {
-                                $inv = $v->inventory;
-                                $sq = (int) ($inv?->stock_qty ?? 0);
-                                $ts = (bool) ($inv?->track_stock ?? false);
                                 $cleanAttrs = [];
                                 foreach ($v->attributes ?? [] as $k => $val) {
                                     $cleanVal = trim((string) $val);
@@ -1609,13 +1598,11 @@
                                     'attributes' => $cleanAttrs,
                                     'price' => (float) $v->display_price,
                                     'compare_price' => (float) ($v->display_compare_price ?? 0),
-                                    'available' => !$ts || (($inv?->is_in_stock ?? true) && ($sq - (int) ($inv?->reserved_qty ?? 0)) > 0),
+                                    'available' => $v->isAvailableForPurchase(),
                                 ];
                             })->values()->all();
 
-                            $famDefaultInv = $famDefaultVariant?->inventory;
-                            $famIsAvailable = !$famDefaultInv || !$famDefaultInv->track_stock
-                                || (($famDefaultInv->is_in_stock ?? true) && ((int) $famDefaultInv->stock_qty - (int) $famDefaultInv->reserved_qty) > 0);
+                            $famIsAvailable = $familyProduct->isAvailableForPurchase($famDefaultVariant);
                             $famImageUrl = $familyProductImage($familyProduct);
                         @endphp
                         <article class="pdp-family-card"
@@ -1764,10 +1751,7 @@
                                 ? (float) $comboPlans->min('recurring_price')
                                 : null;
 
-                            $comboInv = $comboVariant?->inventory;
-                            $comboSelfAvailable = !$comboInv || !$comboInv->track_stock
-                                || (($comboInv->is_in_stock ?? true) && ((int) $comboInv->stock_qty - (int) $comboInv->reserved_qty) > 0);
-                            $comboIsAvailable = $comboSelfAvailable && $isComboChildrenAvailable($comboPack);
+                            $comboIsAvailable = $comboPack->isAvailableForPurchase();
                             $comboPrimaryImg = $comboImages->first()['src'] ?? $familyProductImage($comboPack);
                         @endphp
                         <article class="pdp-family-card pdp-family-combo-card"
@@ -1913,6 +1897,9 @@
 
     @php
 
+        $pdpLiveStock = $product->liveSellableStock($defVariant);
+        $pdpIsAvailable = $product->isAvailableForPurchase($defVariant);
+
         $nbPdpConfig = [
 
             'enabled' => true,
@@ -1920,6 +1907,10 @@
             'productId' => (string) $product->id,
 
             'selectedVariantId' => (string) ($defVariant?->id ?? ''),
+
+            'simpleAvailable' => $pdpIsAvailable,
+
+            'simpleStock' => $pdpLiveStock,
 
             'variants' => $frontendVariants,
 
