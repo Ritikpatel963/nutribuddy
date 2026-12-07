@@ -9,22 +9,32 @@ use App\Http\Requests\Admin\Content\ReplyProductReviewRequest;
 use App\Http\Requests\Admin\Content\UpdateProductReviewStatusRequest;
 use App\Models\Order;
 use App\Models\ProductReview;
+use Illuminate\Http\Request;
 
 class ReviewController extends Controller
 {
     use ResourceIndexFallbacks;
     use ResourceWritesDisabled;
 
-    public function index()
+    public function index(Request $request)
     {
-        $reviews = ProductReview::with(['product', 'user'])
-            ->whereNull('video_path')
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $query = ProductReview::with(['product.images', 'user'])
+            ->whereNull('video_path');
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('comment', 'like', "%{$term}%")
+                    ->orWhereHas('product', fn ($pq) => $pq->where('name', 'like', "%{$term}%"))
+                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$term}%"));
+            });
+        }
+
+        $reviews = $query->orderBy('created_at', 'desc')->paginate(25)->withQueryString();
 
         // One query for the customer popup: order count and spend per reviewer (cancelled orders excluded).
         $customerStats = Order::query()
-            ->whereIn('user_id', $reviews->pluck('user_id')->filter()->unique())
+            ->whereIn('user_id', $reviews->getCollection()->pluck('user_id')->filter()->unique())
             ->where('status', '!=', 'cancelled')
             ->selectRaw("user_id, COUNT(*) as orders_count, COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN grand_total ELSE 0 END), 0) as total_spent")
             ->groupBy('user_id')

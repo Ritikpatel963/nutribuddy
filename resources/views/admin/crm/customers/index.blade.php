@@ -5,7 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
 
 
@@ -15,6 +14,10 @@
         </div>
         <div class="card-body">
             <form method="GET" action="{{ route('admin.ecommerce.customers.index') }}" class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <label class="form-label">Search Customer</label>
+                    <input type="text" name="search" value="{{ request('search') }}" class="form-control" placeholder="Name, email or phone...">
+                </div>
                 <div class="col-md-3">
                     <label class="form-label">Filter by State</label>
                     <select name="state" class="form-control" onchange="updateCitiesDropdown(this.value)">
@@ -49,7 +52,7 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <div style="margin-top: 32px;">
                         <button type="submit" class="btn btn-primary-600">🔍 Filter</button>
                         <a href="{{ route('admin.ecommerce.customers.index') }}" class="btn btn-outline-secondary">↻ Reset</a>
@@ -58,7 +61,7 @@
             </form>
             
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Customer Details</th>
@@ -137,6 +140,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $customers])
         </div>
     </div>
 
@@ -209,11 +213,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Initialize DataTable
-            if (document.getElementById('dataTable')) {
-                new DataTable('#dataTable');
-            }
-
             const editModal = document.getElementById('editCustomerModal');
             if (editModal) {
                 editModal.addEventListener('show.bs.modal', function(event) {

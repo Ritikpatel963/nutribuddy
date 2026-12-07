@@ -793,6 +793,17 @@ class ProductSubscriptionLifecycleTest extends TestCase
         $product = Product::where('name', 'Default Sync Product')->with('variants')->firstOrFail();
         $variant = $product->variants()->firstOrFail();
 
+        // Inward stock via Inventory Batch (since manual stock_qty on product creation is disabled).
+        app(\App\Services\InventoryBatchService::class)->createBatch([
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'batch_no' => 'SUB-BATCH-01',
+            'mfg_date' => now()->subDays(5)->toDateString(),
+            'expiry_date' => now()->addMonths(12)->toDateString(),
+            'manufacturer_name' => 'NutriLabs',
+            'qty_received' => 12,
+        ], $admin->id);
+
         $mapping = \App\Models\ProductCashfreeSubscriptionPlan::where('product_id', $product->id)
             ->where('plan_id', $defaultPlan->id)
             ->firstOrFail();

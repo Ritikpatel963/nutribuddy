@@ -5,7 +5,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="card mb-24">
         <div class="card-header"><h5 class="card-title mb-0">Add Subscriber</h5></div>
@@ -31,10 +30,14 @@
         </div>
     </div>
 
-    <div class="card basic-data-table">
+    <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h5 class="card-title mb-0">Subscriber List</h5>
             <div class="d-flex flex-wrap align-items-center gap-2">
+                @include('admin.partials.index-search', [
+                    'action' => route('admin.ecommerce.newsletter.index'),
+                    'placeholder' => 'Search email or name...',
+                ])
                 <a href="{{ route('admin.ecommerce.newsletter.export', ['status' => 'subscribed']) }}" class="btn btn-sm btn-success-600 d-inline-flex align-items-center gap-1">
                     <iconify-icon icon="lucide:download"></iconify-icon> Export Subscribed CSV
                 </a>
@@ -45,7 +48,7 @@
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Subscriber</th>
@@ -99,6 +102,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $subscribers])
         </div>
     </div>
 
@@ -134,11 +138,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Initialize DataTable
-            if (document.getElementById('dataTable')) {
-                new DataTable('#dataTable');
-            }
-
             const editModal = document.getElementById('editSubscriberModal');
             if (editModal) {
                 editModal.addEventListener('show.bs.modal', function(event) {

@@ -5,15 +5,20 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
-    <div class="card basic-data-table">
+    <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
             <h5 class="card-title mb-0">Trash Blog Posts</h5>
-            <a href="{{ route('admin.ecommerce.blog-posts.index') }}" class="btn btn-sm btn-outline-primary-600">
-                <iconify-icon icon="lucide:arrow-left"></iconify-icon> Active Posts
-                <span class="badge bg-primary-600 text-white ms-1">{{ $activeCount ?? 0 }}</span>
-            </a>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @include('admin.partials.index-search', [
+                    'action' => route('admin.ecommerce.blog-posts.trash'),
+                    'placeholder' => 'Search trashed post...',
+                ])
+                <a href="{{ route('admin.ecommerce.blog-posts.index') }}" class="btn btn-sm btn-outline-primary-600">
+                    <iconify-icon icon="lucide:arrow-left"></iconify-icon> Active Posts
+                    <span class="badge bg-primary-600 text-white ms-1">{{ $activeCount ?? 0 }}</span>
+                </a>
+            </div>
         </div>
         <div class="card-body">
             <form method="POST" action="{{ route('admin.ecommerce.blog-posts.bulk-force-destroy') }}" id="bulkBlogDeleteForm" class="d-none">
@@ -27,7 +32,7 @@
                 </button>
             </div>
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length="10">
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>
@@ -97,16 +102,13 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $posts])
         </div>
     </div>
 @endsection
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        if (document.getElementById('dataTable')) {
-            new DataTable('#dataTable');
-        }
-
         const selectAll = document.getElementById('selectAllPosts');
         const bulkDeleteBtn = document.getElementById('bulkBlogDeleteBtn');
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend\Storefront;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Models\ProductSubscriptionPlan;
 use App\Services\Storefront\ProductReviewService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -141,7 +142,9 @@ class ProductController extends Controller
                 ->orderBy('id'),
             'ingredients.benefits',
             'ingredients.category',
-            'comboItems.childVariant.product',
+            'comboItems.childVariant.product.primaryImage',
+            'comboItems.childVariant.product.images',
+            'comboItems.childVariant.inventory',
             'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
             'subscriptionPlans.freeGiftVariant',
         ])
@@ -162,6 +165,64 @@ class ProductController extends Controller
 
             $relatedProducts = $relatedProducts->concat($fallbackProducts);
         }
+
+        $familyProducts = Product::query()
+            ->where('is_active', true)
+            ->where(function ($query) {
+                $query->where('is_combo', false)->orWhereNull('is_combo');
+            })
+            ->with([
+                'primaryImage',
+                'category',
+                'images',
+                'taxRate',
+                'variants' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->with(['inventory', 'product.taxRate'])
+                    ->orderBy('position')
+                    ->orderBy('id'),
+                'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
+            ])
+            ->orderByDesc('is_featured')
+            ->orderBy('id')
+            ->get();
+
+        if (! $product->is_combo) {
+            $familyProducts = collect([$product])
+                ->concat($familyProducts->where('id', '!=', $product->id))
+                ->unique('id')
+                ->values();
+        }
+
+        $familyComboProducts = Product::query()
+            ->where('is_active', true)
+            ->where('is_combo', true)
+            ->with([
+                'primaryImage',
+                'category',
+                'images',
+                'taxRate',
+                'variants' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->with(['inventory', 'product.taxRate'])
+                    ->orderBy('position')
+                    ->orderBy('id'),
+                'comboItems.childVariant.product.primaryImage',
+                'comboItems.childVariant.product.images',
+                'comboItems.childVariant.inventory',
+                'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
+            ])
+            ->orderByDesc('is_featured')
+            ->orderBy('id')
+            ->get();
+
+        $storewideSubscriptionPlans = ProductSubscriptionPlan::query()
+            ->whereNull('product_id')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('duration_months')
+            ->get();
+
         // Review box state: guest | not_purchased | already_reviewed | can_review
         $reviewState = 'guest';
         $userReview = null;
@@ -178,7 +239,15 @@ class ProductController extends Controller
         }
 
         return response()
-            ->view('pages.product', compact('product', 'relatedProducts', 'reviewState', 'userReview'));
+            ->view('pages.product', compact(
+                'product',
+                'relatedProducts',
+                'familyProducts',
+                'familyComboProducts',
+                'storewideSubscriptionPlans',
+                'reviewState',
+                'userReview'
+            ));
     }
 
     private function relatedProductsQuery(int $excludeProductId)

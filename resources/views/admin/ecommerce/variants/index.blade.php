@@ -5,100 +5,18 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
-    <!-- <div class="card mb-24">
-            <div class="card-header">
-                <h5 class="card-title mb-0">Create Variant</h5>
-            </div>
-            <div class="card-body">
-                <form method="POST" action="{{ route('admin.ecommerce.variants.store') }}" class="row g-3">
-                    @csrf
-                    <div class="col-md-3">
-                        <label class="form-label">Product</label>
-                        <select name="product_id" class="form-select" required>
-                            <option value="">Select Product</option>
-                            @foreach ($products as $product)
-                                <option value="{{ $product->id }}">{{ $product->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Variant Name</label>
-                        <div class="icon-field">
-                            <span class="icon">
-                                <iconify-icon icon="lucide:type"></iconify-icon>
-                            </span>
-                            <input type="text" name="name" class="form-control" placeholder="e.g. 500g" required>
-                        </div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">SKU</label>
-                        <div class="icon-field">
-                            <span class="icon">
-                                <iconify-icon icon="ant-design:barcode-outlined"></iconify-icon>
-                            </span>
-                            <input type="text" name="sku" class="form-control" placeholder="Auto generated if empty">
-                        </div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Price (INR)</label>
-                        <div class="icon-field">
-                            <span class="icon">
-                                <iconify-icon icon="lucide:indian-rupee"></iconify-icon>
-                            </span>
-                            <input type="number" name="price" class="form-control" min="0" step="0.01" placeholder="0.00" required>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Attributes (JSON)</label>
-                        <div class="icon-field">
-                            <span class="icon">
-                                <iconify-icon icon="lucide:settings-2"></iconify-icon>
-                            </span>
-                            <input type="text" name="attributes" class="form-control" placeholder='{"flavor":"Mango"}'>
-                        </div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Stock Qty</label>
-                        <div class="icon-field">
-                            <span class="icon">
-                                <iconify-icon icon="solar:box-linear"></iconify-icon>
-                            </span>
-                            <input type="number" name="stock_qty" class="form-control" min="0" value="0">
-                        </div>
-                    </div>
-                    <div class="col-md-2 d-flex align-items-end gap-3">
-                        <div class="form-check form-switch mb-8">
-                            <input type="hidden" name="is_default" value="0">
-                            <input class="form-check-input" type="checkbox" value="1" name="is_default">
-                            <label class="form-check-label">Default</label>
-                        </div>
-                        <div class="form-check form-switch mb-8">
-                            <input type="hidden" name="is_active" value="0">
-                            <input class="form-check-input" type="checkbox" value="1" name="is_active" checked>
-                            <label class="form-check-label">Active</label>
-                        </div>
-                        <div class="form-check form-switch mb-8">
-                            <input type="hidden" name="is_in_stock" value="0">
-                            <input class="form-check-input" type="checkbox" value="1" name="is_in_stock" checked>
-                            <label class="form-check-label">InStock</label>
-                        </div>
-                    </div>
-                    <div class="col-12">
-                        <button type="submit" class="btn btn-primary-600">Create Variant</button>
-                    </div>
-                </form>
-            </div>
-        </div> -->
-
-    <div class="card basic-data-table">
-        <div class="card-header">
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
             <h5 class="card-title mb-0">Variant List</h5>
+            @include('admin.partials.index-search', [
+                'action' => route('admin.ecommerce.variants.index'),
+                'placeholder' => 'Search variant, SKU, product...',
+            ])
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Variant Details</th>
@@ -126,13 +44,12 @@
                                     <div class="d-flex flex-column">
                                         <span
                                             class="text-sm fw-bold {{ ($variant->inventory?->stock_qty ?? 0) > 5 ? 'text-success-main' : 'text-danger-main' }}">
-                                            Stock: {{ $variant->inventory?->stock_qty ?? 0 }}
+                                            Batch Stock: {{ $variant->inventory?->stock_qty ?? 0 }}
                                         </span>
-                                        @if($variant->inventory?->is_in_stock)
-                                            <small class="text-secondary-light">In Stock</small>
-                                        @else
-                                            <small class="text-danger-main">Out of Stock</small>
-                                        @endif
+                                        <small class="text-secondary-light">
+                                            {{ $variant->active_batches_count }} active batch(es) ·
+                                            <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $variant->product_id]) }}" class="text-primary-600 text-decoration-underline">Batches</a>
+                                        </small>
                                     </div>
                                 </td>
                                 <td>
@@ -181,6 +98,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $variants])
         </div>
     </div>
 
@@ -241,14 +159,14 @@
                             <h6>Stock Management</h6>
 
                             <div class="col-md-6">
-                                <label class="form-label">Current Stock</label>
+                                <label class="form-label">Combined Batch Stock (Read-Only)</label>
                                 <div class="icon-field">
                                     <span class="icon">
                                         <iconify-icon icon="solar:box-linear"></iconify-icon>
                                     </span>
-                                    <input type="number" name="stock_qty" id="edit_variant_stock_qty" class="form-control"
-                                        min="0" required>
+                                    <input type="text" id="edit_variant_stock_qty" class="form-control bg-light fw-bold" readonly>
                                 </div>
+                                <small class="text-secondary-light">Stock is computed strictly from active unexpired batches.</small>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Low Stock Threshold</label>
@@ -285,14 +203,6 @@
                                     <label class="form-check-label" for="edit_variant_track_stock">Track Inventory</label>
                                 </div>
                             </div>
-                            <div class="col-md-4">
-                                <div class="form-check form-switch mb-8">
-                                    <input type="hidden" name="is_in_stock" value="0">
-                                    <input class="form-check-input" type="checkbox" name="is_in_stock" value="1"
-                                        id="edit_variant_is_in_stock">
-                                    <label class="form-check-label" for="edit_variant_is_in_stock">In Stock</label>
-                                </div>
-                            </div>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -306,11 +216,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            // Initialize DataTable
-            if (document.getElementById('dataTable')) {
-                new DataTable('#dataTable');
-            }
-
             const editModal = document.getElementById('editVariantModal');
             if (editModal) {
                 editModal.addEventListener('show.bs.modal', function (event) {
@@ -341,10 +246,9 @@
                     editModal.querySelector('#edit_variant_is_default').checked = isDefault == '1';
                     editModal.querySelector('#edit_variant_is_active').checked = isActive == '1';
 
-                    editModal.querySelector('#edit_variant_stock_qty').value = stockQty;
+                    editModal.querySelector('#edit_variant_stock_qty').value = `${stockQty} units (from batches)`;
                     editModal.querySelector('#edit_variant_low_stock_threshold').value = lowStockThreshold;
                     editModal.querySelector('#edit_variant_track_stock').checked = trackStock == '1';
-                    editModal.querySelector('#edit_variant_is_in_stock').checked = isInStock == '1';
                 });
             }
         });

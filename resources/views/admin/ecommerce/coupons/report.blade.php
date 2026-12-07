@@ -6,12 +6,6 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
-
-    @if ($errors->any())
-        <div class="alert alert-danger">{{ $errors->first() }}</div>
-    @endif
-
     {{-- Filter --}}
     <div class="card border-0 radius-12 mb-24">
         <div class="card-body p-24">

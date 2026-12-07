@@ -305,9 +305,21 @@ body.admin-nb-theme {
 
 .sidebar-menu>li>a:hover,
 .sidebar-menu>li.active-page>a,
-.sidebar-menu>li.open>a {
+.sidebar-menu>li>a.active-page,
+.sidebar-menu>li.open>a,
+.sidebar-menu>li.dropdown-open>a {
     background: rgba(255, 255, 255, 0.16) !important;
     color: #fff !important;
+}
+
+.sidebar-menu .sidebar-menu-group-title {
+    color: rgba(255, 255, 255, 0.56) !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 14px 14px 6px;
+    margin: 4px 0 2px !important;
 }
 
 .sidebar-menu .menu-icon,

@@ -147,8 +147,9 @@ class RolePermissionTest extends TestCase
         // Sidebar should contain Diet Chart (because of view diet chart perm)
         $response->assertSee('Diet Chart');
 
-        // Sidebar should NOT contain Products Management (because lacks view products perm)
+        // Sidebar should NOT contain Catalog & Inventory (or legacy Products Management) without view products perm
         $response->assertDontSee('Products Management');
+        $response->assertDontSee('Catalog &amp; Inventory', false);
     }
 
     public function test_admin_without_dashboard_permission_cannot_view_dashboard(): void

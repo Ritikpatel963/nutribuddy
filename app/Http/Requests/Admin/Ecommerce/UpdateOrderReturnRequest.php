@@ -11,6 +11,7 @@ class UpdateOrderReturnRequest extends FormRequest
         return [
             'status' => ['required', Rule::in(OrderFlow::RETURN_STATUSES)],
             'refund_amount' => ['required', 'numeric', 'min:0'],
+            'restock_to_batch' => ['nullable', 'boolean'],
             'admin_note' => ['nullable', 'string'],
         ];
     }

@@ -137,24 +137,74 @@ class OrderPlacementService
 
     private function validateInventory(Cart $cart): void
     {
+        $cart->loadMissing('items.product.comboItems.childVariant');
+        $batchService = app(\App\Services\InventoryBatchService::class);
+        $skuDemands = [];
+
         foreach ($cart->items as $item) {
-            $inventoryQuery = Inventory::query()
-                ->lockForUpdate()
-                ->where('product_id', $item->product_id);
+            $product = $item->product;
+            if ($product && $product->is_combo && $product->comboItems->isNotEmpty()) {
+                foreach ($product->comboItems as $comboItem) {
+                    $childVariant = $comboItem->childVariant;
+                    if (! $childVariant) {
+                        continue;
+                    }
+                    $key = $childVariant->product_id.':'.$childVariant->id;
+                    if (! isset($skuDemands[$key])) {
+                        $skuDemands[$key] = [
+                            'product_id' => (int) $childVariant->product_id,
+                            'variant_id' => (int) $childVariant->id,
+                            'qty' => 0,
+                            'message' => "Item '{$childVariant->name}' in combo '{$product->name}' is out of stock.",
+                        ];
+                    }
+                    $skuDemands[$key]['qty'] += max(1, (int) $comboItem->quantity) * (int) $item->quantity;
+                }
 
-            if ($item->product_variant_id) {
-                $inventoryQuery->where('product_variant_id', $item->product_variant_id);
-            } else {
-                $inventoryQuery->whereNull('product_variant_id');
-            }
-
-            $inventory = $inventoryQuery->first();
-            if (! $inventory || ! $inventory->track_stock) {
                 continue;
             }
 
-            $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
-            abort_if($available < $item->quantity, 422, 'Some cart items are out of stock.');
+            $key = $item->product_id.':'.($item->product_variant_id ?? 'base');
+            if (! isset($skuDemands[$key])) {
+                $skuDemands[$key] = [
+                    'product_id' => (int) $item->product_id,
+                    'variant_id' => $item->product_variant_id ? (int) $item->product_variant_id : null,
+                    'qty' => 0,
+                    'message' => 'Some cart items are out of stock.',
+                ];
+            }
+            $skuDemands[$key]['qty'] += (int) $item->quantity;
+        }
+
+        foreach ($skuDemands as $demand) {
+            $variantId = $demand['variant_id'];
+            $inventory = Inventory::query()
+                ->lockForUpdate()
+                ->where('product_id', $demand['product_id'])
+                ->when($variantId !== null, fn ($q) => $q->where('product_variant_id', $variantId), fn ($q) => $q->whereNull('product_variant_id'))
+                ->first();
+
+            if (! $inventory && $variantId !== null) {
+                $inventory = Inventory::query()
+                    ->lockForUpdate()
+                    ->where('product_id', $demand['product_id'])
+                    ->whereNull('product_variant_id')
+                    ->first();
+                $variantId = null;
+            }
+
+            if ($inventory && $inventory->track_stock) {
+                if ($inventory->is_batch_tracked) {
+                    $available = max(
+                        0,
+                        $batchService->recalculateSellableStock($demand['product_id'], $variantId) - (int) $inventory->reserved_qty
+                    );
+                } else {
+                    $available = max(0, (int) $inventory->stock_qty - (int) $inventory->reserved_qty);
+                }
+
+                abort_if($available < $demand['qty'], 422, $demand['message']);
+            }
         }
     }
 

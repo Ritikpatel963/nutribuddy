@@ -19,7 +19,7 @@
     </div>
     <div class="card-body">
         <div class="table-responsive">
-            <table class="table bordered-table mb-0" id="dataTable">
+            <table class="table bordered-table mb-0">
                 <thead>
                     <tr>
                         <th>Date</th>

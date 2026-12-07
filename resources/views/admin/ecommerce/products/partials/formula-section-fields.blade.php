@@ -81,17 +81,14 @@
     };
 @endphp
 
-<div class='card border-0 radius-12 mb-24'>
+<div class='card border-0 radius-12 mb-24 shadow-sm'>
     <div class='card-header bg-base border-bottom py-16 px-24 d-flex align-items-center justify-content-between'>
-        <div>
-            <h5 class='card-title mb-0 d-flex align-items-center gap-2'>
-                <span class='badge bg-info-50 text-info-600 p-2 rounded-2'>
-                    <iconify-icon icon='lucide:sparkles' class='fs-5'></iconify-icon>
-                </span>
-                <span>Meet Your Nutrition Buddy / Thoughtful Formula Section</span>
-            </h5>
-            <p class='text-secondary-light mb-0 mt-1 small'>Customize the formula showcase banner, background watermark, hero bottle, left/right callout stats, and quality badges.</p>
-        </div>
+        <h5 class='card-title mb-0 d-flex align-items-center gap-2'>
+            <span class='badge bg-info-50 text-info-600 p-2 rounded-2'>
+                <iconify-icon icon='lucide:sparkles' class='fs-5'></iconify-icon>
+            </span>
+            <span>Formula Showcase</span>
+        </h5>
     </div>
     <div class='card-body p-24'>
         <!-- SECTION HEADINGS -->
@@ -101,12 +98,14 @@
                 <input type='text' name='formula_eyebrow' class='form-control' value='{{ $formulaEyebrow }}' placeholder='Meet your nutrition buddy'>
             </div>
             <div class='col-md-4'>
-                <label class='form-label fw-bold'>Main Heading</label>
+                <label class='form-label fw-bold d-flex align-items-center gap-1'>
+                    <span>Main Heading</span>
+                    <iconify-icon icon='lucide:info' class='text-secondary' data-bs-toggle='tooltip' title='Wrap words in <em>...</em> for italic accent'></iconify-icon>
+                </label>
                 <input type='text' name='formula_heading' class='form-control' value='{{ $formulaHeading }}' placeholder='Little gummy. &lt;em&gt;Thoughtful formula.&lt;/em&gt;'>
-                <small class='text-muted'>Use &lt;em&gt;text&lt;/em&gt; for highlighted italic script</small>
             </div>
             <div class='col-md-4'>
-                <label class='form-label fw-bold'>Product Subheading / Name</label>
+                <label class='form-label fw-bold'>Product Subheading</label>
                 <input type='text' name='formula_subheading' class='form-control' value='{{ $formulaSubheading }}' placeholder='Product Name'>
             </div>
         </div>
@@ -117,12 +116,11 @@
                 <input type='text' name='formula_tag' class='form-control' value='{{ $formulaTag }}' placeholder='Ayurveda + nutraceutical'>
             </div>
             <div class='col-md-6'>
-                <label class='form-label fw-bold d-flex align-items-center justify-content-between'>
-                    <span>Background Watermark Word</span>
-                    <span class='badge bg-primary-50 text-primary-600 fw-semibold small'>Outline typography behind bottle</span>
+                <label class='form-label fw-bold d-flex align-items-center gap-1'>
+                    <span>Watermark Word</span>
+                    <iconify-icon icon='lucide:info' class='text-secondary' data-bs-toggle='tooltip' title='Large outline background word behind product bottle (e.g. BRAIN, IMMUNE)'></iconify-icon>
                 </label>
                 <input type='text' name='formula_bg_word' class='form-control text-uppercase' value='{{ $formulaBgWord }}' placeholder='e.g. BRAIN, IMMUNE, KADHA' maxlength='20'>
-                <small class='text-muted'>Big stylized outline word displayed behind the product bottle (e.g. BRAIN, IMMUNE, VITALITY, CALCIUM).</small>
             </div>
         </div>
 

@@ -2,11 +2,15 @@
 
 namespace App\Services\Admin\Dashboard;
 
+use App\Models\DietSubscription;
+use App\Models\Inventory;
+use App\Models\InventoryBatch;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Models\Product;
 use App\Models\ProductReview;
+use App\Models\ProductSubscription;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -133,6 +137,34 @@ class DashboardOverviewService
         $inTransit = Order::whereIn('status', ['shipped', 'out_for_delivery'])->count();
         $reviewsAwaitingReply = ProductReview::where('is_active', false)->count();
         $returnsToProcess = OrderReturn::where('status', 'pending')->count();
+        $expiringBatches = InventoryBatch::active()->expiringSoon(30)->where('qty_available', '>', 0)->count();
+        $expiredBlockedUnits = (int) InventoryBatch::expired()->where('qty_available', '>', 0)->sum('qty_available');
+        $lowStockItems = Inventory::where('track_stock', true)
+            ->whereRaw('(stock_qty - COALESCE(reserved_qty, 0)) <= 10')
+            ->count();
+
+        $activeProductSubscriptions = ProductSubscription::where('status', 'ACTIVE')->count();
+        $activeDietSubscriptions = DietSubscription::usable()->count();
+        $activeSubscriptions = $activeProductSubscriptions + $activeDietSubscriptions;
+        $subscriptionsInPeriod = ProductSubscription::whereBetween('created_at', [$startDate, $endDate])->count()
+            + DietSubscription::whereIn('payment_status', ['paid', 'free'])->whereBetween('created_at', [$startDate, $endDate])->count();
+        $previousSubscriptions = ProductSubscription::whereBetween('created_at', [$previousStartDate, $previousEndDate])->count()
+            + DietSubscription::whereIn('payment_status', ['paid', 'free'])->whereBetween('created_at', [$previousStartDate, $previousEndDate])->count();
+        $subscriptionsThisWeek = ProductSubscription::where('created_at', '>=', $weekStart)->count()
+            + DietSubscription::whereIn('payment_status', ['paid', 'free'])->where('created_at', '>=', $weekStart)->count();
+
+        $productSubBuckets = ProductSubscription::query()
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->selectRaw("{$bucketExpression} as bucket, COUNT(*) as total")
+            ->groupBy('bucket')
+            ->pluck('total', 'bucket');
+        $dietSubBuckets = DietSubscription::query()
+            ->whereIn('payment_status', ['paid', 'free'])
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->selectRaw("{$bucketExpression} as bucket, COUNT(*) as total")
+            ->groupBy('bucket')
+            ->pluck('total', 'bucket');
+        $subscriptionSeries = $bucketKeys->map(fn ($key) => (int) ($productSubBuckets->get($key, 0) + $dietSubBuckets->get($key, 0)))->all();
 
         $zoneSales = $this->zoneSales($startDate, $endDate);
         $recentOrders = Order::with(['items', 'user'])->latest()->take(8)->get();
@@ -155,14 +187,17 @@ class DashboardOverviewService
                 'expense_this_week' => $expenseThisWeek,
                 'return_count' => $returnCount,
                 'return_rate' => $returnRate,
-                'active_subscriptions' => 0,
-                'subscriptions_this_week' => 0,
+                'active_subscriptions' => $activeSubscriptions,
+                'active_product_subscriptions' => $activeProductSubscriptions,
+                'active_diet_subscriptions' => $activeDietSubscriptions,
+                'subscriptions_in_period' => $subscriptionsInPeriod,
+                'subscriptions_this_week' => $subscriptionsThisWeek,
             ],
             'deltas' => [
                 'sales' => $this->percentChange($salesInPeriod, $previousSales),
                 'orders' => $this->percentChange($ordersInPeriod, $previousOrders),
                 'average_order_value' => $this->percentChange($averageOrderValue, $previousAverageOrderValue),
-                'subscriptions' => 0,
+                'subscriptions' => $this->percentChange($subscriptionsInPeriod, $previousSubscriptions),
             ],
             'snapshot' => [
                 'orders_today' => $ordersToday,
@@ -171,12 +206,16 @@ class DashboardOverviewService
                 'in_transit' => $inTransit,
                 'returns_to_process' => $returnsToProcess,
                 'reviews_awaiting_reply' => $reviewsAwaitingReply,
+                'expiring_batches' => $expiringBatches,
+                'expired_blocked_units' => $expiredBlockedUnits,
+                'low_stock_items' => $lowStockItems,
             ],
             'revenueChart' => [
                 'labels' => $revenueLabels,
                 'revenue' => $revenueSeries,
                 'expense' => $expenseSeries,
                 'orders' => $orderCountSeries,
+                'subscriptions' => $subscriptionSeries,
                 'aov' => collect($revenueSeries)->map(function ($revenue, $index) use ($orderCountSeries) {
                     $orders = (int) ($orderCountSeries[$index] ?? 0);
                     return $orders > 0 ? round((float) $revenue / $orders, 2) : 0;

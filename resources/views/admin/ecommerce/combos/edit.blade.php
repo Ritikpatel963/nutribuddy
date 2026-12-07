@@ -23,7 +23,19 @@
                 <input type="hidden" name="is_combo" value="1">
                 <input type="hidden" name="product_type" value="simple">
 
-                @include('admin.ecommerce.products.partials.accordion-cards-manager')
+                @include('admin.partials.product-form-tabs', [
+                    'formId' => 'productForm',
+                    'tabs' => [
+                        ['id' => 'tab-core', 'label' => 'Core & Bundle', 'icon' => 'solar:box-minimalistic-bold-duotone'],
+                        ['id' => 'tab-media', 'label' => 'Media', 'icon' => 'solar:gallery-outline'],
+                        ['id' => 'tab-content', 'label' => 'Page Content', 'icon' => 'solar:document-text-outline'],
+                        ['id' => 'tab-benefits', 'label' => 'FAQs', 'icon' => 'lucide:help-circle'],
+                        ['id' => 'tab-seo', 'label' => 'SEO', 'icon' => 'lucide:search'],
+                    ],
+                ])
+
+                <div class="tab-content" id="productFormTabContent">
+                    <div class="tab-pane fade show active" id="tab-core" role="tabpanel" aria-labelledby="tab-core-tab">
 
                 <!-- 1. GENERAL INFORMATION -->
                 <div class="card border-0 radius-12 mb-24">
@@ -102,21 +114,18 @@
                                 <label class="form-label fw-bold">Combo Tagline</label>
                                 <input type="text" name="combo_tagline" value="{{ old('combo_tagline', $product->combo_tagline) }}" class="form-control"
                                     placeholder="e.g. 2-in-1 Daily Routine for Radiant Hair & Skin">
-                                <small class="text-muted">Displayed prominently under the combo title on the storefront card and PDP.</small>
                             </div>
                             <div class="col-md-5">
                                 <label class="form-label fw-bold">Combo Badge Text</label>
                                 <input type="text" name="combo_badge" value="{{ old('combo_badge', $product->combo_badge) }}" class="form-control"
                                     placeholder="e.g. Save ₹700 or Best Value">
-                                <small class="text-muted">Eye-catching pill badge shown on the product card.</small>
                             </div>
                         </div>
 
                         <div class="border rounded-12 p-20 bg-light-50">
                             <div class="d-flex justify-content-between align-items-center mb-16">
                                 <div>
-                                    <h6 class="fw-bold mb-1 text-dark">Bundled Products List <span class="text-danger">*</span></h6>
-                                    <small class="text-muted">Stock will be automatically deducted from each of these child items upon order placement.</small>
+                                    <h6 class="fw-bold mb-0 text-dark">Bundled Products List <span class="text-danger">*</span></h6>
                                 </div>
                                 <button type="button" class="btn btn-primary-600 btn-sm px-3 d-inline-flex align-items-center gap-1" id="addComboItemBtn">
                                     <iconify-icon icon="lucide:plus" style="font-size: 16px;"></iconify-icon> Add Bundle Item
@@ -182,12 +191,16 @@
                                 </div>
                             </div>
 
+                            @php
+                                $computedComboStock = app(\App\Services\StockService::class)->availableQuantityForProduct($product);
+                            @endphp
                             <div class="col-md-3">
-                                <label class="form-label fw-bold">Initial Virtual Stock Qty</label>
+                                <label class="form-label fw-bold">Available Bundle Packs (Read-Only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="number" name="stock_qty" value="{{ old('stock_qty', $product->inventory?->stock_qty ?? 100) }}" class="form-control" min="0">
+                                    <input type="text" value="{{ $computedComboStock === null ? 'Unlimited' : $computedComboStock.' pack(s)' }}" class="form-control bg-light fw-bold" readonly>
                                 </div>
+                                <small class="text-muted">Computed dynamically from child items&apos; batch stocks</small>
                             </div>
 
                             <div class="col-md-12 d-flex align-items-center gap-24 pt-2">
@@ -217,11 +230,13 @@
                 <!-- 4. SUBSCRIBE & SAVE PLANS (DEDICATED FOR THIS COMBO) -->
                 @include('admin.ecommerce.products.partials.subscription-plans-settings', ['product' => $product, 'availableVariants' => $availableVariants])
 
+                    </div>
+                    <div class="tab-pane fade" id="tab-media" role="tabpanel" aria-labelledby="tab-media-tab">
+
                 <!-- 5. CARD MEDIA -->
                 <div class="card border-0 radius-12 mb-24">
                     <div class="card-header bg-base border-bottom py-16 px-24">
                         <h5 class="card-title mb-0">Combo Card Images</h5>
-                        <small class="text-secondary">Shown on the Combo Packs shop catalog and cards</small>
                     </div>
                     <div class="card-body p-24">
                         <div class="row g-4">
@@ -278,15 +293,43 @@
                     </div>
                 </div>
 
-                <!-- 7. ACCORDION DESCRIPTIONS (WITH CKEDITOR) -->
-                @include('admin.ecommerce.products.partials.accordion-descriptions', ['product' => $product])
+                    </div>
+                    <div class="tab-pane fade" id="tab-content" role="tabpanel" aria-labelledby="tab-content-tab">
 
-                <!-- 8. REAL RESULTS & CLEAN INGREDIENTS -->
-                @include('admin.ecommerce.products.partials.transform-section-fields', ['product' => $product])
-                @include('admin.ecommerce.products.partials.features-section-fields', ['product' => $product])
-                @include('admin.ecommerce.products.partials.formula-section-fields', ['product' => $product])
-                @include('admin.ecommerce.products.partials.banner-section-fields', ['product' => $product])
+                @component('admin.partials.sub-tabs', [
+                    'id' => 'comboPageContentSubTabs',
+                    'tabs' => [
+                        ['id' => 'sub-accordions', 'label' => 'Accordions', 'icon' => 'lucide:list-collapse'],
+                        ['id' => 'sub-transform', 'label' => 'Before / After Results', 'icon' => 'lucide:sliders-horizontal'],
+                        ['id' => 'sub-features', 'label' => 'Comparison & Clean', 'icon' => 'lucide:leaf'],
+                        ['id' => 'sub-formula', 'label' => 'Formula Showcase', 'icon' => 'lucide:award'],
+                        ['id' => 'sub-banner', 'label' => 'Showcase Banner', 'icon' => 'lucide:image'],
+                    ],
+                ])
+                    <div class="tab-pane fade show active" id="sub-accordions" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.accordion-descriptions', ['product' => $product])
+                    </div>
+                    <div class="tab-pane fade" id="sub-transform" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.transform-section-fields', ['product' => $product])
+                    </div>
+                    <div class="tab-pane fade" id="sub-features" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.features-section-fields', ['product' => $product])
+                    </div>
+                    <div class="tab-pane fade" id="sub-formula" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.formula-section-fields', ['product' => $product])
+                    </div>
+                    <div class="tab-pane fade" id="sub-banner" role="tabpanel">
+                        @include('admin.ecommerce.products.partials.banner-section-fields', ['product' => $product])
+                    </div>
+                @endcomponent
+
+                    </div>
+                    <div class="tab-pane fade" id="tab-benefits" role="tabpanel" aria-labelledby="tab-benefits-tab">
+
                 @include('admin.ecommerce.products.partials.faq-section-fields', ['product' => $product])
+
+                    </div>
+                    <div class="tab-pane fade" id="tab-seo" role="tabpanel" aria-labelledby="tab-seo-tab">
 
                 <!-- 9. SEO -->
                 <div class="card border-0 radius-12 mb-24">
@@ -311,6 +354,9 @@
                                     placeholder="Brief summary for Google results">{{ old('meta_description', $product->meta_description) }}</textarea>
                             </div>
                         </div>
+                    </div>
+                </div>
+
                     </div>
                 </div>
 

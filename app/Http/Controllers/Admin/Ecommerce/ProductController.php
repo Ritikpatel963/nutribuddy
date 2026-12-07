@@ -32,9 +32,16 @@ class ProductController extends Controller
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('sku', 'like', "%{$term}%");
+            });
+        }
 
         return view('admin.ecommerce.products.index', [
-            'products' => $query->latest()->get(),
+            'products' => $query->latest()->paginate(25)->withQueryString(),
             'trashCount' => Product::onlyTrashed()->count(),
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'taxRates' => TaxRate::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'rate']),
@@ -47,9 +54,16 @@ class ProductController extends Controller
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('sku', 'like', "%{$term}%");
+            });
+        }
 
         return view('admin.ecommerce.products.trash', [
-            'products' => $query->latest('deleted_at')->get(),
+            'products' => $query->latest('deleted_at')->paginate(25)->withQueryString(),
             'activeCount' => Product::count(),
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
@@ -75,7 +89,7 @@ class ProductController extends Controller
 
     public function edit(Product $product, ProductContentService $content): View
     {
-        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients']);
+        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'ingredients', 'variants.inventory', 'variants.batches.manufacturingBatch', 'inventory']);
 
         return view('admin.ecommerce.products.edit', [
             'product' => $product,

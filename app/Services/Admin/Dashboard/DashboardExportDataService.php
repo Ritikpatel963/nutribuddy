@@ -27,7 +27,7 @@ class DashboardExportDataService
             ['Revenue', (float) $data['sales_in_period'], number_format((float) $deltas['sales'], 1) . '%'],
             ['Orders', (int) $data['orders_in_period'], number_format((float) $deltas['orders'], 1) . '%'],
             ['Average Order Value', (float) $data['average_order_value'], number_format((float) $deltas['average_order_value'], 1) . '%'],
-            ['Active Subscriptions', (int) $data['active_subscriptions'], 'Module not connected'],
+            ['Active Subscriptions', (int) $data['active_subscriptions'], 'Product: ' . (int) ($data['active_product_subscriptions'] ?? 0) . ' | Diet: ' . (int) ($data['active_diet_subscriptions'] ?? 0)],
             ['Returns', (int) $data['return_count'], number_format((float) $data['return_rate'], 2) . '% return rate'],
             ['Refund Expense', (float) $data['expense_in_period'], 'Approved and completed returns'],
         ];
@@ -124,7 +124,9 @@ class DashboardExportDataService
                 ['Active Subscriptions Card'],
                 ['Date Range', $rangeLabel],
                 ['Active Subscriptions', (int) $data['active_subscriptions']],
-                ['Status', 'Module not connected'],
+                ['Active Product Subscriptions', (int) ($data['active_product_subscriptions'] ?? 0)],
+                ['Active Diet Subscriptions', (int) ($data['active_diet_subscriptions'] ?? 0)],
+                ['New Subscriptions In Period', (int) ($data['subscriptions_in_period'] ?? 0)],
             ],
             'Snapshot Card' => [
                 ["Today's Snapshot Card"],
@@ -135,6 +137,9 @@ class DashboardExportDataService
                 ['In Transit', (int) $stats['snapshot']['in_transit']],
                 ['Returns To Process', (int) $stats['snapshot']['returns_to_process']],
                 ['Reviews Awaiting Reply', (int) $stats['snapshot']['reviews_awaiting_reply']],
+                ['Batches Expiring <= 30 Days', (int) ($stats['snapshot']['expiring_batches'] ?? 0)],
+                ['Expired Blocked Units', (int) ($stats['snapshot']['expired_blocked_units'] ?? 0)],
+                ['Low Stock SKUs (<= 10)', (int) ($stats['snapshot']['low_stock_items'] ?? 0)],
             ],
             'Top Products Card' => array_merge([
                 ['Top Products Card'],

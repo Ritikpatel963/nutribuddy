@@ -32,7 +32,6 @@
 <div class='card border-0 radius-12 mb-24'>
     <div class='card-header bg-base border-bottom py-16 px-24'>
         <h5 class='card-title mb-0'>Real Results / Transformation Section</h5>
-        <p class='text-secondary-light mb-0 mt-1'>Controls the paragraph, dynamic Before & After split slider images, and result cards on this product detail page.</p>
     </div>
     <div class='card-body p-24'>
         <div class='mb-20'>
@@ -44,10 +43,7 @@
         <!-- DYNAMIC BEFORE & AFTER SLIDER IMAGES -->
         <div class='border rounded-3 p-20 mb-24 bg-light-50'>
             <div class='d-flex align-items-center justify-content-between mb-16'>
-                <div>
-                    <h6 class='mb-1 fw-bold text-dark'>Interactive Before & After Comparison Visuals</h6>
-                    <small class='text-secondary'>Upload custom Before and After images for the draggable PDP comparison slider.</small>
-                </div>
+                <h6 class='mb-0 fw-bold text-dark'>Before &amp; After Slider Images</h6>
             </div>
             <div class='row g-4'>
                 <!-- BEFORE IMAGE -->

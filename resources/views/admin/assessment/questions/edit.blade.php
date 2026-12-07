@@ -15,17 +15,6 @@
     <a href="{{ route('admin.assessment.questions.index') }}" class="aq-btn-outline">← Back</a>
   </div>
 
-  @if($errors->any())
-    <div class="admin-alert" style="background:#fef2f2;color:#dc2626;border:1.5px solid #fca5a5;padding:12px 20px;border-radius:12px;margin-bottom:20px">
-      <strong>Please fix the errors below:</strong>
-      <ul style="margin:6px 0 0 16px">
-        @foreach($errors->all() as $error)
-          <li>{{ $error }}</li>
-        @endforeach
-      </ul>
-    </div>
-  @endif
-
   <div style="background:#fff;border-radius:20px;padding:28px;border:1.5px solid #ede8f5;">
     <form action="{{ route('admin.assessment.questions.update', $question) }}" method="POST" id="editForm">
       @csrf @method('PUT')

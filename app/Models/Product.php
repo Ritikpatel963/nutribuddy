@@ -48,7 +48,6 @@ class Product extends Model
         'flavor',
         'pack_size',
         'age_group',
-        'coins_reward',
         'dosage',
         'routine',
         'card_image_path',
@@ -156,6 +155,11 @@ class Product extends Model
     public function inventory(): HasOne
     {
         return $this->hasOne(Inventory::class);
+    }
+
+    public function batches(): HasMany
+    {
+        return $this->hasMany(InventoryBatch::class);
     }
 
     public function reviews(): HasMany

@@ -59,7 +59,6 @@ class PricingPaymentAdjustmentsTest extends TestCase
             'tax_rate_id' => $taxRate->id,
             'base_price' => $price,
             'shipping_price' => $shippingPerUnit,
-            'coins_reward' => 999, // must be ignored after R1
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $cartItem = CartItem::create(['cart_id' => $cart->id, 'product_id' => $product->id, 'quantity' => $qty]);

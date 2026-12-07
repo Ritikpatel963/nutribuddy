@@ -7,9 +7,12 @@
 @section('content')
     <div class="card basic-data-table border-0 radius-12 mb-24">
         <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-3">
                 <h5 class="card-title mb-0">Product List</h5>
-                <form action="{{ route('admin.ecommerce.products.index') }}" method="GET" class="d-flex align-items-center gap-2">
+                @component('admin.partials.index-search', [
+                    'action' => route('admin.ecommerce.products.index'),
+                    'placeholder' => 'Search product or SKU...',
+                ])
                     <select name="category_id" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
                         <option value="">All Categories</option>
                         @foreach ($categories as $cat)
@@ -18,7 +21,7 @@
                             </option>
                         @endforeach
                     </select>
-                </form>
+                @endcomponent
             </div>
             <div class="d-flex align-items-center gap-2">
                 <a href="{{ route('admin.ecommerce.combos.index') }}" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1">
@@ -35,7 +38,7 @@
         </div>
         <div class="card-body p-24">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>Image</th>
@@ -100,6 +103,11 @@
                                         <small class="text-xs {{ ($product->inventory?->stock_qty ?? 0) > 10 ? 'text-success-main' : 'text-danger-main' }} fw-bold">
                                             Stock: {{ $product->inventory?->stock_qty ?? 0 }}
                                         </small>
+                                        @if(!$product->is_combo)
+                                            <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="text-xs text-primary-600 text-decoration-underline">
+                                                Manage Batches
+                                            </a>
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="text-end">
@@ -130,14 +138,7 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $products])
         </div>
     </div>
 @endsection
-
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        if (document.getElementById('dataTable')) {
-            new DataTable('#dataTable');
-        }
-    });
-</script>

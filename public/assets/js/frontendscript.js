@@ -425,6 +425,17 @@ function initNutriBuddy() {
   }
 
   function resolveCartItemMeta(productId, productVariantId = null, sourceEl = null) {
+    const familyCard = sourceEl ? sourceEl.closest('[data-family-card]') : null;
+    if (familyCard) {
+      return {
+        product_name: familyCard.dataset.productName || 'Product',
+        variant_name: productVariantId ? (familyCard.dataset.selectedVariantLabel || '') : '',
+        image: normalizeCartImage(familyCard.dataset.productImage || ''),
+        unit_price: Number(familyCard.dataset.selectedVariantPrice || 0),
+        product_url: familyCard.dataset.productUrl || '/product'
+      };
+    }
+
     const variantModal = sourceEl ? sourceEl.closest('.nb-variant-modal') : null;
     if (variantModal) {
       return {
@@ -1376,8 +1387,10 @@ function initNutriBuddy() {
       if (!productId || btn.disabled) return;
 
       const card = btn.closest('.product-filter-card, .pc');
+      const cardVariants = parseProductCardVariants(card);
+      const hasSelectableVariantOptions = cardVariants.length > 1 || cardVariants.some(v => Object.keys(normalizeVariantAttrMap(v?.attributes)).length > 0);
       const requiresVariant = card?.classList.contains('has-variants');
-      if (requiresVariant && parseProductCardVariants(card).length) {
+      if (requiresVariant && hasSelectableVariantOptions && cardVariants.length) {
         openVariantModal(card, btn);
         return;
       }

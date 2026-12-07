@@ -201,6 +201,25 @@
                         </div>
 
                         <div class="mb-24">
+                            <div class="form-check form-switch">
+                                <input type="hidden" name="restock_to_batch" value="0">
+                                <input class="form-check-input" type="checkbox" name="restock_to_batch" value="1" id="restockToBatchSwitch"
+                                    {{ old('restock_to_batch', $orderReturn->restock_to_batch) ? 'checked' : '' }}
+                                    {{ $orderReturn->restocked_at ? 'disabled' : '' }}>
+                                <label class="form-check-label fw-semibold" for="restockToBatchSwitch">
+                                    Restock to Batch (Seal Intact &amp; Unexpired)
+                                </label>
+                            </div>
+                            <small class="text-secondary-light d-block mt-1">
+                                @if ($orderReturn->restocked_at)
+                                    Restocked at {{ $orderReturn->restocked_at->format('d M Y H:i') }}.
+                                @else
+                                    Only check when status is Completed and units passed quality/seal &amp; expiry inspection.
+                                @endif
+                            </small>
+                        </div>
+
+                        <div class="mb-24">
                             <label class="form-label">Admin Internal Note</label>
                             <textarea name="admin_note" class="form-control" rows="4" placeholder="Enter notes about the refund or rejection reason...">{{ $orderReturn->admin_note }}</textarea>
                         </div>

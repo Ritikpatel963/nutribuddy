@@ -4,6 +4,8 @@
     $sideSectionLogoUrl = $sideSectionLogoExists
         ? asset('storage/' . $sideSectionLogo) . '?v=' . \Illuminate\Support\Facades\Storage::disk('public')->lastModified($sideSectionLogo)
         : asset('img/logo.png');
+
+    $navGroups = app(\App\Services\Admin\AdminNavigationService::class)->groups();
 @endphp
 
 <aside class="sidebar">
@@ -23,336 +25,40 @@
     </div>
     <div class="sidebar-menu-area">
         <ul class="sidebar-menu" id="sidebar-menu">
+            @foreach ($navGroups as $group)
+                <li class="sidebar-menu-group-title">{{ $group['title'] }}</li>
 
-            @canany(['view dashboard', 'manage dashboard'])
-            <li>
-                <a href="{{ route('admin.index') }}">
-                    <iconify-icon icon="solar:home-smile-angle-outline" class="menu-icon"></iconify-icon>
-                    <span>Dashboard</span>
-                </a>
-            </li>
-            @endcan
-
-            @canany(['view analytics', 'manage analytics'])
-            <li>
-                <a href="{{ route('admin.analytics') }}">
-                    <iconify-icon icon="solar:chart-2-outline" class="menu-icon"></iconify-icon>
-                    <span>Analytics</span>
-                </a>
-            </li>
-            @endcan
-
-            @canany(['view diet chart', 'manage diet chart'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:health-outline" class="menu-icon"></iconify-icon>
-                    <span>Diet Chart</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.diet-plans.index') }}"><i
-                                class="ri-circle-fill circle-icon text-pink w-auto"></i> Diet Plans</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.nutrition.questions.index') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Questions</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.nutrition.diet-subscriptions.index') }}"><i
-                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Diet Subscriptions</a>
-                    </li>
-                    @can('manage diet chart')
-                    <li>
-                        <a href="{{ route('admin.nutrition.leads.index') }}"><i
-                                class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Nutrition Leads</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.nutrition.lead-queue.index') }}"><i
-                                class="ri-circle-fill circle-icon text-info-main w-auto"></i> Diet Chart Generation</a>
-                    </li>
-                    @endcan
-                    <li>
-                        <a href="{{ route('admin.nutrition.foods.index') }}"><i
-                                class="ri-circle-fill circle-icon text-warning-main w-auto"></i> Master Food Data</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.nutrition.diet-rules.index') }}"><i
-                                class="ri-circle-fill circle-icon text-lilac-600 w-auto"></i> Diet Generation Rules</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view products', 'manage products'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:box-outline" class="menu-icon"></iconify-icon>
-                    <span>Products Management</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.categories.index') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Categories</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.products.index') }}"><i
-                                class="ri-circle-fill circle-icon text-warning-main w-auto"></i> Products</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.combos.index') }}"><i
-                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Combo Packs</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.products.trash') }}"><i
-                                class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Product Trash</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.attributes.index') }}"><i
-                                class="ri-circle-fill circle-icon text-info-main w-auto"></i> Attributes</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.ingredient-categories.index') }}"><i class="ri-circle-fill circle-icon text-success-main w-auto"></i> Ingredient Categories</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.ingredients.index') }}"><i class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Ingredients</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.tax-rates.index') }}"><i
-                                class="ri-circle-fill circle-icon text-info-main w-auto"></i> Tax Rates</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view orders', 'manage orders'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:cart-large-minimalistic-outline" class="menu-icon"></iconify-icon>
-                    <span>Orders & Sales</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.orders.index') }}"><i
-                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Orders</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.invoices.index') }}"><i
-                                class="ri-circle-fill circle-icon text-info-main w-auto"></i> Invoices</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.product-subscriptions.index') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Product Subscriptions</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.order-returns.index') }}"><i
-                                class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Order Returns</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view customers', 'manage customers'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:users-group-two-rounded-outline" class="menu-icon"></iconify-icon>
-                    <span>Customer Relations</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.customers.index') }}"><i
-                                class="ri-circle-fill circle-icon text-info-600 w-auto"></i> Customers</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view promotions', 'manage promotions'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:tag-outline" class="menu-icon"></iconify-icon>
-                    <span>Promotions</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.coupons.index') }}"><i
-                                class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Coupons</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.newsletter.index') }}"><i
-                                class="ri-circle-fill circle-icon text-cyan w-auto"></i> Newsletter</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view loyalty', 'manage loyalty'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:medal-ribbon-star-outline" class="menu-icon"></iconify-icon>
-                    <span>Loyalty & Coins</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.loyalty.settings') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Coin Settings</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.loyalty.transactions') }}"><i
-                                class="ri-circle-fill circle-icon text-warning-main w-auto"></i> Transactions</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view moderation', 'manage moderation'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:star-outline" class="menu-icon"></iconify-icon>
-                    <span>Moderation</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.reviews.index') }}"><i
-                                class="ri-circle-fill circle-icon text-warning-main w-auto"></i> Reviews</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.video-reviews.index') }}"><i
-                                class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Video Reviews</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view administration', 'manage administration'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:tuning-square-2-outline" class="menu-icon"></iconify-icon>
-                    <span>Administration</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.notifications.index') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Notifications</a>
-                    </li>
-                    @can('manage administration')
-                    <li>
-                        <a href="{{ route('admin.system.notification-templates.index') }}"><i
-                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Order Messages</a>
-                    </li>
-                    @endcan
-                    <li>
-                        <a href="{{ route('admin.ecommerce.support-tickets.index') }}"><i
-                                class="ri-circle-fill circle-icon text-pink w-auto"></i> Support Tickets</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.contact-leads.index') }}"><i
-                                class="ri-circle-fill circle-icon text-orange w-auto"></i> Contact Leads</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.podcast-leads.index') }}"><i
-                                class="ri-circle-fill circle-icon text-purple w-auto"></i> Podcast Leads</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.side-section.index') }}"><i
-                                class="ri-circle-fill circle-icon text-info-600 w-auto"></i> Header & Footer</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.settings.invoice') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Invoice & Company</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.settings.general') }}"><i
-                                class="ri-circle-fill circle-icon text-success w-auto"></i> SEO Settings</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.settings.payment-gateways') }}"><i
-                                class="ri-circle-fill circle-icon text-warning w-auto"></i> Payment Gateways</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.settings.auth') }}"><i
-                                class="ri-circle-fill circle-icon text-purple w-auto"></i> Auth Settings</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view content', 'manage content'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:document-text-outline" class="menu-icon"></iconify-icon>
-                    <span>Content Management</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.ecommerce.blog-categories.index') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Blog Categories</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.blog-posts.create') }}"><i
-                                class="ri-circle-fill circle-icon text-info-main w-auto"></i> Create Blog Post</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.blog-posts.index') }}"><i
-                                class="ri-circle-fill circle-icon text-warning-main w-auto"></i> Blog Posts</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.ecommerce.blog-posts.trash') }}"><i
-                                class="ri-circle-fill circle-icon text-danger-main w-auto"></i> Blog Trash</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.podcasts.index') }}"><i
-                                class="ri-circle-fill circle-icon text-purple w-auto"></i> Podcasts</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.podcast-shorts.index') }}"><i
-                                class="ri-circle-fill circle-icon text-pink w-auto"></i> Podcast Shorts</a>
-                    </li>
-                    <li>
-                        <a href="{{ route('admin.podcast-short-categories.index') }}"><i
-                                class="ri-circle-fill circle-icon text-success-main w-auto"></i> Short Categories</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-            @canany(['view assessment', 'manage assessment'])
-            <li class="dropdown">
-                <a href="javascript:void(0)">
-                    <iconify-icon icon="solar:clipboard-list-outline" class="menu-icon"></iconify-icon>
-                    <span>Assessment</span>
-                </a>
-                <ul class="sidebar-submenu">
-                    <li>
-                        <a href="{{ route('admin.assessment.questions.index') }}"><i
-                                class="ri-circle-fill circle-icon text-primary-600 w-auto"></i> Questions</a>
-                    </li>
-                </ul>
-            </li>
-            @endcan
-
-            @canany(['view users', 'manage users', 'view roles', 'manage roles'])
-            <li>
-                <a href="{{ route('admin.access-control.index') }}">
-                    <iconify-icon icon="solar:shield-user-outline" class="menu-icon"></iconify-icon>
-                    <span>Access Control</span>
-                </a>
-            </li>
-            @endcan
-
-            @can('view audit log')
-            <li>
-                <a href="{{ route('admin.system.audit-log.index') }}">
-                    <iconify-icon icon="solar:history-bold" class="menu-icon"></iconify-icon>
-                    <span>Audit Log</span>
-                </a>
-            </li>
-            @endcan
-
-            <li>
-                <a href="{{ route('admin.2fa.setup') }}">
-                    <iconify-icon icon="solar:shield-keyhole-outline" class="menu-icon"></iconify-icon>
-                    <span>2FA Settings</span>
-                </a>
-            </li>
+                @foreach ($group['items'] as $item)
+                    @if (isset($item['children']))
+                        @php($isOpen = (bool) ($item['active'] ?? false))
+                        <li class="dropdown {{ $isOpen ? 'open dropdown-open' : '' }}">
+                            <a href="javascript:void(0)">
+                                <iconify-icon icon="{{ $item['icon'] }}" class="menu-icon"></iconify-icon>
+                                <span>{{ $item['label'] }}</span>
+                            </a>
+                            <ul class="sidebar-submenu" @if ($isOpen) style="display: block;" @endif>
+                                @foreach ($item['children'] as $child)
+                                    @php($isChildActive = (bool) ($child['active'] ?? false))
+                                    <li class="{{ $isChildActive ? 'active-page' : '' }}">
+                                        <a href="{{ $child['url'] }}" class="{{ $isChildActive ? 'active-page' : '' }}">
+                                            <i class="ri-circle-fill circle-icon {{ $child['dot'] ?? 'text-primary-600' }} w-auto"></i>
+                                            {{ $child['label'] }}
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </li>
+                    @else
+                        @php($isItemActive = (bool) ($item['active'] ?? false))
+                        <li class="{{ $isItemActive ? 'active-page' : '' }}">
+                            <a href="{{ $item['url'] }}" class="{{ $isItemActive ? 'active-page' : '' }}">
+                                <iconify-icon icon="{{ $item['icon'] }}" class="menu-icon"></iconify-icon>
+                                <span>{{ $item['label'] }}</span>
+                            </a>
+                        </li>
+                    @endif
+                @endforeach
+            @endforeach
 
             <li>
                 <a href="javascript:void(0)"

@@ -14,10 +14,20 @@ use Illuminate\View\View;
 class NewsletterSubscriberController extends Controller
 {
     use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
-    public function index(): View
+    public function index(Request $request): View
     {
+        $query = NewsletterSubscriber::query();
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('email', 'like', "%{$term}%")
+                    ->orWhere('name', 'like', "%{$term}%");
+            });
+        }
+
         return view('admin.marketing.newsletter.index', [
-            'subscribers' => NewsletterSubscriber::latest()->get(),
+            'subscribers' => $query->latest()->paginate(25)->withQueryString(),
         ]);
     }
 

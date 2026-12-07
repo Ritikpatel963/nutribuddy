@@ -7,19 +7,29 @@ use App\Http\Requests\Admin\Support\ReplySupportTicketRequest;
 use App\Http\Requests\Admin\Support\StoreSupportTicketRequest;
 use App\Http\Requests\Admin\Support\UpdateSupportTicketRequest;
 use App\Models\SupportTicket;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class SupportTicketController extends Controller
 {
     use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
-    public function index(): View
+    public function index(Request $request): View
     {
+        $query = SupportTicket::with('user');
+
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('ticket_number', 'like', "%{$term}%")
+                    ->orWhere('subject', 'like', "%{$term}%")
+                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$term}%"));
+            });
+        }
+
         return view('admin.support.support-tickets.index', [
-            'tickets' => SupportTicket::with('user')->latest()->get(),
-            'users' => User::orderBy('name')->get(['id', 'name']),
+            'tickets' => $query->latest()->paginate(25)->withQueryString(),
         ]);
     }
 

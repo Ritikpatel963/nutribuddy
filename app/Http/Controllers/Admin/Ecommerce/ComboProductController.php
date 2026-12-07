@@ -25,9 +25,16 @@ class ComboProductController extends Controller
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
+        if ($request->filled('search')) {
+            $term = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('sku', 'like', "%{$term}%");
+            });
+        }
 
         return view('admin.ecommerce.combos.index', [
-            'combos' => $query->latest()->get(),
+            'combos' => $query->latest()->paginate(25)->withQueryString(),
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -62,7 +69,7 @@ class ComboProductController extends Controller
 
     public function edit(Product $product, ProductContentService $content): View
     {
-        $product->load(['comboItems.childVariant.product', 'subscriptionPlans', 'images']);
+        $product->load(['comboItems.childVariant.product', 'comboItems.childVariant.inventory', 'subscriptionPlans', 'images']);
 
         return view('admin.ecommerce.combos.edit', [
             'product' => $product,

@@ -5,13 +5,12 @@
 @endphp
 
 @section('content')
-    @include('admin.partials.messages')
 
     <div class="card basic-data-table border-0 radius-12 mb-24">
         <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-3">
                 <h5 class="card-title mb-0">Trash Products</h5>
-                <form action="{{ route('admin.ecommerce.products.trash') }}" method="GET" class="d-flex align-items-center gap-2">
+                @component('admin.partials.index-search', ['action' => route('admin.ecommerce.products.trash'), 'placeholder' => 'Search trashed product...'])
                     <select name="category_id" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
                         <option value="">All Categories</option>
                         @foreach ($categories as $cat)
@@ -20,7 +19,7 @@
                             </option>
                         @endforeach
                     </select>
-                </form>
+                @endcomponent
             </div>
             <a href="{{ route('admin.ecommerce.products.index') }}" class="btn btn-sm btn-outline-primary-600">
                 <iconify-icon icon="lucide:arrow-left"></iconify-icon> Active Products
@@ -39,7 +38,7 @@
                 </button>
             </div>
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length="10">
+                <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
                             <th>
@@ -118,15 +117,13 @@
                     </tbody>
                 </table>
             </div>
+            @include('admin.partials.pagination', ['items' => $products])
         </div>
     </div>
 @endsection
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        if (document.getElementById('dataTable')) {
-            new DataTable('#dataTable');
-        }
 
         const selectAll = document.getElementById('selectAllProducts');
         const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
