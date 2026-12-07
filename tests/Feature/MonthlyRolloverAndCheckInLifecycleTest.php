@@ -941,4 +941,111 @@ class MonthlyRolloverAndCheckInLifecycleTest extends TestCase
         $this->assertSame(['ragi idli'], $profile['favourite_foods']);
         $this->assertSame(['karela'], $profile['disliked_foods']);
     }
+
+    public function test_cancelled_annual_plan_continues_monthly_rollover_and_checkins_through_paid_year_but_not_superseded_plans(): void
+    {
+        $user = User::factory()->create();
+        $plusPlan = $this->createPlusPlan();
+        $proPlan = SubscriptionPlan::firstOrCreate(['slug' => 'pro'], [
+            'name' => 'Pro', 'price' => 499, 'monthly_price' => 499, 'is_active' => true,
+        ]);
+        [$child, $assessment] = $this->makeChildWithPlusAssessment($user);
+
+        // User bought 1-year Plus plan and cancelled AutoPay in Month 1 (330 days still paid).
+        $annualSub = DietSubscription::create([
+            'user_id'              => $user->id,
+            'child_id'             => $child->id,
+            'subscription_plan_id' => $plusPlan->id,
+            'model'                => 'Plus (Annually)',
+            'status'               => 'cancelled',
+            'cancelled_at'         => now()->subDays(5),
+            'payment_status'       => 'paid',
+            'amount_paid'          => 2999,
+            'starts_at'            => now()->subDays(35),
+            'expires_at'           => now()->addDays(330),
+        ]);
+
+        NutritionLead::create([
+            'user_id'              => $user->id,
+            'child_id'             => $child->id,
+            'diet_subscription_id' => $annualSub->id,
+            'status'               => 'completed',
+            'completed_at'         => now()->subDays(34),
+        ]);
+
+        // Month 1 approved chart ended yesterday.
+        DietPlan::create([
+            'child_assessment_id' => $assessment->id,
+            'version'             => 1,
+            'status'              => 'active',
+            'review_status'       => 'approved',
+            'plan_data'           => [
+                'schedule' => [
+                    'start_date' => now()->subDays(31)->toDateString(),
+                    'days'       => 30,
+                ],
+            ],
+        ]);
+
+        $capturedSlugs = [];
+        $generator = \Mockery::mock(DietChartGeneratorService::class);
+        $generator->shouldReceive('generateDietChart')
+            ->twice()
+            ->withArgs(function (ChildAssessment $a, array $answers) use (&$capturedSlugs) {
+                $capturedSlugs[] = $answers['_plan_slug'] ?? null;
+
+                return ($answers['_plan_slug'] ?? null) === 'plus';
+            })
+            ->andReturnUsing(function (ChildAssessment $a) {
+                $plan = DietPlan::create([
+                    'child_assessment_id' => $a->id,
+                    'version'             => (int) $a->dietPlans()->max('version') + 1,
+                    'status'              => 'pending_review',
+                    'review_status'       => 'pending_review',
+                    'plan_data'           => [
+                        'schedule' => [
+                            'start_date' => now()->toDateString(),
+                            'days'       => now()->daysInMonth,
+                        ],
+                    ],
+                ]);
+
+                return ['success' => true, 'diet_plan_id' => $plan->id];
+            });
+        $this->app->instance(DietChartGeneratorService::class, $generator);
+
+        // 1. Month 2 rollover generates even though AutoPay is cancelled (because 330 paid days remain).
+        $this->artisan('diet:generate-monthly-charts')->assertSuccessful();
+        $month2Plan = DietPlan::where('child_assessment_id', $assessment->id)->latest('id')->firstOrFail();
+        $this->assertSame('pending_review', $month2Plan->review_status);
+
+        // 2. Quarterly Check-in during cancelled 1-year term ALSO triggers updated chart.
+        $this->actingAs($user)
+            ->postJson('/nutrition/check-in', [
+                'child_id'      => $child->id,
+                'weight_kg'     => 19.5,
+                'height_cm'     => 110.0,
+                'illness_count' => 0,
+                'focus_level'   => 'much-better',
+                'energy_level'  => 'high',
+                'life_events'   => ['nothing'],
+            ])
+            ->assertOk();
+
+        $this->assertSame(['plus', 'plus'], $capturedSlugs);
+
+        // 3. If superseded by a newer Pro plan on the same child, cancelled Plus is no longer eligible.
+        DietSubscription::create([
+            'user_id'              => $user->id,
+            'child_id'             => $child->id,
+            'subscription_plan_id' => $proPlan->id,
+            'model'                => 'Pro (Monthly)',
+            'status'               => 'active',
+            'payment_status'       => 'paid',
+            'amount_paid'          => 499,
+            'starts_at'            => now(),
+            'expires_at'           => now()->addDays(30),
+        ]);
+        $this->assertFalse($annualSub->fresh()->isCancelledWithRemainingPaidTerm());
+    }
 }

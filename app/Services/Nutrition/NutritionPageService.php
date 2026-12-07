@@ -438,10 +438,16 @@ class NutritionPageService
         // for this child at all.
 
         $gateState = $this->buildSubscriptionGateState($userId, $child, $assessment, $latestPlan);
+        $hasPaidEntitlement = ($gateState['activeSubscription'] ?? null)?->payment_status === 'paid'
+            || DietSubscription::chartEligible()
+                ->where('user_id', $userId)
+                ->where('child_id', $child->id)
+                ->get()
+                ->contains(fn (DietSubscription $s) => $s->status === 'active' || $s->isCancelledWithRemainingPaidTerm());
         $lastCheckInAt = $child->checkIns()->latest('id')->value('created_at')
             ?? $child->assessments()->orderBy('id')->value('created_at');
         $checkInDue = (bool) (
-            ($gateState['activeSubscription'] ?? null)?->payment_status === 'paid'
+            $hasPaidEntitlement
             && $lastCheckInAt
             && Carbon::parse($lastCheckInAt)->diffInDays(now()) >= 90
         );

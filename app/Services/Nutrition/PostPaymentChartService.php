@@ -60,6 +60,9 @@ class PostPaymentChartService
         }
 
         $answers = $this->loadAssessmentAnswers($assessment);
+        if ($planSlug) {
+            $answers['_plan_slug'] = $planSlug;
+        }
 
         try {
             $result = $this->generator->generateDietChart($assessment, $answers);
@@ -83,10 +86,13 @@ class PostPaymentChartService
      */
     public function generateNextMonthlyChartIfDue(DietSubscription $subscription): ?DietPlan
     {
-        if ($subscription->status !== 'active' || $subscription->payment_status !== 'paid') {
+        if ($subscription->payment_status !== 'paid') {
             return null;
         }
-        if ($subscription->expires_at !== null && $subscription->expires_at->lte(now())) {
+
+        $isActive = $subscription->status === 'active'
+            && ($subscription->expires_at === null || $subscription->expires_at->gt(now()));
+        if (! $isActive && ! $subscription->isCancelledWithRemainingPaidTerm()) {
             return null;
         }
 
@@ -143,6 +149,7 @@ class PostPaymentChartService
         $nextStart = $cycleEnd->greaterThan($today) ? $cycleEnd : $today;
         $answers = $this->loadAssessmentAnswers($assessment);
         $answers['_start_date'] = $nextStart->toDateString();
+        $answers['_plan_slug'] = $planSlug;
 
         $lead = $this->leads->createForSubscription($subscription);
 

@@ -75,16 +75,16 @@ class MealLoggingService
             ]);
         });
 
-        $activeSubscription = DietSubscription::usable()
+        $eligibleSubscription = DietSubscription::chartEligible()
             ->where('child_id', $previousAssessment->child_id)
-            ->where('payment_status', 'paid')
             ->with('subscriptionPlan')
             ->get()
+            ->filter(fn (DietSubscription $s) => $s->status === 'active' || $s->isCancelledWithRemainingPaidTerm())
             ->sortByDesc(fn (DietSubscription $s) => PlanAccess::rank($s->subscriptionPlan?->slug))
             ->first();
 
-        if ($activeSubscription) {
-            app(PostPaymentChartService::class)->generateIfReady($activeSubscription);
+        if ($eligibleSubscription) {
+            app(PostPaymentChartService::class)->generateIfReady($eligibleSubscription);
         }
 
         return $checkIn;

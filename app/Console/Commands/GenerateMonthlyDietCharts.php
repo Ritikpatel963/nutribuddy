@@ -18,8 +18,7 @@ class GenerateMonthlyDietCharts extends Command
         $generated = 0;
 
         DietSubscription::query()
-            ->usable()
-            ->where('payment_status', 'paid')
+            ->chartEligible()
             ->with(['child', 'subscriptionPlan'])
             ->chunkById(100, function ($subscriptions) use ($chartService, &$generated): void {
                 foreach ($subscriptions as $subscription) {
