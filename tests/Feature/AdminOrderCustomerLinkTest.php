@@ -119,6 +119,38 @@ class AdminOrderCustomerLinkTest extends TestCase
         ]));
         $exportResponse->assertOk();
         $this->assertStringContainsString('.xlsx', $exportResponse->headers->get('content-disposition') ?? '');
+
+        // 3. Search by order number / customer name and payment_status filter
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.orders.index', ['search' => 'NB-RECENT-002']))
+            ->assertOk()
+            ->assertSee('NB-RECENT-002')
+            ->assertDontSee('NB-OLD-001');
+    }
+
+    public function test_order_detail_amount_breakdown_renders_cleanly_without_markup_artifacts(): void
+    {
+        $this->withoutVite();
+        $admin = $this->adminWith(['view orders', 'manage orders']);
+        $order = Order::factory()->create([
+            'order_number' => 'NB-UI-CLEAN-1',
+            'payment_method' => 'cod',
+            'payment_status' => 'pending',
+            'grand_total' => 530,
+            'pricing_snapshot' => [
+                'cod_fee' => 30,
+                'online_switch_discount' => 20,
+                'coins_earned' => 5,
+            ],
+        ]);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.orders.show', $order))
+            ->assertOk()
+            ->assertSee('Order Fulfillment Control')
+            ->assertSee('COD Fee')
+            ->assertSee('Online Payment Discount')
+            ->assertDontSee('</stro');
     }
 
     /** @param list<string> $permissions */

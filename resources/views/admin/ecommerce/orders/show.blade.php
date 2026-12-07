@@ -1,451 +1,209 @@
 @extends('layouts.admin')
 @php
-    $title = 'Order Details';
-    $subTitle = 'Ecommerce / Order #' . $order->order_number;
+    $title = 'Order #' . $order->order_number;
+    $subTitle = 'Ecommerce / Orders / #' . $order->order_number;
     $coinsEarned = (int) data_get($order->pricing_snapshot, 'coins_earned', 0);
+    $codFee = (float) data_get($order->pricing_snapshot, 'cod_fee', 0);
+    $onlineSwitchDiscount = (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0);
     $grossTotal = (float) $order->subtotal + (float) $order->tax_total + (float) $order->shipping_total;
-    $totalDiscount = (float) $order->discount_total + (float) $order->coin_discount;
+    $totalDiscount = (float) $order->discount_total + (float) $order->coin_discount + $onlineSwitchDiscount;
+
+    $statusBadgeClass = match (strtolower((string) $order->status)) {
+        'delivered', 'completed' => 'success',
+        'confirmed', 'processing', 'packed', 'shipped' => 'info',
+        'cancelled', 'returned' => 'danger',
+        default => 'warning',
+    };
+    $paymentBadgeClass = match (strtolower((string) $order->payment_status)) {
+        'paid' => 'success',
+        'failed', 'refunded' => 'danger',
+        default => 'warning',
+    };
+    $latestReturn = $order->returns->sortByDesc('id')->first();
 @endphp
 
 @section('content')
     <style>
-        .order-quick-card {
-            border: 1px solid #eef2f7;
-            border-radius: 8px;
-            padding: 14px 16px;
-            height: 100%;
-            background: #fff;
+        .order-detail-sidebar {
+            position: sticky;
+            top: 20px;
         }
-
-        .order-quick-label {
-            color: #64748b;
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: .02em;
-            margin-bottom: 6px;
-        }
-
-        .order-quick-value {
-            color: #111827;
-            font-size: 18px;
-            font-weight: 800;
-        }
-
-        .amount-flow {
-            width: 100%;
-        }
-
         .amount-flow-row {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
-            gap: 18px;
-            padding: 10px 0;
+            gap: 16px;
+            padding: 9px 0;
             border-bottom: 1px solid #eef2f7;
-            min-width: 0;
+            font-size: 14px;
         }
-
-        .amount-flow-row>div {
-            min-width: 0;
-        }
-
-        .amount-flow-row>strong,
-        .amount-flow-row>h5 {
-            flex-shrink: 0;
-            text-align: right;
-            white-space: nowrap;
-        }
-
         .amount-flow-row:last-child {
             border-bottom: 0;
         }
-
         .amount-flow-label {
-            color: #4b5563;
-            font-weight: 700;
+            color: #334155;
+            font-weight: 600;
         }
-
         .amount-flow-note {
             display: block;
-            color: #94a3b8;
+            color: #64748b;
             font-size: 12px;
-            font-weight: 600;
             margin-top: 2px;
-            overflow-wrap: anywhere;
         }
-
-        @media (max-width: 575.98px) {
-            .amount-flow-row {
-                flex-direction: column;
-                gap: 4px;
-            }
-
-            .amount-flow-row>strong,
-            .amount-flow-row>h5 {
-                text-align: left;
-                white-space: normal;
+        .order-timeline-item {
+            position: relative;
+            padding-left: 18px;
+            border-left: 2px solid #e2e8f0;
+            padding-bottom: 14px;
+        }
+        .order-timeline-item:last-child {
+            padding-bottom: 0;
+            border-left-color: transparent;
+        }
+        .order-timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -6px;
+            top: 4px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #063c36;
+        }
+        @media (max-width: 1199.98px) {
+            .order-detail-sidebar {
+                position: static;
             }
         }
     </style>
 
-
-    <div class="row g-4">
-        <div class="col-xl-4">
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Update Order Status</h5>
+    {{-- Top Order Header & Document Actions --}}
+    <div class="card border-0 radius-12 mb-20">
+        <div class="card-body p-20 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h5 class="mb-0 fw-bold">#{{ $order->order_number }}</h5>
+                    <span class="badge bg-{{ $statusBadgeClass }}-100 text-{{ $statusBadgeClass }}-600">
+                        {{ ucfirst($order->status) }}
+                    </span>
+                    <span class="badge bg-{{ $paymentBadgeClass }}-100 text-{{ $paymentBadgeClass }}-600">
+                        {{ strtoupper($order->payment_method) }} · {{ ucfirst(str_replace('_', ' ', $order->payment_status)) }}
+                    </span>
                 </div>
-                <div class="card-body">
-                    <form method="POST" action="{{ route('admin.ecommerce.orders.update-status', $order) }}">
-                        @csrf
-                        @method('PATCH')
-                        <div class="mb-3">
-                            <label class="form-label">Order Status</label>
-                            <select name="status" class="form-select" required>
-                                @foreach ($statuses as $status)
-                                    <option value="{{ $status }}" {{ $order->status === $status ? 'selected' : '' }}>
-                                        {{ ucfirst($status) }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                             <div class="mb-3">
-                            <label class="form-label">Payment Status</label>
-                            <select name="payment_status" class="form-select">
-                                @foreach (\App\Support\OrderFlow::PAYMENT_STATUSES as $paymentStatus)
-                                    <option value="{{ $paymentStatus }}" {{ $order->payment_status === $paymentStatus ? 'selected' : '' }}>
-                                        {{ ucfirst(str_replace('_', ' ', $paymentStatus)) }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">Admin Note</label>
-                            <textarea name="admin_note" rows="4" class="form-control">{{ $order->admin_note }}</textarea>
-                        </div>
-                        <button type="submit" class="btn btn-primary">Save Status</button>
-                    </form>
-                        <form method="POST" action="{{ route('admin.ecommerce.orders.awb.update', $order) }}" class="mt-4 pt-3 border-top">
-                        @csrf
-                        @method('PUT')
-                        <div class="mb-3">
-                            <label class="form-label">AWB / Tracking number</label>
-                            <input type="text" name="awb_code" value="{{ old('awb_code', $order->awb_code) }}" maxlength="100" class="form-control" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Courier name</label>
-                            <input type="text" name="courier_name" value="{{ old('courier_name', $order->courier_name) }}" maxlength="100" class="form-control">
-                        </div>
-                        <button type="submit" class="btn btn-outline-primary">Save AWB</button>
-                    </form>
+                <div class="text-secondary-light text-sm d-flex flex-wrap gap-3">
+                    <span>Placed: {{ optional($order->placed_at ?? $order->created_at)->format('d M Y, h:i A') ?? 'N/A' }}</span>
+                    <span>Collect: <strong class="text-primary-600">INR {{ number_format((float) $order->grand_total, 2) }}</strong></span>
+                    <span>Items: <strong>{{ $order->items->sum('quantity') }}</strong></span>
                 </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('admin.ecommerce.orders.index') }}" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
+                    <iconify-icon icon="lucide:arrow-left"></iconify-icon> All Orders
+                </a>
+                <a href="{{ route('admin.ecommerce.invoices.show', $order) }}" class="btn btn-sm btn-info text-white d-inline-flex align-items-center gap-1">
+                    <iconify-icon icon="lucide:file-text"></iconify-icon> Invoice
+                </a>
+                <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}" class="btn btn-sm btn-success text-white d-inline-flex align-items-center gap-1">
+                    <iconify-icon icon="lucide:download"></iconify-icon> PDF
+                </a>
+                <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}?print=1" target="_blank" class="btn btn-sm btn-outline-primary-600 d-inline-flex align-items-center gap-1">
+                    <iconify-icon icon="lucide:printer"></iconify-icon> Print Slip
+                </a>
             </div>
         </div>
+    </div>
 
+    <div class="row g-4 align-items-start">
+        {{-- Left Column: Primary Fulfillment & Order Data --}}
         <div class="col-xl-8 d-flex flex-column gap-4">
-            <div class="row g-3">
-                <div class="col-md-3 col-sm-6">
-                    <div class="order-quick-card">
-                        <div class="order-quick-label">Collect</div>
-                        <div class="order-quick-value text-primary-600">INR
-                            {{ number_format((float) $order->grand_total, 2) }}</div>
-                    </div>
-                </div>
-                <div class="col-md-3 col-sm-6">
-                    <div class="order-quick-card">
-                        <div class="order-quick-label">Order Status</div>
-                        <div class="order-quick-value">{{ ucfirst($order->status) }}</div>
-                    </div>
-                </div>
-                <div class="col-md-3 col-sm-6">
-                    <div class="order-quick-card">
-                        <div class="order-quick-label">Payment</div>
-                        <div class="order-quick-value">{{ ucfirst($order->payment_status) }}</div>
-                        <span class="amount-flow-note">{{ strtoupper($order->payment_method) }}</span>
-                        @if ($order->transaction_id)
-                            <small class="text-secondary-light d-block text-truncate mt-1" style="font-size: 11px;" title="Txn ID: {{ $order->transaction_id }}">
-                                Txn: {{ $order->transaction_id }}
-                            </small>
-                        @endif
-                    </div>
-                </div>
-                <div class="col-md-3 col-sm-6">
-                    <div class="order-quick-card">
-                        <div class="order-quick-label">Coins</div>
-                        <div class="order-quick-value">{{ number_format((int) $order->coins_redeemed) }}</div>
-                        <span class="amount-flow-note">INR {{ number_format((float) $order->coin_discount, 2) }}
-                            redeemed</span>
-                    </div>
-                </div>
-            </div>
 
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Order Summary</h5>
-                </div>
-                <div class="card-body">
-                    <div class="row g-3">
-                        <div class="col-md-6"><strong>Order #:</strong> {{ $order->order_number }}</div>
-                        <div class="col-md-6"><strong>Placed At:</strong>
-                            {{ optional($order->placed_at)->format('d M Y H:i') ?? (optional($order->created_at)->format('d M Y H:i') ?? 'N/A') }}
-                        </div>
-                            <div class="col-md-6"><strong>Customer:</strong>
-                            @if($order->user_id && auth('admin')->user()?->canAny(['view customers', 'manage customers']))
-                                <a href="{{ route('admin.ecommerce.customers.show', $order->user_id) }}" class="text-primary-600 fw-semibold">{{ $order->customer_name }}</a>
-                            @else
-                                {{ $order->customer_name }}
-                            @endif
-                            ({{ $order->customer_phone }})</div>
-                        <div class="col-md-6"><strong>Email:</strong> {{ $order->customer_email ?: 'N/A' }}</div>
-                        <div class="col-md-6"><strong>Payment:</strong> {{ strtoupper($order->payment_method) }} /
-                            {{ ucfirst($order->payment_status) }}</div>
-                        <div class="col-md-6"><strong>Status:</strong> {{ ucfirst($order->status) }}</div>
-                        <div class="col-md-6">
-                            <strong>Payment Txn ID:</strong>
-                            @if ($order->transaction_id)
-                                <code class="text-primary-600 bg-primary-50 px-2 py-1 rounded border border-primary-100 fw-bold">{{ $order->transaction_id }}</code>
-                            @else
-                                <span class="text-muted">N/A</span>
-                            @endif
-                        </div>
-
-                        <div class="col-md-6"><strong>Coupon:</strong> {{ $order->coupon_code ?: 'N/A' }}</div>
-                        <div class="col-md-6">
-                            <strong>NB Coins Used:</strong>
-                            @if ((int) $order->coins_redeemed > 0 || (float) $order->coin_discount > 0)
-                                {{ number_format((int) $order->coins_redeemed) }} coins
-                                <span class="text-secondary-light">(INR
-                                    {{ number_format((float) $order->coin_discount, 2) }} redeemed)</span>
-                            @else
-                                N/A
-                            @endif
-                        </div>
-                        <div class="col-md-6"><strong>NB Coins Earned:</strong> {{ number_format($coinsEarned) }} coins
-                        </div>
-                        <div class="col-12">
-                            <strong>Shipping Address:</strong>
-                            <div>
-                                {{ $order->shipping_name }}, {{ $order->shipping_phone }}<br>
-                                {{ $order->shipping_address_line_1 }} {{ $order->shipping_address_line_2 }}<br>
-                                {{ $order->shipping_city }}, {{ $order->shipping_state }} -
-                                {{ $order->shipping_postal_code }}, {{ $order->shipping_country }}
+            {{-- Return Banner if Present --}}
+            @if ($latestReturn)
+                @php
+                    $retVariant = \App\Support\OrderFlow::returnStatusBadgeVariant($latestReturn->status);
+                    $retLabel = \App\Support\OrderFlow::returnStatusLabel($latestReturn->status);
+                @endphp
+                <div class="card border border-{{ $retVariant }} radius-12 mb-0">
+                    <div class="card-body p-20 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span class="fw-bold text-dark">Return #{{ $latestReturn->return_number }}</span>
+                                <span class="badge bg-{{ $retVariant }}-100 text-{{ $retVariant }}-600">{{ $retLabel }}</span>
+                                <small class="text-secondary-light">Requested {{ $latestReturn->created_at?->format('d M Y') }}</small>
                             </div>
+                            <div class="text-sm text-secondary">{{ $latestReturn->reason }}</div>
                         </div>
-                        @if ($order->customer_gstin)
-                            <div class="col-12"><strong>Customer GSTIN:</strong> {{ $order->customer_gstin }}</div>
-                        @endif
-                        @if ($order->customer_note)
-                            <div class="col-12"><strong>Customer Note:</strong> {{ $order->customer_note }}</div>
-                        @endif
-                        <div class="col-12 mt-3 pt-3 border-top d-flex gap-2">
-                            <a href="{{ route('admin.ecommerce.invoices.show', $order) }}"
-                                class="btn btn-sm btn-info text-white d-inline-flex align-items-center gap-1">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                                View Official Invoice
-                            </a>
-                            <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}"
-                                class="btn btn-sm btn-success text-white d-inline-flex align-items-center gap-1">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                                Download PDF
-                            </a>
-                            <a href="{{ route('admin.ecommerce.orders.invoice-download', $order) }}?print=1"
-                                target="_blank"
-                                class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                                Print for Packaging
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            @include('admin.ecommerce.orders.partials.shipping')
-            @include('admin.ecommerce.orders.partials.batch-allocation')
-            @if ($order->returns()->exists())
-                <div class="card border border-warning shadow-none">
-                    <div class="card-header bg-warning-focus d-flex justify-content-between align-items-center">
-                        <h5 class="card-title mb-0 text-warning-main">Return Information ↩️</h5>
-                        <a href="{{ route('admin.ecommerce.order-returns.show', $order->returns()->latest()->first()) }}"
-                            class="btn btn-sm btn-warning-main">View Full Return Details</a>
-                    </div>
-                    <div class="card-body">
-                        <div class="row g-3">
-                            <div class="col-md-4"><strong>Return #:</strong> <a
-                                    href="{{ route('admin.ecommerce.order-returns.show', $order->returns()->latest()->first()) }}"
-                                    class="text-primary-600 fw-bold">#{{ $order->returns()->latest()->first()->return_number }}</a>
-                            </div>
-                            <div class="col-md-4"><strong>Status:</strong> <span
-                                    class="badge bg-warning-focus text-warning-main">{{ strtoupper($order->returns()->latest()->first()->status) }}</span>
-                            </div>
-                            <div class="col-md-4"><strong>Requested At:</strong>
-                                {{ $order->returns()->latest()->first()->created_at->format('d M Y') }}</div>
-                            <div class="col-12"><strong>Reason:</strong> {{ $order->returns()->latest()->first()->reason }}
-                            </div>
-                        </div>
+                        <a href="{{ route('admin.ecommerce.order-returns.show', $latestReturn) }}" class="btn btn-sm btn-{{ $retVariant }}">
+                            Review Return
+                        </a>
                     </div>
                 </div>
             @endif
 
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Order Items</h5>
-                </div>
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table bordered-table mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Product</th>
-                                    <th>SKU</th>
-                                    <th>Qty</th>
-                                    <th>Unit Price</th>
-                                    <th>Tax</th>
-                                    <th>Discount</th>
-                                    <th>Total</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($order->items as $item)
-                                    <tr>
-                                        <td>
-                                            <div class="d-flex flex-column">
-                                                <span class="text-md fw-medium">{{ $item->product_name }}</span>
-                                                @php
-                                                    $vName =
-                                                        $item->item_snapshot['variant_name'] ??
-                                                        ($item->productVariant?->name ?? null);
-                                                    $variant = $item->productVariant;
-                                                    $product = $item->product;
-                                                @endphp
-                                                @if ($vName)
-                                                    <small class="text-secondary-light d-block">{{ $vName }}</small>
-                                                @endif
-                                                <div class="d-flex flex-wrap gap-2 mt-1">
-                                                    @php
-                                                        $specs = collect();
-                                                        if ($product) {
-                                                            if ($product->flavor || $product->flavour) {
-                                                                $specs->put('flavor', [
-                                                                    'k' => 'Flavor',
-                                                                    'v' => $product->flavor ?? $product->flavour,
-                                                                    'c' => 'success',
-                                                                ]);
-                                                            }
-                                                            if ($product->pack_size) {
-                                                                $specs->put('pack', [
-                                                                    'k' => 'Pack Size',
-                                                                    'v' => $product->pack_size,
-                                                                    'c' => 'info',
-                                                                ]);
-                                                            }
-                                                            if ($product->age_group) {
-                                                                $specs->put('age', [
-                                                                    'k' => 'Age Group',
-                                                                    'v' => $product->age_group,
-                                                                    'c' => 'primary',
-                                                                ]);
-                                                            }
-                                                        }
-                                                        $vAttributes = $variant?->attributes ?? $item->item_snapshot['variant_attributes'] ?? null;
-                                                        if ($vAttributes) {
-                                                            foreach ($vAttributes as $k => $v) {
-                                                                $key = strtolower(str_replace(['_', '-'], ' ', $k));
-                                                                if (
-                                                                    str_contains($key, 'flav') ||
-                                                                    str_contains($key, 'pack') ||
-                                                                    str_contains($key, 'age')
-                                                                ) {
-                                                                    continue;
-                                                                }
-                                                                $specs->put($key, [
-                                                                    'k' => ucfirst($k),
-                                                                    'v' => $v,
-                                                                    'c' => 'info',
-                                                                ]);
-                                                            }
-                                                        }
-                                                    @endphp
-                                                    @foreach ($specs as $spec)
-                                                        <span
-                                                            class="badge bg-{{ $spec['c'] }}-100 text-{{ $spec['c'] }}-600 text-xs">{{ $spec['k'] }}:
-                                                            {{ $spec['v'] }}</span>
-                                                    @endforeach
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td>{{ $item->sku }}</td>
-                                        <td>{{ $item->quantity }}</td>
-                                        <td>INR {{ number_format((float) $item->unit_price, 2) }}</td>
-                                        <td>INR {{ number_format((float) $item->tax_amount, 2) }}</td>
-                                        <td>INR {{ number_format((float) $item->discount_amount, 2) }}</td>
-                                        <td>INR {{ number_format((float) $item->line_total, 2) }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            @if ($order->payments->isNotEmpty())
-            <div class="card">
-                <div class="card-header bg-base py-16 px-24 d-flex align-items-center justify-content-between">
-                    <h5 class="card-title mb-0">Payment Transactions</h5>
-                    <span class="badge bg-primary-50 text-primary-600 border border-primary-100 px-2 py-1">
-                        {{ $order->payments->count() }} {{ \Illuminate\Support\Str::plural('Record', $order->payments->count()) }}
-                    </span>
+            {{-- Order Items --}}
+            <div class="card border-0 radius-12">
+                <div class="card-header bg-base border-bottom py-16 px-24 d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">Order Items ({{ $order->items->count() }})</h5>
+                    <span class="text-secondary-light text-sm">Subtotal: <strong class="text-dark">INR {{ number_format((float) $order->subtotal, 2) }}</strong></span>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
                         <table class="table bordered-table mb-0 align-middle">
                             <thead>
                                 <tr>
-                                    <th>Gateway / Provider</th>
-                                    <th>Payment / Txn ID</th>
-                                    <th>Gateway Order ID</th>
-                                    <th>Status</th>
-                                    <th>Amount</th>
-                                    <th>Date</th>
+                                    <th class="ps-24">Product</th>
+                                    <th>SKU</th>
+                                    <th>Qty</th>
+                                    <th>Unit Price</th>
+                                    <th>Tax</th>
+                                    <th>Discount</th>
+                                    <th class="text-end pe-24">Total</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach ($order->payments as $payment)
+                                @foreach ($order->items as $item)
+                                    @php
+                                        $vName = $item->item_snapshot['variant_name'] ?? ($item->productVariant?->name ?? null);
+                                        $variant = $item->productVariant;
+                                        $product = $item->product;
+                                        $specs = collect();
+                                        if ($product) {
+                                            if ($product->flavor || $product->flavour) {
+                                                $specs->put('flavor', ['k' => 'Flavor', 'v' => $product->flavor ?? $product->flavour]);
+                                            }
+                                            if ($product->pack_size) {
+                                                $specs->put('pack', ['k' => 'Pack', 'v' => $product->pack_size]);
+                                            }
+                                        }
+                                        $vAttributes = $variant?->attributes ?? ($item->item_snapshot['variant_attributes'] ?? null);
+                                        if ($vAttributes) {
+                                            foreach ($vAttributes as $k => $v) {
+                                                $key = strtolower(str_replace(['_', '-'], ' ', $k));
+                                                if (str_contains($key, 'flav') || str_contains($key, 'pack')) {
+                                                    continue;
+                                                }
+                                                $specs->put($key, ['k' => ucfirst($k), 'v' => $v]);
+                                            }
+                                        }
+                                    @endphp
                                     <tr>
-                                        <td>
-                                            <span class="badge bg-light text-dark fw-bold border">{{ strtoupper($payment->provider ?: $order->payment_method) }}</span>
-                                        </td>
-                                        <td>
-                                            @if ($payment->gateway_payment_id)
-                                                <code class="text-primary-600 bg-primary-50 px-2 py-1 rounded border border-primary-100 fw-bold">{{ $payment->gateway_payment_id }}</code>
-                                            @else
-                                                <span class="text-muted">N/A</span>
+                                        <td class="ps-24">
+                                            <div class="fw-semibold text-dark">{{ $item->product_name }}</div>
+                                            @if ($vName && $vName !== $item->product_name)
+                                                <small class="text-secondary-light d-block">{{ $vName }}</small>
+                                            @endif
+                                            @if ($specs->isNotEmpty())
+                                                <small class="text-secondary-light d-block mt-1">
+                                                    {{ $specs->map(fn ($s) => "{$s['k']}: {$s['v']}")->implode(' · ') }}
+                                                </small>
                                             @endif
                                         </td>
-                                        <td>
-                                            <small class="text-secondary">{{ $payment->gateway_order_id ?: $order->order_number }}</small>
-                                        </td>
-                                        <td>
-                                            @php
-                                                $statusClass = match(strtolower((string)$payment->status)) {
-                                                    'success', 'paid', 'captured' => 'success',
-                                                    'failed', 'cancelled' => 'danger',
-                                                    'pending', 'initiated' => 'warning',
-                                                    default => 'secondary'
-                                                };
-                                            @endphp
-                                            <span class="badge bg-{{ $statusClass }}-100 text-{{ $statusClass }}-600">
-                                                {{ ucfirst($payment->status) }}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <strong>INR {{ number_format((float) ($payment->amount ?? $order->grand_total), 2) }}</strong>
-                                        </td>
-                                        <td>
-                                            <small class="text-secondary">
-                                                {{ optional($payment->paid_at ?? $payment->created_at)->format('d M Y H:i') ?? 'N/A' }}
-                                            </small>
-                                        </td>
+                                        <td><code class="text-xs">{{ $item->sku }}</code></td>
+                                        <td class="fw-bold">{{ $item->quantity }}</td>
+                                        <td>INR {{ number_format((float) $item->unit_price, 2) }}</td>
+                                        <td>INR {{ number_format((float) $item->tax_amount, 2) }}</td>
+                                        <td>INR {{ number_format((float) $item->discount_amount, 2) }}</td>
+                                        <td class="text-end pe-24 fw-bold text-dark">INR {{ number_format((float) $item->line_total, 2) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -453,126 +211,300 @@
                     </div>
                 </div>
             </div>
-            @endif
 
-            <div class="card">
-                <div class="card-header">
+            {{-- Warehouse Batch Fulfillment --}}
+            @include('admin.ecommerce.orders.partials.batch-allocation')
+
+            {{-- Shiprocket & Courier Operations --}}
+            @include('admin.ecommerce.orders.partials.shipping')
+
+            {{-- Amount Breakdown --}}
+            <div class="card border-0 radius-12">
+                <div class="card-header bg-base border-bottom py-16 px-24">
                     <h5 class="card-title mb-0">Amount Breakdown</h5>
                 </div>
-                <div class="card-body">
-                    <div class="amount-flow">
-                        <div class="amount-flow-row">
-                            <div>
-                                <span class="amount-flow-label">Products subtotal</span>
-                                <span class="amount-flow-note">Before tax, shipping, coupon, and coins</span>
-                            </div>
-                            <strong>INR {{ number_format((float) $order->subtotal, 2) }}</strong>
+                <div class="card-body p-24">
+                    <div class="amount-flow-row">
+                        <div>
+                            <span class="amount-flow-label">Products Subtotal</span>
+                            <span class="amount-flow-note">Before tax, shipping, coupons &amp; coins</span>
                         </div>
-                        <div class="amount-flow-row">
-                            <div>
-                                <span class="amount-flow-label">Tax / GST</span>
-                                <span class="amount-flow-note">CGST INR {{ number_format((float) $order->cgst_total, 2) }}
-                                    + SGST INR {{ number_format((float) $order->sgst_total, 2) }} + IGST INR
-                                    {{ number_format((float) $order->igst_total, 2) }}</span>
-                            </div>
-                            <strong>INR {{ number_format((float) $order->tax_total, 2) }}</strong>
+                        <strong>INR {{ number_format((float) $order->subtotal, 2) }}</strong>
+                    </div>
+                    <div class="amount-flow-row">
+                        <div>
+                            <span class="amount-flow-label">Tax / GST</span>
+                            <span class="amount-flow-note">
+                                CGST INR {{ number_format((float) $order->cgst_total, 2) }} ·
+                                SGST INR {{ number_format((float) $order->sgst_total, 2) }} ·
+                                IGST INR {{ number_format((float) $order->igst_total, 2) }}
+                            </span>
                         </div>
-                        <div class="amount-flow-row">
-                            <div>
-                                <span class="amount-flow-label">Shipping</span>
-                            </div>
-                            <strong>INR {{ number_format((float) $order->shipping_total, 2) }}</strong>
-                        </div>
-                        <div class="amount-flow-row">
-                            <div>
-                                <span class="amount-flow-label">Order value before savings</span>
-                            </div>
-                            <strong>INR {{ number_format($grossTotal, 2) }}</strong>
-                        </div>
+                        <strong>INR {{ number_format((float) $order->tax_total, 2) }}</strong>
+                    </div>
+                    <div class="amount-flow-row">
+                        <div><span class="amount-flow-label">Shipping Charges</span></div>
+                        <strong>INR {{ number_format((float) $order->shipping_total, 2) }}</strong>
+                    </div>
+                    <div class="amount-flow-row">
+                        <div><span class="amount-flow-label">Gross Order Value</span></div>
+                        <strong>INR {{ number_format($grossTotal, 2) }}</strong>
+                    </div>
+                    @if ((float) $order->discount_total > 0)
                         <div class="amount-flow-row text-success-600">
                             <div>
-                                <span class="amount-flow-label">Coupon discount</span>
-                                <span class="amount-flow-note">{{ $order->coupon_code ?: 'No coupon used' }}</span>
+                                <span class="amount-flow-label">Coupon Discount</span>
+                                <span class="amount-flow-note">{{ $order->coupon_code ?: 'Applied coupon' }}</span>
                             </div>
                             <strong>- INR {{ number_format((float) $order->discount_total, 2) }}</strong>
                         </div>
+                    @endif
+                    @if ((float) $order->coin_discount > 0 || (int) $order->coins_redeemed > 0)
                         <div class="amount-flow-row text-warning-600">
                             <div>
-                                <span class="amount-flow-label">NB Coins redeemed</span>
-                                <span class="amount-flow-note">{{ number_format((int) $order->coins_redeemed) }} coins
-                                    used</span>
+                                <span class="amount-flow-label">NB Coins Redeemed</span>
+                                <span class="amount-flow-note">{{ number_format((int) $order->coins_redeemed) }} coins used</span>
                             </div>
                             <strong>- INR {{ number_format((float) $order->coin_discount, 2) }}</strong>
                         </div>
+                    @endif
+                    @if ($onlineSwitchDiscount > 0)
+                        <div class="amount-flow-row text-success-600">
+                            <div>
+                                <span class="amount-flow-label">Online Payment Discount</span>
+                                <span class="amount-flow-note">Applied on switching from COD to online</span>
+                            </div>
+                            <strong>- INR {{ number_format($onlineSwitchDiscount, 2) }}</strong>
+                        </div>
+                    @endif
+                    @if ($codFee > 0)
                         <div class="amount-flow-row">
                             <div>
-                                   @if ((float) data_get($order->pricing_snapshot, 'online_switch_discount', 0) > 0)
-+                            <div class="amount-flow-row text-success-600">
-+                                <div>
-+                                    <span class="amount-flow-label">Online payment discount</span>
-+                                    <span class="amount-flow-note">Switched from COD to online</span>
-+                                </div>
-+                                <strong>- INR {{ number_format((float) data_get($order->pricing_snapshot, 'online_switch_discount', 
-0), 2) }}</strong>
-+                            </div>
-+                        @endif
-+                        @if ((float) data_get($order->pricing_snapshot, 'cod_fee', 0) > 0)
-+                            <div class="amount-flow-row">
-+                                <div>
-+                                    <span class="amount-flow-label">COD fee</span>
-+                                    <span class="amount-flow-note">Not refunded on returns</span>
-+                                </div>
-+                                <strong>+ INR {{ number_format((float) data_get($order->pricing_snapshot, 'cod_fee', 0), 2) }}</stro
-ng>
-+                            </div>
-                            @if ((float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0) > 0)
-                                <div class="amount-flow-row">
-                                    <div>
-                                        <span class="amount-flow-label">GST included in COD fee</span>
-                                        <span class="amount-flow-note">Not refunded on returns</span>
-                                    </div>
-                                    <strong>INR {{ number_format((float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0), 2) }}</strong>
-                                </div>
-                            @endif
-+                        @endif
-                                <span class="amount-flow-label">Total savings</span>
+                                <span class="amount-flow-label">COD Fee</span>
+                                <span class="amount-flow-note">Non-taxable; not refunded on returns</span>
                             </div>
+                            <strong>+ INR {{ number_format($codFee, 2) }}</strong>
+                        </div>
+                    @endif
+                    @if ($totalDiscount > 0)
+                        <div class="amount-flow-row">
+                            <div><span class="amount-flow-label">Total Savings</span></div>
                             <strong>INR {{ number_format($totalDiscount, 2) }}</strong>
                         </div>
-                        <div class="amount-flow-row">
-                            <div>
-                                <span class="amount-flow-label">Coins earned from this order</span>
-                            </div>
-                            <strong>{{ number_format($coinsEarned) }} coins</strong>
-                        </div>
-                        <div class="amount-flow-row bg-primary-50 px-3 rounded-3 mt-2">
-                            <div>
-                                <span class="amount-flow-label text-primary-600">Final amount to collect</span>
-                            </div>
-                            <h5 class="mb-0 text-primary-600">INR {{ number_format((float) $order->grand_total, 2) }}</h5>
-                        </div>
+                    @endif
+                    <div class="amount-flow-row">
+                        <div><span class="amount-flow-label">NB Coins Earned</span></div>
+                        <strong>{{ number_format($coinsEarned) }} coins</strong>
+                    </div>
+                    <div class="amount-flow-row bg-primary-50 px-3 py-3 rounded-3 mt-2">
+                        <div><span class="amount-flow-label text-primary-600">Final Payable Amount</span></div>
+                        <h5 class="mb-0 text-primary-600">INR {{ number_format((float) $order->grand_total, 2) }}</h5>
                     </div>
                 </div>
             </div>
 
-
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Status Timeline</h5>
+            {{-- Payment Transactions --}}
+            @if ($order->payments->isNotEmpty())
+                <div class="card border-0 radius-12">
+                    <div class="card-header bg-base border-bottom py-16 px-24 d-flex align-items-center justify-content-between">
+                        <h5 class="card-title mb-0">Payment Transactions</h5>
+                        <span class="badge bg-primary-50 text-primary-600 border border-primary-100">
+                            {{ $order->payments->count() }} {{ \Illuminate\Support\Str::plural('Record', $order->payments->count()) }}
+                        </span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table bordered-table mb-0 align-middle">
+                                <thead>
+                                    <tr>
+                                        <th class="ps-24">Gateway</th>
+                                        <th>Transaction ID</th>
+                                        <th>Gateway Order</th>
+                                        <th>Status</th>
+                                        <th>Amount</th>
+                                        <th class="pe-24">Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($order->payments as $payment)
+                                        @php
+                                            $pClass = match (strtolower((string) $payment->status)) {
+                                                'success', 'paid', 'captured' => 'success',
+                                                'failed', 'cancelled' => 'danger',
+                                                'pending', 'initiated' => 'warning',
+                                                default => 'secondary',
+                                            };
+                                        @endphp
+                                        <tr>
+                                            <td class="ps-24">
+                                                <span class="badge bg-light text-dark fw-bold border">{{ strtoupper($payment->provider ?: $order->payment_method) }}</span>
+                                            </td>
+                                            <td>
+                                                @if ($payment->gateway_payment_id)
+                                                    <code class="text-primary-600 bg-primary-50 px-2 py-1 rounded border border-primary-100 fw-bold">{{ $payment->gateway_payment_id }}</code>
+                                                @else
+                                                    <span class="text-muted">N/A</span>
+                                                @endif
+                                            </td>
+                                            <td><small class="text-secondary">{{ $payment->gateway_order_id ?: $order->order_number }}</small></td>
+                                            <td><span class="badge bg-{{ $pClass }}-100 text-{{ $pClass }}-600">{{ ucfirst($payment->status) }}</span></td>
+                                            <td><strong>INR {{ number_format((float) ($payment->amount ?? $order->grand_total), 2) }}</strong></td>
+                                            <td class="pe-24"><small class="text-secondary">{{ optional($payment->paid_at ?? $payment->created_at)->format('d M Y, h:i A') ?? 'N/A' }}</small></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
-                <div class="card-body">
-                    @forelse ($order->statusHistories as $history)
-                        <div class="mb-3 pb-3 border-bottom">
-                            <div><strong>{{ ucfirst($history->to_status) }}</strong> at
-                                {{ optional($history->created_at)->format('d M Y H:i') }}</div>
-                            <div class="text-muted">From: {{ ucfirst($history->from_status ?? 'new') }} &middot; by {{ $history->updatedBy->name ?? 'System' }}</div>
-                            @if ($history->note)
-                                <div>{{ $history->note }}</div>
+            @endif
+        </div>
+
+        {{-- Right Sticky Operations Rail --}}
+        <div class="col-xl-4">
+            <div class="order-detail-sidebar d-flex flex-column gap-4">
+
+                {{-- Update Status Control --}}
+                <div class="card border-0 radius-12">
+                    <div class="card-header bg-base border-bottom py-16 px-20">
+                        <h6 class="card-title mb-0 fw-bold">Order Fulfillment Control</h6>
+                    </div>
+                    <div class="card-body p-20">
+                        <form method="POST" action="{{ route('admin.ecommerce.orders.update-status', $order) }}">
+                            @csrf
+                            @method('PATCH')
+                            <div class="mb-3">
+                                <label class="form-label text-sm fw-semibold">Order Status</label>
+                                <select name="status" class="form-select" required>
+                                    @foreach ($statuses as $status)
+                                        <option value="{{ $status }}" {{ $order->status === $status ? 'selected' : '' }}>
+                                            {{ ucfirst($status) }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-sm fw-semibold">Payment Status</label>
+                                <select name="payment_status" class="form-select">
+                                    @foreach (\App\Support\OrderFlow::PAYMENT_STATUSES as $paymentStatus)
+                                        <option value="{{ $paymentStatus }}" {{ $order->payment_status === $paymentStatus ? 'selected' : '' }}>
+                                            {{ ucfirst(str_replace('_', ' ', $paymentStatus)) }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-sm fw-semibold">Admin Internal Note</label>
+                                <textarea name="admin_note" rows="3" class="form-control" placeholder="Add internal handling notes...">{{ $order->admin_note }}</textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary-600 w-100">Save Status</button>
+                        </form>
+                    </div>
+                </div>
+
+                {{-- Customer & Shipping Address --}}
+                <div class="card border-0 radius-12">
+                    <div class="card-header bg-base border-bottom py-16 px-20">
+                        <h6 class="card-title mb-0 fw-bold">Customer &amp; Delivery</h6>
+                    </div>
+                    <div class="card-body p-20 d-flex flex-column gap-3 text-sm">
+                        <div>
+                            <div class="text-secondary-light text-xs text-uppercase fw-bold mb-1">Customer</div>
+                            <div class="fw-semibold text-dark">
+                                @if ($order->user_id && auth('admin')->user()?->canAny(['view customers', 'manage customers']))
+                                    <a href="{{ route('admin.ecommerce.customers.show', $order->user_id) }}" class="text-primary-600">{{ $order->customer_name }}</a>
+                                @else
+                                    {{ $order->customer_name }}
+                                @endif
+                            </div>
+                            <div>{{ $order->customer_phone ?: 'No phone' }}</div>
+                            @if ($order->customer_email)
+                                <div class="text-secondary-light">{{ $order->customer_email }}</div>
                             @endif
                         </div>
-                    @empty
-                        <p class="mb-0">No status history available.</p>
-                    @endforelse
+
+                        <div class="pt-2 border-top">
+                            <div class="text-secondary-light text-xs text-uppercase fw-bold mb-1">Shipping Address</div>
+                            <div class="fw-medium">{{ $order->shipping_name }} · {{ $order->shipping_phone }}</div>
+                            <div class="text-secondary">
+                                {{ $order->shipping_address_line_1 }}
+                                @if ($order->shipping_address_line_2)
+                                    , {{ $order->shipping_address_line_2 }}
+                                @endif
+                                <br>
+                                {{ $order->shipping_city }}, {{ $order->shipping_state }} - {{ $order->shipping_postal_code }}<br>
+                                {{ $order->shipping_country }}
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-top">
+                            <div class="text-secondary-light text-xs text-uppercase fw-bold mb-1">Payment Txn ID:</div>
+                            @if ($order->transaction_id)
+                                <code class="text-primary-600 bg-primary-50 px-2 py-1 rounded border border-primary-100 fw-bold d-inline-block">{{ $order->transaction_id }}</code>
+                            @else
+                                <span class="text-muted">N/A</span>
+                            @endif
+                        </div>
+
+                        @if ($order->coupon_code || $order->customer_gstin || $order->customer_note)
+                            <div class="pt-2 border-top d-flex flex-column gap-1">
+                                @if ($order->coupon_code)
+                                    <div><strong>Coupon:</strong> <span class="badge bg-success-100 text-success-600">{{ $order->coupon_code }}</span></div>
+                                @endif
+                                @if ($order->customer_gstin)
+                                    <div><strong>Customer GSTIN:</strong> {{ $order->customer_gstin }}</div>
+                                @endif
+                                @if ($order->customer_note)
+                                    <div><strong>Customer Note:</strong> {{ $order->customer_note }}</div>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                {{-- Manual AWB Override --}}
+                <div class="card border-0 radius-12">
+                    <div class="card-header bg-base border-bottom py-16 px-20">
+                        <h6 class="card-title mb-0 fw-bold">Manual AWB / Courier</h6>
+                    </div>
+                    <div class="card-body p-20">
+                        <form method="POST" action="{{ route('admin.ecommerce.orders.awb.update', $order) }}">
+                            @csrf
+                            @method('PUT')
+                            <div class="mb-3">
+                                <label class="form-label text-sm">AWB / Tracking Number</label>
+                                <input type="text" name="awb_code" value="{{ old('awb_code', $order->awb_code) }}" maxlength="100" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label text-sm">Courier Name</label>
+                                <input type="text" name="courier_name" value="{{ old('courier_name', $order->courier_name) }}" maxlength="100" class="form-control form-control-sm">
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-outline-primary-600 w-100">Save AWB</button>
+                        </form>
+                    </div>
+                </div>
+
+                {{-- Status History Timeline --}}
+                <div class="card border-0 radius-12">
+                    <div class="card-header bg-base border-bottom py-16 px-20">
+                        <h6 class="card-title mb-0 fw-bold">Status Timeline</h6>
+                    </div>
+                    <div class="card-body p-20">
+                        @forelse ($order->statusHistories as $history)
+                            <div class="order-timeline-item">
+                                <div class="fw-bold text-sm text-dark">{{ ucfirst($history->to_status) }}</div>
+                                <div class="text-xs text-secondary-light">
+                                    {{ optional($history->created_at)->format('d M Y, h:i A') }} · from {{ ucfirst($history->from_status ?? 'new') }}
+                                    · by {{ $history->updatedBy->name ?? 'System' }}
+                                </div>
+                                @if ($history->note)
+                                    <div class="text-xs text-secondary mt-1">{{ $history->note }}</div>
+                                @endif
+                            </div>
+                        @empty
+                            <p class="mb-0 text-sm text-secondary-light">No status history recorded yet.</p>
+                        @endforelse
+                    </div>
                 </div>
             </div>
         </div>
