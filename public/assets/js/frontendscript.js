@@ -19,6 +19,25 @@
 ══════════════════════════════════════════════════════════════ */
 
 function initNutriBuddy() {
+  const storefrontConfig = (() => {
+    try {
+      const pdpEl = document.getElementById('nbPdpConfig');
+      const pdp = pdpEl ? JSON.parse(pdpEl.textContent || '{}') : {};
+      const globalEl = document.getElementById('nbStorefrontConfig');
+      const globalCfg = globalEl ? JSON.parse(globalEl.textContent || '{}') : {};
+      return { ...globalCfg, ...pdp };
+    } catch (_) {
+      return {};
+    }
+  })();
+
+  const cartUrl = storefrontConfig.cartStoreUrl || storefrontConfig.cartUrl || '';
+  const cartIndexUrl = storefrontConfig.cartIndexUrl || storefrontConfig.cartUrl || cartUrl;
+  const cartItemBaseUrl = storefrontConfig.cartItemBaseUrl || '';
+  const checkoutUrl = storefrontConfig.checkoutUrl || '';
+  const productListUrl = storefrontConfig.productListUrl || '';
+  const pincodeCheckUrl = storefrontConfig.pincodeCheckUrl || '';
+  const defaultProductImage = storefrontConfig.defaultProductImage || '';
 
   /* ══════════════════════════════════════════
      01. CUSTOM CURSOR (simple dot, no ring)
@@ -432,7 +451,7 @@ function initNutriBuddy() {
         variant_name: productVariantId ? (familyCard.dataset.selectedVariantLabel || '') : '',
         image: normalizeCartImage(familyCard.dataset.productImage || ''),
         unit_price: Number(familyCard.dataset.selectedVariantPrice || 0),
-        product_url: familyCard.dataset.productUrl || '/product'
+        product_url: familyCard.dataset.productUrl || productListUrl
       };
     }
 
@@ -443,7 +462,7 @@ function initNutriBuddy() {
         variant_name: productVariantId ? (variantModal.dataset.selectedVariantLabel || '') : '',
         image: normalizeCartImage(variantModal.dataset.productImage || ''),
         unit_price: Number(variantModal.dataset.selectedVariantPrice || 0),
-        product_url: variantModal.dataset.productUrl || '/product'
+        product_url: variantModal.dataset.productUrl || productListUrl
       };
     }
 
@@ -457,7 +476,7 @@ function initNutriBuddy() {
         variant_name: productVariantId ? selectedLabel : '',
         image: normalizeCartImage(card.querySelector('.default-img, .hover-img, img')?.getAttribute('src') || ''),
         unit_price: extractDisplayedPrice(cardPriceNow?.textContent || card.querySelector('.pc-price')?.textContent || ''),
-        product_url: card.querySelector('.pc-name a, .pc-emoji')?.getAttribute('href') || '/product'
+        product_url: card.querySelector('.pc-name a, .pc-emoji')?.getAttribute('href') || productListUrl
       };
     }
 
@@ -477,11 +496,11 @@ function initNutriBuddy() {
     }
 
     return {
-      product_name: 'Product',
+      product_name: storefrontConfig.fallbackCartMeta?.product_name || 'Product',
       variant_name: '',
-      image: '/img/product2.png',
+      image: defaultProductImage,
       unit_price: 0,
-      product_url: '/product'
+      product_url: productListUrl
     };
   }
 
@@ -522,7 +541,7 @@ function initNutriBuddy() {
         return cartPayloadCache;
       }
 
-      let res = await fetch('/user/cart?t=' + Date.now(), { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+      let res = await fetch(cartIndexUrl + '?t=' + Date.now(), { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
       if (isAuthRedirectResponse(res)) {
         cartPayloadCache = { guest: true };
         cartPayloadCacheAt = Date.now();
@@ -533,7 +552,7 @@ function initNutriBuddy() {
       if (getPendingCartItems().length) {
         const synced = await syncPendingCartToServer();
         if (synced) {
-          res = await fetch('/user/cart?t=' + Date.now(), { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+          res = await fetch(cartIndexUrl + '?t=' + Date.now(), { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
           if (isAuthRedirectResponse(res)) {
             cartPayloadCache = { guest: true };
             cartPayloadCacheAt = Date.now();
@@ -596,7 +615,7 @@ function initNutriBuddy() {
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
     for (const item of pendingItems) {
-      const res = await fetch('/user/cart', {
+      const res = await fetch(cartUrl, {
         method: 'POST',
         headers: {
           'Accept': 'application/json',
@@ -620,7 +639,7 @@ function initNutriBuddy() {
 
   async function updateServerCartItemQuantity(itemId, quantity) {
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const res = await fetch(`/user/cart/items/${itemId}`, {
+    const res = await fetch(`${cartItemBaseUrl}/${itemId}`, {
       method: 'PATCH',
       headers: {
         'Accept': 'application/json',
@@ -786,7 +805,7 @@ function initNutriBuddy() {
           e.stopPropagation();
           row.remove(); // Optimistic remove
           const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-          await fetch(`/user/cart/items/${it.id}`, {
+          await fetch(`${cartItemBaseUrl}/${it.id}`, {
             method: 'DELETE',
             headers: { 'Accept': 'application/json', ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}) }
           }).catch(() => null);
@@ -799,7 +818,10 @@ function initNutriBuddy() {
       itemsWrap.appendChild(authFrag);
 
     } catch (_) {
-      itemsWrap.innerHTML = '<div style="padding:10px;color:#888;font-size:.9rem;">Unable to load cart.</div>';
+      const msg = document.createElement('div');
+      msg.style.cssText = 'padding:10px;color:#888;font-size:.9rem;';
+      msg.textContent = sfConfig.cartLoadFailed || 'Unable to load cart.';
+      itemsWrap.replaceChildren(msg);
     }
   }
 
@@ -2262,17 +2284,30 @@ function initNutriBuddy() {
     // Stub: selectQtyOpt is defined inline in pages if needed
   }
 
-  function checkPincode() {
-    const v = document.getElementById('pincodeInput').value;
+  async function checkPincode() {
+    const input = document.getElementById('pincodeInput');
     const res = document.getElementById('pincode-result');
-    if (v.length === 6 && /^\d+$/.test(v)) {
+    if (!input || !res) return;
+
+    const v = input.value.trim();
+    if (!/^\d{6}$/.test(v)) {
       res.style.display = 'block';
-      res.textContent = '✅ Delivery by Tomorrow — Free Shipping!';
-      res.style.color = 'var(--mn)';
-    } else {
-      res.style.display = 'block';
-      res.textContent = '⚠️ Please enter a valid 6-digit pincode.';
+      res.textContent = storefrontConfig.i18n?.pincodeInvalid || storefrontConfig.pincodeInvalid || 'Please enter a valid 6-digit pincode.';
       res.style.color = 'var(--or)';
+      return;
+    }
+
+    if (!pincodeCheckUrl) return;
+    try {
+      const response = await fetch(`${pincodeCheckUrl}?pincode=${encodeURIComponent(v)}`, {
+        headers: { 'Accept': 'application/json' }
+      });
+      const payload = await response.json().catch(() => ({}));
+      res.style.display = 'block';
+      res.textContent = payload.message || '';
+      res.style.color = payload.valid ? 'var(--mn)' : 'var(--or)';
+    } catch (_) {
+      res.style.display = 'none';
     }
   }
   const pincodeInput = document.getElementById('pincodeInput');
@@ -2284,7 +2319,7 @@ function initNutriBuddy() {
     try {
       const resolveMeta = typeof globalThis.resolveCartItemMeta === 'function'
         ? globalThis.resolveCartItemMeta
-        : () => ({ product_name: 'Product', variant_name: '', image: '/img/product2.png', unit_price: 0, product_url: '/product' });
+        : () => ({ product_name: 'Product', variant_name: '', image: defaultProductImage, unit_price: 0, product_url: productListUrl });
 
       const itemMeta = resolveMeta(productId, productVariantId, sourceEl);
       const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -2307,7 +2342,7 @@ function initNutriBuddy() {
       }
       _flashCartBtn(sourceEl);
 
-      const sendAddRequest = (token) => fetch('/user/cart', {
+      const sendAddRequest = (token) => fetch(cartUrl, {
         method: 'POST',
         credentials: 'same-origin',
         headers: {
@@ -2389,7 +2424,7 @@ function initNutriBuddy() {
 
   function buyNow(productId, quantity = 1, productVariantId = null, sourceEl = null) {
     addToCart(productId, quantity, productVariantId, sourceEl).then(added => {
-      if (added) window.location.href = '/checkout';
+      if (added && checkoutUrl) window.location.href = checkoutUrl;
     });
   }
 
@@ -2454,338 +2489,91 @@ document.querySelectorAll('.reveal').forEach(r => ro.observe(r));
    PRODUCT PAGE — INGREDIENT SECTION
 ══════════════════════════════════════════ */
 (function () {
-  const fallbackIngredients = [
-    {
-      id: 'ashwagandha', name: 'Ashwagandha (KSM-66®)', emoji: '', cat: 'ay', catLabel: 'Ayurvedic', latin: 'Withania somnifera',
-      desc: 'The king of Ayurvedic adaptogens. KSM-66® is the most clinically studied Ashwagandha extract — proven to reduce cortisol, support growth, enhance immunity, and improve sleep quality in children.',
-      benefits: ['Reduces Stress', 'Supports Growth', 'Boosts Immunity', 'Improves Sleep'],
-      dosage: '150mg per gummy', badgeColor: '#00D68F', badgeBg: 'rgba(0,214,143,.12)', emojiBg: 'rgba(0,214,143,.1)'
-    },
-    {
-      id: 'brahmi', name: 'Brahmi', emoji: '🧠', cat: 'ay', catLabel: 'Ayurvedic', latin: 'Bacopa monnieri',
-      desc: 'Used in Ayurveda for over 3000 years as a cognitive enhancer. Brahmi improves memory formation, attention span, and information processing speed in growing minds.',
-      benefits: ['Memory Boost', 'Focus & Attention', 'Cognitive Development', 'Nerve Health'],
-      dosage: '100mg per gummy', badgeColor: '#00D68F', badgeBg: 'rgba(0,214,143,.12)', emojiBg: 'rgba(0,214,143,.1)'
-    },
-    {
-      id: 'shatavari', name: 'Shatavari', emoji: '🌱', cat: 'ay', catLabel: 'Ayurvedic', latin: 'Asparagus racemosus',
-      desc: 'A powerful rejuvenative herb that supports digestive health, strengthens immunity, and provides natural antioxidant protection for growing bodies.',
-      benefits: ['Digestive Health', 'Immunity', 'Antioxidant', 'Rejuvenative'],
-      dosage: '75mg per gummy', badgeColor: '#00D68F', badgeBg: 'rgba(0,214,143,.12)', emojiBg: 'rgba(0,214,143,.1)'
-    },
-    {
-      id: 'vitd3', name: 'Vitamin D3', emoji: '☀️', cat: 'vi', catLabel: 'Vitamin', latin: 'Cholecalciferol',
-      desc: 'The sunshine vitamin — essential for calcium absorption, bone mineralization, and immune function. Over 70% of Indian children are deficient.',
-      benefits: ['Bone Growth', 'Calcium Absorption', 'Immunity', 'Mood Support'],
-      dosage: '400 IU per gummy', badgeColor: '#00BFFF', badgeBg: 'rgba(0,191,255,.12)', emojiBg: 'rgba(0,191,255,.1)'
-    },
-    {
-      id: 'vitc', name: 'Vitamin C', emoji: '🍊', cat: 'vi', catLabel: 'Vitamin', latin: 'Ascorbic Acid',
-      desc: 'A powerful antioxidant that strengthens the immune system, aids collagen formation for healthy skin and gums, and enhances iron absorption from plant-based foods.',
-      benefits: ['Immune Defense', 'Collagen Formation', 'Iron Absorption', 'Antioxidant'],
-      dosage: '40mg per gummy', badgeColor: '#00BFFF', badgeBg: 'rgba(0,191,255,.12)', emojiBg: 'rgba(0,191,255,.1)'
-    },
-    {
-      id: 'vitb12', name: 'Vitamin B12', emoji: '💉', cat: 'vi', catLabel: 'Vitamin', latin: 'Methylcobalamin',
-      desc: 'Critical for nerve development, red blood cell formation, and energy metabolism. Particularly important for vegetarian children who may not get enough from diet alone.',
-      benefits: ['Nerve Health', 'Energy', 'Red Blood Cells', 'Brain Development'],
-      dosage: '1.2mcg per gummy', badgeColor: '#00BFFF', badgeBg: 'rgba(0,191,255,.12)', emojiBg: 'rgba(0,191,255,.1)'
-    },
-    {
-      id: 'vita', name: 'Vitamin A', emoji: '👁️', cat: 'vi', catLabel: 'Vitamin', latin: 'Retinol Palmitate',
-      desc: 'Essential for vision, skin health, and immune function. Supports the maintenance of healthy mucous membranes — the body\'s first line of defense against infections.',
-      benefits: ['Vision', 'Skin Health', 'Immunity', 'Cell Growth'],
-      dosage: '300mcg per gummy', badgeColor: '#00BFFF', badgeBg: 'rgba(0,191,255,.12)', emojiBg: 'rgba(0,191,255,.1)'
-    },
-    {
-      id: 'vite', name: 'Vitamin E', emoji: '🛡️', cat: 'vi', catLabel: 'Vitamin', latin: 'D-Alpha Tocopherol',
-      desc: 'A natural fat-soluble antioxidant that protects cell membranes from damage, supports immune health, and also serves as our clean natural preservative.',
-      benefits: ['Antioxidant', 'Cell Protection', 'Skin Health', 'Immune Support'],
-      dosage: '5mg per gummy', badgeColor: '#00BFFF', badgeBg: 'rgba(0,191,255,.12)', emojiBg: 'rgba(0,191,255,.1)'
-    },
-    {
-      id: 'vitb6', name: 'Vitamin B6', emoji: '⚡', cat: 'vi', catLabel: 'Vitamin', latin: 'Pyridoxine HCl',
-      desc: 'Crucial for brain development, neurotransmitter synthesis, and energy metabolism. Helps convert food into usable energy for active kids.',
-      benefits: ['Brain Development', 'Energy', 'Neurotransmitters', 'Metabolism'],
-      dosage: '0.6mg per gummy', badgeColor: '#00BFFF', badgeBg: 'rgba(0,191,255,.12)', emojiBg: 'rgba(0,191,255,.1)'
-    },
-    {
-      id: 'folic', name: 'Folic Acid', emoji: '🧬', cat: 'vi', catLabel: 'Vitamin', latin: 'Pteroylglutamic Acid',
-      desc: 'Essential for DNA synthesis, cell division, and rapid growth phases. Particularly important during childhood and adolescence when cells are dividing rapidly.',
-      benefits: ['DNA Synthesis', 'Cell Division', 'Growth', 'Blood Health'],
-      dosage: '100mcg per gummy', badgeColor: '#00BFFF', badgeBg: 'rgba(0,191,255,.12)', emojiBg: 'rgba(0,191,255,.1)'
-    },
-    {
-      id: 'zinc', name: 'Zinc Bisglycinate', emoji: '⚙️', cat: 'mi', catLabel: 'Mineral', latin: 'Zinc Bisglycinate Chelate',
-      desc: 'The most bioavailable form of zinc — gentle on tiny tummies. Essential for immune function, wound healing, taste perception, and over 300 enzymatic reactions in the body.',
-      benefits: ['Immunity', 'Growth', 'Wound Healing', 'Taste & Appetite'],
-      dosage: '5mg per gummy', badgeColor: '#FFD600', badgeBg: 'rgba(255,214,0,.12)', emojiBg: 'rgba(255,214,0,.1)'
-    },
-    {
-      id: 'calcium', name: 'Calcium', emoji: '🦴', cat: 'mi', catLabel: 'Mineral', latin: 'Calcium Citrate',
-      desc: 'The building block of strong bones and teeth. Calcium Citrate is chosen for superior absorption, especially important during the rapid growth years of childhood.',
-      benefits: ['Bone Strength', 'Teeth Health', 'Muscle Function', 'Nerve Signaling'],
-      dosage: '100mg per gummy', badgeColor: '#FFD600', badgeBg: 'rgba(255,214,0,.12)', emojiBg: 'rgba(255,214,0,.1)'
-    },
-    {
-      id: 'iron', name: 'Iron', emoji: '🩸', cat: 'mi', catLabel: 'Mineral', latin: 'Ferrous Bisglycinate',
-      desc: 'A chelated form of iron that is up to 4x more absorbable than standard iron, with zero stomach upset. Crucial for oxygen transport, energy, and cognitive development.',
-      benefits: ['Oxygen Transport', 'Energy', 'Cognitive Function', 'Blood Health'],
-      dosage: '4mg per gummy', badgeColor: '#FFD600', badgeBg: 'rgba(255,214,0,.12)', emojiBg: 'rgba(255,214,0,.1)'
-    },
-    {
-      id: 'iodine', name: 'Iodine', emoji: '🧪', cat: 'mi', catLabel: 'Mineral', latin: 'Potassium Iodide',
-      desc: 'Essential for thyroid hormone production which regulates metabolism, growth, and brain development. Mild deficiency can impair cognitive function in children.',
-      benefits: ['Thyroid Health', 'Brain Development', 'Metabolism', 'Growth'],
-      dosage: '90mcg per gummy', badgeColor: '#FFD600', badgeBg: 'rgba(255,214,0,.12)', emojiBg: 'rgba(255,214,0,.1)'
-    },
-    {
-      id: 'selenium', name: 'Selenium', emoji: '✨', cat: 'mi', catLabel: 'Mineral', latin: 'Sodium Selenite',
-      desc: 'A trace mineral with powerful antioxidant properties. Works synergistically with Vitamin E to protect cells and support immune function.',
-      benefits: ['Antioxidant', 'Immune Support', 'Cell Protection', 'Thyroid'],
-      dosage: '20mcg per gummy', badgeColor: '#FFD600', badgeBg: 'rgba(255,214,0,.12)', emojiBg: 'rgba(255,214,0,.1)'
-    },
-    {
-      id: 'amla', name: 'Amla Extract', emoji: '🫐', cat: 'ex', catLabel: 'Extract', latin: 'Emblica officinalis',
-      desc: 'Indian Gooseberry — one of the richest natural sources of Vitamin C. Provides 20x more Vitamin C than oranges, along with powerful polyphenol antioxidants.',
-      benefits: ['Vitamin C Rich', 'Antioxidant', 'Digestion', 'Hair & Skin'],
-      dosage: '50mg per gummy', badgeColor: '#FF6B35', badgeBg: 'rgba(255,107,53,.12)', emojiBg: 'rgba(255,107,53,.1)'
-    },
-    {
-      id: 'beetroot', name: 'Beetroot Extract', emoji: '🫡', cat: 'ex', catLabel: 'Extract', latin: 'Beta vulgaris',
-      desc: 'Our natural coloring agent. Rich in nitrates, betalains, and folate. Provides the vibrant pink-red color naturally while adding nutritional value — no synthetic dyes needed.',
-      benefits: ['Natural Color', 'Nitric Oxide', 'Blood Health', 'Endurance'],
-      dosage: '30mg per gummy', badgeColor: '#FF6B35', badgeBg: 'rgba(255,107,53,.12)', emojiBg: 'rgba(255,107,53,.1)'
-    },
-    {
-      id: 'turmeric', name: 'Turmeric Extract', emoji: '🌾', cat: 'ex', catLabel: 'Extract', latin: 'Curcuma longa',
-      desc: 'Contains curcumin — a powerful anti-inflammatory compound used in Ayurveda for millennia. Supports immunity, digestion, and provides natural golden coloring.',
-      benefits: ['Anti-inflammatory', 'Antioxidant', 'Digestion', 'Natural Color'],
-      dosage: '25mg per gummy', badgeColor: '#FF6B35', badgeBg: 'rgba(255,107,53,.12)', emojiBg: 'rgba(255,107,53,.1)'
-    },
-    {
-      id: 'spirulina', name: 'Spirulina Extract', emoji: '🌊', cat: 'ex', catLabel: 'Extract', latin: 'Arthrospira platensis',
-      desc: 'A superfood algae used for natural blue-green coloring. One of the most nutrient-dense foods on the planet, packed with protein, vitamins, and minerals.',
-      benefits: ['Natural Color', 'Protein Rich', 'Detox', 'Energy'],
-      dosage: '15mg per gummy', badgeColor: '#FF6B35', badgeBg: 'rgba(255,107,53,.12)', emojiBg: 'rgba(255,107,53,.1)'
-    },
-    {
-      id: 'fruitconc', name: 'Fruit Concentrates', emoji: '🍓', cat: 'ex', catLabel: 'Extract', latin: 'Mixed Berry, Mango, Orange',
-      desc: 'Real fruit concentrates provide our gummies with authentic, delicious flavors — not synthetic chemicals. Each flavor comes from actual fruits, ensuring kids love taking their vitamins.',
-      benefits: ['Natural Flavor', 'Phytonutrients', 'No Artificial Flavors', 'Kid-Approved Taste'],
-      dosage: 'Natural flavoring', badgeColor: '#FF6B35', badgeBg: 'rgba(255,107,53,.12)', emojiBg: 'rgba(255,107,53,.1)'
-    },
-    {
-      id: 'pectin', name: 'Pectin', emoji: '🍎', cat: 'ba', catLabel: 'Base', latin: 'Plant-derived polysaccharide',
-      desc: 'Our plant-based geling agent — derived from citrus fruit peels. Unlike gelatin (made from animal bones/skin), pectin is 100% vegetarian, clean, and suitable for all Indian families.',
-      benefits: ['100% Vegetarian', 'Gelatin-Free', 'Clean Label', 'Prebiotic Fiber'],
-      dosage: 'Gummy base', badgeColor: 'rgba(255,255,255,.4)', badgeBg: 'rgba(255,255,255,.06)', emojiBg: 'rgba(255,255,255,.05)'
-    },
-    {
-      id: 'fos', name: 'Fructooligosaccharides (FOS)', emoji: '🌾', cat: 'ba', catLabel: 'Base', latin: 'Prebiotic Dietary Fibre',
-      desc: 'A prebiotic dietary fibre commonly derived from chicory root, sugar beet or other plant sources. FOS feeds beneficial gut bacteria, supports digestive health, provides mild sweetness with fewer calories than regular sugar, and is not considered refined sugar.',
-      benefits: ['Prebiotic Fibre', 'Supports Gut Health', 'Mild Natural Sweetness', 'No Refined Sugar'],
-      dosage: 'Natural sweetener', badgeColor: 'rgba(255,255,255,.4)', badgeBg: 'rgba(255,255,255,.06)', emojiBg: 'rgba(255,255,255,.05)'
-    },
-    {
-      id: 'mct', name: 'MCT Oil', emoji: '🥥', cat: 'ba', catLabel: 'Base', latin: 'Medium-chain triglycerides',
-      desc: 'Derived from coconut oil, MCT oil enhances the absorption of fat-soluble vitamins (A, D, E, K) and provides quick, clean energy for growing brains and bodies.',
-      benefits: ['Fat-Soluble Vitamin Absorption', 'Brain Energy', 'Clean Carrier', 'Coconut-Derived'],
-      dosage: 'Carrier oil', badgeColor: 'rgba(255,255,255,.4)', badgeBg: 'rgba(255,255,255,.06)', emojiBg: 'rgba(255,255,255,.05)'
-    },
-    {
-      id: 'tocopherol', name: 'Natural Tocopherol', emoji: '🛡️', cat: 'ba', catLabel: 'Base', latin: 'd-alpha-Tocopherol',
-      desc: 'Our natural preservative — Vitamin E derived from sunflower oil. Keeps every gummy fresh without synthetic preservatives like BHA, BHT, or EDTA.',
-      benefits: ['Natural Preservative', 'No Synthetic Chemicals', 'Antioxidant', 'Clean Label'],
-      dosage: 'Clean preservative', badgeColor: 'rgba(255,255,255,.4)', badgeBg: 'rgba(255,255,255,.06)', emojiBg: 'rgba(255,255,255,.05)'
-    },
-    {
-      id: 'coconutoil', name: 'Coconut Oil', emoji: '🥥', cat: 'ba', catLabel: 'Base', latin: 'Cocos nucifera',
-      desc: 'Used as a natural coating agent to prevent gummies from sticking. Also provides a subtle tropical flavor and additional medium-chain fatty acids for energy.',
-      benefits: ['Non-Stick Coating', 'Natural', 'Antimicrobial', 'Energy'],
-      dosage: 'Coating agent', badgeColor: 'rgba(255,255,255,.4)', badgeBg: 'rgba(255,255,255,.06)', emojiBg: 'rgba(255,255,255,.05)'
-    }
-  ];
-
-  function readIngredientPayload() {
-    const payloadEl = document.getElementById('nbIngredientsData');
-    if (!payloadEl) return null;
-    try {
-      const parsed = JSON.parse(payloadEl.textContent || '[]');
-      return Array.isArray(parsed) ? parsed : null;
-    } catch (error) {
-      console.warn('Unable to parse ingredient payload.', error);
-      return null;
-    }
-  }
-
-  function normalizeIngredient(item, index) {
-    const safeBenefits = Array.isArray(item && item.benefits) ? item.benefits.filter(Boolean) : [];
-    return {
-      id: item && item.id ? item.id : `ingredient-${index}`,
-      name: item && item.name ? item.name : (item && item.shortName ? item.shortName : 'Ingredient'),
-      shortName: item && item.shortName ? item.shortName : (item && item.name ? item.name : 'Ingredient'),
-      emoji: item && item.emoji ? item.emoji : '',
-      cat: item && item.cat ? item.cat : 'ot',
-      catLabel: item && item.catLabel ? item.catLabel : 'Other',
-      latin: item && item.latin ? item.latin : (item && item.shortName ? item.shortName : ''),
-      desc: item && item.desc ? item.desc : '',
-      benefits: safeBenefits,
-      dosage: item && item.dosage ? item.dosage : 'Details available in ingredient panel',
-      badgeColor: item && item.badgeColor ? item.badgeColor : '#7C3AED',
-      badgeBg: item && item.badgeBg ? item.badgeBg : 'rgba(124,58,237,.12)',
-      emojiBg: item && item.emojiBg ? item.emojiBg : 'rgba(124,58,237,.1)',
-      image: item && item.image ? item.image : ''
-    };
-  }
-
-  const payloadEl = document.getElementById('nbIngredientsData');
-  if (!payloadEl) return;
-
-  const liveIngredients = readIngredientPayload();
-  const ingredients = (liveIngredients || []).map(normalizeIngredient);
-
+  const sectionEl = document.getElementById('nb-ingredients');
   const listEl = document.getElementById('nbList');
   const detailEl = document.getElementById('nbDetailCards');
-  const emptyEl = document.getElementById('nbDetailEmpty');
   const mobCardsEl = document.getElementById('nbMobCards');
 
-  if (!listEl || !detailEl) return;
+  if (!sectionEl || !listEl || !detailEl) return;
 
-  let activeId = ingredients.length ? ingredients[0].id : null;
+  const tabs = [...listEl.querySelectorAll('.nb-ing-tab[data-id]')];
+  if (!tabs.length) return;
 
-  function renderList() {
-    listEl.innerHTML = ingredients.map(i => `
-      <button class="nb-ing-tab${activeId === i.id ? ' nb-row-active' : ''}" type="button" role="tab"
-        aria-selected="${activeId === i.id}" tabindex="${activeId === i.id ? '0' : '-1'}" data-id="${i.id}">
-        ${i.shortName || i.name}
-      </button>
-    `).join('');
-    listEl.querySelectorAll('.nb-ing-tab').forEach(tab => {
-      tab.addEventListener('click', () => showDetail(tab.dataset.id));
-    });
-    listEl.addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-      const tabs = [...listEl.querySelectorAll('.nb-ing-tab')];
-      const index = tabs.indexOf(document.activeElement);
-      if (index < 0) return;
-      event.preventDefault();
-      tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]?.click();
-      listEl.querySelector('[aria-selected="true"]')?.focus();
-    });
-  }
+  let readMoreLabel = 'Read more';
+  let readLessLabel = 'Read less';
+  try {
+    const pdpEl = document.getElementById('nbPdpConfig');
+    const pdpCfg = pdpEl ? JSON.parse(pdpEl.textContent || '{}') : {};
+    if (pdpCfg.i18n?.readMore) readMoreLabel = pdpCfg.i18n.readMore;
+    if (pdpCfg.i18n?.readLess) readLessLabel = pdpCfg.i18n.readLess;
+  } catch (_) {}
 
-  function renderDetailCards() {
-    detailEl.innerHTML = ingredients.map(i => `
-      <article class="nb-detail-card" data-detail="${i.id}">
-        <div class="nb-detail-photo-wrap"><img class="nb-detail-photo" src="${i.image || 'img/logo.png'}" alt="${i.name}" loading="lazy"></div>
-        <div class="nb-detail-copy">
-          <h3 class="nb-detail-name">${i.name}</h3>
-          <p class="nb-detail-latin">${i.latin || i.catLabel}</p>
-          <div class="nb-ingredient-amount"><b>AMOUNT PER GUMMY</b><strong>${i.dosage || 'See product label'}</strong></div>
-          <h4 class="nb-detail-what">What it does</h4>
-          <p class="nb-detail-desc">${i.desc}</p>
-          <button class="nb-detail-read-more" type="button" aria-expanded="false">
-            Read more <span aria-hidden="true"></span>
-          </button>
-          <div class="nb-detail-benefits" hidden><h5>Key Benefits</h5><div class="nb-benefit-tags">
-            ${i.benefits.map(b => `<span class="nb-benefit-tag">${b}</span>`).join('')}
-          </div></div>
-        </div>
-      </article>
-    `).join('');
-
-    detailEl.querySelectorAll('.nb-detail-read-more').forEach(button => {
-      button.addEventListener('click', () => {
-        const benefits = button.parentElement?.querySelector('.nb-detail-benefits');
-        if (!benefits) return;
-        const expanded = button.getAttribute('aria-expanded') === 'true';
-        button.setAttribute('aria-expanded', String(!expanded));
-        button.classList.toggle('nb-read-more-open', !expanded);
-        benefits.hidden = expanded;
-      });
-    });
-  }
+  let activeId = (tabs.find(tab => tab.classList.contains('nb-row-active')) || tabs[0]).dataset.id;
 
   function showDetail(id) {
-    activeId = id;
     const selectedId = String(id);
-    listEl.querySelectorAll('.nb-ing-tab').forEach(tab => {
+    activeId = selectedId;
+
+    tabs.forEach(tab => {
       const selected = tab.dataset.id === selectedId;
       tab.classList.toggle('nb-row-active', selected);
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
     });
-    if (emptyEl) emptyEl.classList.add('nb-hidden');
-    detailEl.querySelectorAll('.nb-detail-card').forEach(c => c.classList.toggle('nb-card-active', c.dataset.detail === selectedId));
-    renderMobCards('all', selectedId);
+
+    detailEl.querySelectorAll('.nb-detail-card[data-detail]').forEach(card => {
+      card.classList.toggle('nb-card-active', card.dataset.detail === selectedId);
+    });
+
+    if (mobCardsEl) {
+      mobCardsEl.querySelectorAll('.nb-mob-card[data-mobid]').forEach(card => {
+        card.hidden = card.dataset.mobid !== selectedId;
+      });
+    }
   }
 
-  function renderMobCards(filter, selectedId = activeId) {
-    if (!mobCardsEl) return;
-    const filtered = filter === 'all' ? ingredients : ingredients.filter(i => i.cat === filter);
-    const selected = filtered.find(i => String(i.id) === String(selectedId)) || filtered[0];
-    if (!selected) {
-      mobCardsEl.innerHTML = '';
-      return;
-    }
-    const i = selected;
-    mobCardsEl.innerHTML = `
-      <div class="nb-mob-card nb-mob-open" data-mobid="${i.id}">
-        <div class="nb-mob-card-head">
-          <div class="nb-mob-card-emoji">
-            <img src="${i.image || 'img/logo.png'}" alt="${i.name}" loading="lazy">
-          </div>
-          <div class="nb-mob-card-heading">
-            <div class="nb-mob-card-name">${i.name}</div>
-            <div class="nb-mob-card-latin">${i.latin || i.catLabel}</div>
-          </div>
-          <div class="nb-mob-card-arrow">▼</div>
-        </div>
-        <div class="nb-mob-card-body">
-          <div class="nb-mob-card-amount"><b>AMOUNT PER GUMMY</b><strong>${i.dosage || 'See product label'}</strong></div>
-          <div class="nb-mob-card-desc">${i.desc}</div>
-          <button class="nb-mob-read-more" type="button" aria-expanded="false">
-            <span class="nb-mob-read-more-label">Read more</span>
-            <span class="nb-mob-read-more-chevron" aria-hidden="true"></span>
-          </button>
-          <div class="nb-mob-card-benefits" hidden>
-            ${i.benefits.map(b => `<span class="nb-mob-benefit">${b}</span>`).join('')}
-          </div>
-        </div>
-      </div>
-    `;
-    mobCardsEl.querySelector('.nb-mob-read-more')?.addEventListener('click', event => {
-      const button = event.currentTarget;
-      const benefits = mobCardsEl.querySelector('.nb-mob-card-benefits');
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => showDetail(tab.dataset.id));
+  });
+
+  listEl.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    const index = tabs.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const nextTab = tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    nextTab?.click();
+    nextTab?.focus();
+  });
+
+  detailEl.querySelectorAll('.nb-detail-read-more').forEach(button => {
+    button.addEventListener('click', () => {
+      const benefits = button.parentElement?.querySelector('.nb-detail-benefits');
+      if (!benefits) return;
       const expanded = button.getAttribute('aria-expanded') === 'true';
       button.setAttribute('aria-expanded', String(!expanded));
-      const label = button.querySelector('.nb-mob-read-more-label');
-      if (label) label.textContent = expanded ? 'Read more' : 'Read less';
-      if (benefits) benefits.hidden = expanded;
+      button.classList.toggle('nb-read-more-open', !expanded);
+      benefits.hidden = expanded;
+    });
+  });
+
+  if (mobCardsEl) {
+    mobCardsEl.querySelectorAll('.nb-mob-read-more').forEach(button => {
+      button.addEventListener('click', () => {
+        const card = button.closest('.nb-mob-card');
+        const benefits = card?.querySelector('.nb-mob-card-benefits');
+        if (!benefits) return;
+        const expanded = button.getAttribute('aria-expanded') === 'true';
+        button.setAttribute('aria-expanded', String(!expanded));
+        const label = button.querySelector('.nb-mob-read-more-label');
+        if (label) label.textContent = expanded ? readMoreLabel : readLessLabel;
+        benefits.hidden = expanded;
+      });
     });
   }
 
-  window.nbFilter = function (cat, btn) {
-    document.querySelectorAll('.nb-cat-pill').forEach(p => p.classList.remove('nb-active'));
-    btn.classList.add('nb-active');
-    renderList(cat);
-    activeId = null;
-    if (emptyEl) emptyEl.classList.remove('nb-hidden');
-    detailEl.querySelectorAll('.nb-detail-card').forEach(c => c.classList.remove('nb-card-active'));
-  };
-
-  window.nbMobFilter = function (cat, btn) {
-    document.querySelectorAll('.nb-mob-tab').forEach(t => t.classList.remove('nb-sel-mob'));
-    btn.classList.add('nb-sel-mob');
-    renderMobCards(cat);
-  };
-
-  document.querySelectorAll('[data-nb-scroll]').forEach(button => {
+  sectionEl.querySelectorAll('[data-nb-scroll]').forEach(button => {
     button.addEventListener('click', () => {
-      const tabs = [...listEl.querySelectorAll('.nb-ing-tab')];
-      if (!tabs.length) return;
-
       const currentIndex = Math.max(0, tabs.findIndex(tab => tab.dataset.id === String(activeId)));
       const nextIndex = (currentIndex + Number(button.dataset.nbScroll) + tabs.length) % tabs.length;
       const nextTab = tabs[nextIndex];
@@ -2794,9 +2582,6 @@ document.querySelectorAll('.reveal').forEach(r => ro.observe(r));
     });
   });
 
-  renderList();
-  renderDetailCards();
-  renderMobCards('all');
   if (activeId) showDetail(activeId);
 })();
 

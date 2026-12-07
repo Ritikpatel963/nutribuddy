@@ -1,16 +1,50 @@
 @php
-    if (isset($product) && $product) {
-        // Product specific
-        $baseQuery = $product->reviews()->where('is_active', true);
+    if (isset($reviewsSummary) && is_array($reviewsSummary)) {
+        $hasDynamicProductReviews = (bool) ($reviewsSummary['hasReviews'] ?? false);
+        $totalReviews = (int) ($reviewsSummary['totalCount'] ?? 0);
+        $displayAvg = (string) ($reviewsSummary['ratingFormatted'] ?? '0.0');
+        $ratingDistribution = $reviewsSummary['ratingDistribution'] ?? [];
+        $videoReviews = $reviewsSummary['videoReviews'] ?? collect();
+        $textReviews = $reviewsSummary['textReviews'] ?? collect();
+        $verifiedUserIds = $reviewsSummary['verifiedUserIds'] ?? [];
+        $thumbLimit = (int) ($reviewsSummary['thumbLimit'] ?? config('storefront.review_thumb_limit', 3));
     } else {
-        // Global / Homepage
-        $baseQuery = \App\Models\ProductReview::where('is_active', true);
+        $baseQuery = (isset($product) && $product)
+            ? $product->reviews()->where('is_active', true)->with('user')
+            : \App\Models\ProductReview::where('is_active', true)->with('user');
+
+        $sampleLimit = max(1, (int) config('storefront.reviews_summary_sample_limit', 20));
+        $allActiveReviews = (clone $baseQuery)->latest()->take($sampleLimit)->get();
+        $hasDynamicProductReviews = $allActiveReviews->isNotEmpty();
+        $totalReviews = $allActiveReviews->count();
+        $displayAvg = $totalReviews > 0 ? number_format($allActiveReviews->avg('rating'), 1) : '0.0';
+        $ratingDistribution = collect([5, 4, 3, 2, 1])->map(function ($star) use ($allActiveReviews, $totalReviews) {
+            $starCount = $allActiveReviews->where('rating', $star)->count();
+
+            return [
+                'star' => $star,
+                'count' => $starCount,
+                'percent' => $totalReviews > 0 ? round(($starCount / $totalReviews) * 100, 1) : 0,
+            ];
+        })->all();
+        $verifiedUserIds = [];
+        $thumbLimit = (int) config('storefront.review_thumb_limit', 3);
+
+        if ($hasDynamicProductReviews) {
+            if (isset($product) && $product) {
+                $perPage = max(1, (int) config('storefront.reviews_per_page', 5));
+                $videoReviews = (clone $baseQuery)->whereNotNull('video_path')->latest()->paginate($perPage, ['*'], 'vpage');
+                $textReviews = (clone $baseQuery)->whereNull('video_path')->latest()->paginate($perPage, ['*'], 'tpage');
+            } else {
+                $videoReviews = (clone $baseQuery)->whereNotNull('video_path')->latest()->take(10)->get();
+                $textReviews = (clone $baseQuery)->whereNull('video_path')->latest()->take(10)->get();
+            }
+        } else {
+            $videoReviews = collect();
+            $textReviews = collect();
+        }
     }
 
-    // For summary calculation
-    $allActiveReviews = (clone $baseQuery)->latest()->take(20)->get();
-
-    $hasDynamicProductReviews = $allActiveReviews->isNotEmpty();
     $gradients = [
         'linear-gradient(160deg,#FF8FAB,#FF4D8F)',
         'linear-gradient(160deg,#7BC8FF,#0099DD)',
@@ -19,19 +53,6 @@
         'linear-gradient(160deg,#6EF0C0,#00A87A)',
         'linear-gradient(160deg,#FFB3C6,#FF6B8A)',
     ];
-
-    if ($hasDynamicProductReviews) {
-        if (isset($product) && $product) {
-            $videoReviews = (clone $baseQuery)->whereNotNull('video_path')->latest()->paginate(5, ['*'], 'vpage');
-            $textReviews = (clone $baseQuery)->whereNull('video_path')->latest()->paginate(5, ['*'], 'tpage');
-        } else {
-            $videoReviews = (clone $baseQuery)->whereNotNull('video_path')->latest()->take(10)->get();
-            $textReviews = (clone $baseQuery)->whereNull('video_path')->latest()->take(10)->get();
-        }
-    } else {
-        $videoReviews = collect();
-        $textReviews = collect();
-    }
 @endphp
 <style>
     .wreviews-viewport {
@@ -156,14 +177,10 @@
 <section class="testi-section-new reveal ">
     @if(!isset($hideSummary) || !$hideSummary)
         <section class="testi-section reveal" id="reviews">
-            <span class="sec-eye">Parent Reviews</span>
-            <h2 class="sec-title" style="text-align:center">10,000+ Happy Families </h2>
+            <span class="sec-eye">{{ __('product.reviews.section_eyebrow') }}</span>
+            <h2 class="sec-title" style="text-align:center">{{ __('product.reviews.section_title') }}</h2>
 
             @if($hasDynamicProductReviews)
-                @php
-                    $totalReviews = $allActiveReviews->count();
-                    $displayAvg = number_format($allActiveReviews->avg('rating'), 1);
-                @endphp
                 <div class="rev-summary reveal">
                     <div class="rev-big">
                         <div class="rev-big-n">{{ $displayAvg }}</div>
@@ -172,18 +189,14 @@
                                 {{ $i < round((float) $displayAvg) ? '★' : '☆' }}
                             @endfor
                         </div>
-                        <div class="rev-big-l">Based on {{ number_format($totalReviews) }} reviews</div>
+                        <div class="rev-big-l">{{ __('product.reviews.based_on', ['count' => number_format($totalReviews)]) }}</div>
                     </div>
                     <div class="rev-bars">
-                        @foreach([5, 4, 3, 2, 1] as $star)
-                            @php
-                                $starCount = $allActiveReviews->where('rating', $star)->count();
-                                $pct = $totalReviews > 0 ? round(($starCount / $totalReviews) * 100, 1) : 0;
-                            @endphp
-                            <div class="rbar-row">{{ $star }} ★
+                        @foreach($ratingDistribution as $dist)
+                            <div class="rbar-row">{{ $dist['star'] }} ★
                                 <div class="rbar-track">
-                                    <div class="rbar-fill" style="width:{{ $pct }}%"></div>
-                                </div> {{ $pct }}%
+                                    <div class="rbar-fill" style="width:{{ $dist['percent'] }}%"></div>
+                                </div> {{ $dist['percent'] }}%
                             </div>
                         @endforeach
                     </div>
@@ -193,9 +206,8 @@
                     style="display:flex; justify-content:center; align-items:center; min-height: 150px; background: #fff; border-radius: 16px; border: 1px dashed #cbd5e1; box-shadow: none;">
                     <div style="text-align:center;">
                         <div style="font-size: 2rem; margin-bottom: 10px;">⭐</div>
-                        <div style="font-size: 1.1rem; font-weight: 800; color: #0f172a; margin-bottom: 5px;">No customer
-                            reviews yet.</div>
-                        <div style="color: #64748b; font-size: 0.9rem;">Be the first to review this product.</div>
+                        <div style="font-size: 1.1rem; font-weight: 800; color: #0f172a; margin-bottom: 5px;">{{ __('product.reviews.empty_title') }}</div>
+                        <div style="color: #64748b; font-size: 0.9rem;">{{ __('product.reviews.empty_subtitle') }}</div>
                     </div>
                 </div>
             @endif
@@ -205,7 +217,7 @@
         <div class="reels-section-wrap" style="margin-top: 48px;">
             <div class="reels-header"
                 style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <p class="reels-title" style="margin-bottom: 0;">Parent Video Reviews</p>
+                <p class="reels-title" style="margin-bottom: 0;">{{ __('product.reviews.video_title') }}</p>
                 <div class="slider-nav-wrap desktop-nav" style="display: flex; gap: 12px;">
                     <button class="slider-nav-btn"
                         onclick="document.getElementById('videoReviewsGrid').scrollBy({left: -280, behavior: 'smooth'})">
@@ -232,7 +244,7 @@
                         style="background:{{ $grad }}; margin: 0; flex: 0 0 260px; scroll-snap-align: center;">
                         <div class="reel-bg">
                             <video muted loop playsinline preload="auto">
-                                <source src="{{ asset('storage/' . $review->video_path) }}" type="video/mp4">
+                                <source src="{{ route('storage.public', ['path' => ltrim((string) $review->video_path, '/')]) }}" type="video/mp4">
                             </video>
                         </div>
                         <div class="reel-ov"></div>
@@ -248,8 +260,8 @@
                                     {{ $i < $review->rating ? '★' : '☆' }}
                                 @endfor
                             </div>
-                            <div class="reel-ava">👱‍♀️</div>
-                            <div class="reel-name">{{ $review->user?->name ?? 'Anonymous Parent' }}</div>
+                            <div class="reel-ava">{{ strtoupper(mb_substr((string) ($review->user?->name ?? 'P'), 0, 1)) }}</div>
+                            <div class="reel-name">{{ $review->user?->name ?? __('product.reviews.anonymous_user') }}</div>
                             <div class="reel-txt">"{{ $review->comment }}"</div>
                         </div>
                     </div>
@@ -281,7 +293,7 @@
         <div class="wreviews-section-wrap" style="position: relative; margin-top: 48px;">
             <div class="reels-header"
                 style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <p class="reels-title" style="margin-bottom: 0;">What Parents Say</p>
+                <p class="reels-title" style="margin-bottom: 0;">{{ __('product.reviews.text_title') }}</p>
                 <div class="slider-nav-wrap desktop-nav" style="display: flex; gap: 12px;">
                     <button class="slider-nav-btn"
                         onclick="document.getElementById('textReviewsGrid').scrollBy({left: -340, behavior: 'smooth'})">
@@ -319,18 +331,22 @@
                             } elseif ($review->image_path) {
                                 $cardImages = [$review->image_path];
                             }
+                            $cardImageUrls = collect($cardImages)
+                                ->map(fn ($img) => \App\Models\Product::resolveImageUrl((string) $img) ?: route('storage.public', ['path' => ltrim((string) $img, '/')]))
+                                ->values()
+                                ->all();
                         @endphp
-                        @if(count($cardImages) > 0)
+                        @if(count($cardImageUrls) > 0)
                             <div style="margin: 12px 0; display: flex; gap: 8px;">
-                                @foreach(array_slice($cardImages, 0, 3) as $idx => $img)
+                                @foreach(array_slice($cardImageUrls, 0, $thumbLimit) as $idx => $imgUrl)
                                     <div style="width: 70px; height: 70px; border-radius: 8px; overflow: hidden; position: relative; cursor: pointer;"
-                                        onclick="openLightbox('{{ json_encode($cardImages) }}', {{ $idx }})">
-                                        <img src="{{ asset('storage/' . $img) }}" alt="Review Image"
+                                        onclick="openLightbox('{{ json_encode($cardImageUrls) }}', {{ $idx }})">
+                                        <img src="{{ $imgUrl }}" alt="{{ __('product.reviews.review_image_alt') }}"
                                             style="width: 100%; height: 100%; object-fit: cover;">
-                                        @if($idx === 2 && count($cardImages) > 3)
+                                        @if($idx === ($thumbLimit - 1) && count($cardImageUrls) > $thumbLimit)
                                             <div
                                                 style="position: absolute; inset: 0; background: rgba(0,0,0,0.5); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold;">
-                                                +{{ count($cardImages) - 3 }}
+                                                +{{ count($cardImageUrls) - $thumbLimit }}
                                             </div>
                                         @endif
                                     </div>
@@ -340,9 +356,13 @@
                         <div class="wrev-author">
                             <div class="wrev-ava" style="background:{{ $loop->index % 2 == 0 ? '#FFE8F5' : '#E8F5FF' }}"></div>
                             <div>
-                                <div class="wrev-name">{{ $review->user?->name ?? 'Anonymous Parent' }}</div>
-                                <div class="wrev-meta">Verified Parent</div>
-                                <div class="wrev-badge">✓ Verified Purchase</div>
+                                <div class="wrev-name">{{ $review->user?->name ?? __('product.reviews.anonymous_user') }}</div>
+                                @if($review->user_id)
+                                    <div class="wrev-meta">{{ __('product.reviews.verified_user') }}</div>
+                                @endif
+                                @if(in_array($review->user_id, $verifiedUserIds, true))
+                                    <div class="wrev-badge">{{ __('product.reviews.verified_purchase') }}</div>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -369,8 +389,7 @@
 
             @if(isset($product) && $product)
                 <div style="display: flex; justify-content: center; margin-top: 32px; padding: 0 16px;">
-                    <a href="{{ route('testimonials', ['product_id' => $product->id]) }}" class="show-all-reviews-btn">Show all
-                        reviews</a>
+                    <a href="{{ route('testimonials', ['product_id' => $product->id]) }}" class="show-all-reviews-btn">{{ __('product.reviews.show_all') }}</a>
                 </div>
             @endif
         </div>
@@ -474,13 +493,13 @@
             const btnNext = document.getElementById('lbNext');
             if (!mainImg || !thumbsContainer) return;
 
-            mainImg.src = '/storage/' + currentLightboxImages[currentLightboxIndex];
+            mainImg.src = currentLightboxImages[currentLightboxIndex];
             if (counter) counter.textContent = `${currentLightboxIndex + 1} / ${currentLightboxImages.length}`;
 
             thumbsContainer.innerHTML = '';
             currentLightboxImages.forEach((img, idx) => {
                 const thumb = document.createElement('img');
-                thumb.src = '/storage/' + img;
+                thumb.src = img;
                 thumb.alt = 'thumbnail';
                 thumb.style.cssText = `width:56px; height:56px; object-fit:cover; border-radius:7px; cursor:pointer; flex-shrink:0; transition:.2s; border:2px solid ${idx === currentLightboxIndex ? '#fff' : 'transparent'}; opacity:${idx === currentLightboxIndex ? '1' : '0.55'};`;
                 thumb.onclick = (e) => { e.stopPropagation(); currentLightboxIndex = idx; updateLightbox(); };

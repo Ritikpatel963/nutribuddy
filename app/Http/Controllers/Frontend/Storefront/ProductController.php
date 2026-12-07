@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Frontend\Storefront;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
-use App\Models\ProductSubscriptionPlan;
-use App\Services\Storefront\ProductReviewService;
+use App\Models\Setting;
+use App\Services\Storefront\ProductDetailViewService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 class ProductController extends Controller
@@ -131,141 +133,53 @@ class ProductController extends Controller
             ]);
     }
 
-    public function show($slug)
+    public function show($slug, ProductDetailViewService $pdpViewService)
     {
-        $product = Product::with([
-            'category',
-            'taxRate',
-            'images',
-            'inventory',
-            'variants' => fn ($query) => $query->withLiveStock(),
-            'variants.product.taxRate',
-            'reviews.user',
-            'ingredients' => fn ($query) => $query
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('id'),
-            'ingredients.benefits',
-            'ingredients.category',
-            'comboItems.childVariant' => fn ($query) => $query->withLiveStock(),
-            'comboItems.childVariant.product.primaryImage',
-            'comboItems.childVariant.product.images',
-            'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
-            'subscriptionPlans.freeGiftVariant',
-        ])
-            ->where('slug', $slug)
-            ->where('is_active', true)
-            ->firstOrFail();
+        $product = $pdpViewService->loadActiveProductBySlug((string) $slug);
+        $viewData = $pdpViewService->build($product, auth()->check() ? (int) auth()->id() : null);
 
-        $relatedProducts = $this->relatedProductsQuery($product->id)
-            ->where('category_id', $product->category_id)
-            ->limit(8)
-            ->get();
-
-        if ($relatedProducts->count() < 8) {
-            $fallbackProducts = $this->relatedProductsQuery($product->id)
-                ->whereNotIn('id', $relatedProducts->pluck('id'))
-                ->limit(8 - $relatedProducts->count())
-                ->get();
-
-            $relatedProducts = $relatedProducts->concat($fallbackProducts);
-        }
-
-        $familyProducts = Product::query()
-            ->where('is_active', true)
-            ->where(function ($query) {
-                $query->where('is_combo', false)->orWhereNull('is_combo');
-            })
-            ->with([
-                'primaryImage',
-                'category',
-                'images',
-                'taxRate',
-                'inventory',
-                'variants' => fn ($query) => $query
-                    ->where('is_active', true)
-                    ->withLiveStock()
-                    ->with('product.taxRate')
-                    ->orderBy('position')
-                    ->orderBy('id'),
-                'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
-            ])
-            ->orderByDesc('is_featured')
-            ->orderBy('id')
-            ->get();
-
-        if (! $product->is_combo) {
-            $familyProducts = collect([$product])
-                ->concat($familyProducts->where('id', '!=', $product->id))
-                ->unique('id')
-                ->values();
-        }
-
-        $familyComboProducts = Product::query()
-            ->where('is_active', true)
-            ->where('is_combo', true)
-            ->with([
-                'primaryImage',
-                'category',
-                'images',
-                'taxRate',
-                'variants' => fn ($query) => $query
-                    ->where('is_active', true)
-                    ->withLiveStock()
-                    ->with('product.taxRate')
-                    ->orderBy('position')
-                    ->orderBy('id'),
-                'comboItems.childVariant' => fn ($query) => $query->withLiveStock(),
-                'comboItems.childVariant.product.primaryImage',
-                'comboItems.childVariant.product.images',
-                'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
-            ])
-            ->orderByDesc('is_featured')
-            ->orderBy('id')
-            ->get();
-
-        $storewideSubscriptionPlans = ProductSubscriptionPlan::query()
-            ->whereNull('product_id')
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('duration_months')
-            ->get();
-
-        // Review box state: guest | not_purchased | already_reviewed | can_review
-        $reviewState = 'guest';
-        $userReview = null;
-        if (auth()->check()) {
-            $reviewService = app(ProductReviewService::class);
-            $userReview = $reviewService->existingReview($product, (int) auth()->id());
-            if ($userReview) {
-                $reviewState = 'already_reviewed';
-            } elseif ($reviewService->hasPurchased($product, (int) auth()->id())) {
-                $reviewState = 'can_review';
-            } else {
-                $reviewState = 'not_purchased';
-            }
-        }
-
-        return response()
-            ->view('pages.product', compact(
-                'product',
-                'relatedProducts',
-                'familyProducts',
-                'familyComboProducts',
-                'storewideSubscriptionPlans',
-                'reviewState',
-                'userReview'
-            ));
+        return response()->view('pages.product', $viewData);
     }
 
-    private function relatedProductsQuery(int $excludeProductId)
+    public function checkPincode(Request $request, ProductDetailViewService $pdpViewService): JsonResponse
     {
-        return Product::query()
-            ->where('id', '!=', $excludeProductId)
-            ->where('is_active', true)
-            ->with(['primaryImage', 'category', 'images', 'taxRate', 'variants.product.taxRate'])
-            ->withLiveStock()
-            ->withCount(['reviews' => fn ($query) => $query->where('is_active', true)])
-            ->withAvg(['reviews' => fn ($query) => $query->where('is_active', true)], 'rating');
+        $pincode = trim((string) $request->query('pincode', ''));
+        $pattern = (string) config('storefront.pincode.pattern', '/^\d{6}$/');
+
+        if (! preg_match($pattern, $pincode)) {
+            return response()->json([
+                'valid' => false,
+                'message' => __('product.offers.pincode_invalid'),
+            ], 422);
+        }
+
+        $minDays = max(0, (int) Setting::get('delivery_min_days', config('storefront.shipping.delivery_min_days', 2)));
+        $maxDays = max($minDays, (int) Setting::get('delivery_max_days', config('storefront.shipping.delivery_max_days', 4)));
+        $freeShippingThreshold = (float) Setting::get('free_shipping_threshold', config('storefront.shipping.free_shipping_threshold', 500));
+
+        $start = Carbon::now()->addDays($minDays)->translatedFormat('j F');
+        $end = Carbon::now()->addDays($maxDays)->translatedFormat('j F');
+        $shippingLabel = __('product.offers.free_shipping_badge', [
+            'threshold' => $pdpViewService->formatMoney($freeShippingThreshold),
+        ]);
+
+        $codAvailable = filter_var(
+            Setting::get('cod_enabled', config('storefront.shipping.cod_available', true)),
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        return response()->json([
+            'valid' => true,
+            'pincode' => $pincode,
+            'cod_available' => $codAvailable,
+            'free_shipping_threshold' => $freeShippingThreshold,
+            'delivery_start' => $start,
+            'delivery_end' => $end,
+            'message' => __('product.offers.pincode_valid', [
+                'start' => $start,
+                'end' => $end,
+                'shipping' => $shippingLabel,
+            ]),
+        ]);
     }
 }

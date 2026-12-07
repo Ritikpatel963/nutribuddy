@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Ecommerce;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Services\Storefront\ProductDetailViewService;
 use Illuminate\Http\Response;
 
 /**
@@ -13,50 +14,12 @@ use Illuminate\Http\Response;
  */
 class ProductPreviewController extends Controller
 {
-    public function show(Product $product): Response
+    public function show(Product $product, ProductDetailViewService $pdpViewService): Response
     {
-        $product = Product::with([
-            'category',
-            'taxRate',
-            'images',
-            'inventory',
-            'variants' => fn ($q) => $q->withLiveStock(),
-            'variants.product.taxRate',
-            'comboItems.childVariant' => fn ($q) => $q->withLiveStock(),
-            'reviews.user',
-            'ingredients' => fn ($query) => $query
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('id'),
-            'ingredients.benefits',
-            'ingredients.category',
-        ])->findOrFail($product->id);
+        $product = $pdpViewService->loadProductByIdForPreview($product->id);
+        $viewData = $pdpViewService->build($product);
 
-        // Same "related products" logic as the shop page.
-        $relatedProducts = Product::where('category_id', $product->category_id)
-            ->where('id', '!=', $product->id)
-            ->where('is_active', true)
-            ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.product.taxRate'])
-            ->withLiveStock()
-            ->limit(8)
-            ->get();
-
-        if ($relatedProducts->count() < 8) {
-            $fallbackProducts = Product::where('id', '!=', $product->id)
-                ->where('is_active', true)
-                ->whereNotIn('id', $relatedProducts->pluck('id'))
-                ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.product.taxRate'])
-                ->withLiveStock()
-                ->limit(8 - $relatedProducts->count())
-                ->get();
-
-            $relatedProducts = $relatedProducts->concat($fallbackProducts);
-        }
-
-        $reviewState = 'guest';
-        $userReview = null;
-
-        $html = view('pages.product', compact('product', 'relatedProducts', 'reviewState', 'userReview'))->render();
+        $html = view('pages.product', $viewData)->render();
 
         $status = $product->is_active ? 'Live' : 'Inactive: customers cannot see this page yet';
         $banner = '<div style="position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#1f2a44;color:#fff;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.25)">'

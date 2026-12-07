@@ -1,5 +1,25 @@
 @extends('layouts.main')
-@section('title', "NutriBuddy – India's #1 Kids Wellness Gummy")
+@section('title', $seo['title'] ?? ($product->name . ' | ' . config('app.name')))
+
+@push('meta')
+    @if (!empty($seo['description']))
+        <meta name="description" content="{{ $seo['description'] }}">
+    @endif
+    @if (!empty($seo['keywords']))
+        <meta name="keywords" content="{{ $seo['keywords'] }}">
+    @endif
+    <meta property="og:type" content="product">
+    <meta property="og:title" content="{{ $seo['title'] ?? $product->name }}">
+    @if (!empty($seo['description']))
+        <meta property="og:description" content="{{ $seo['description'] }}">
+    @endif
+    @if (!empty($seo['ogImage']))
+        <meta property="og:image" content="{{ $seo['ogImage'] }}">
+    @endif
+    @if (!empty($seo['url']))
+        <meta property="og:url" content="{{ $seo['url'] }}">
+    @endif
+@endpush
 
 @push('styles')
     <link rel="stylesheet"
@@ -8,313 +28,386 @@
 
 @section('content')
     @php
-        $isKadhaProduct = str_contains(strtolower($product->name ?? ''), 'kadha') || str_contains(strtolower($product->slug ?? ''), 'kadha');
-        $isBrainBoosterProduct = str_contains(strtolower($product->name ?? ''), 'brain booster') || str_contains(strtolower($product->slug ?? ''), 'brain-booster');
-        $isAgeAttribute = static fn($attributeName) => str_contains(strtolower(trim((string) $attributeName)), 'age')
+        $defVariant = $variantState['defVariant'];
+        $initialPrice = (float) $variantState['initialPrice'];
+        $initialComparePrice = (float) $variantState['initialComparePrice'];
+        $initialDiscount = (float) $variantState['discountPercent'];
+        $initialCoins = (int) $variantState['initialCoins'];
+        $defAge = $variantState['defAge'];
+        $defPack = $variantState['defPack'];
+        $defFlavour = $variantState['defFlavour'];
+        $purchaseUnitLabel = $variantState['purchaseUnitLabel'];
+        $variantAttributeGroups = $variantState['variantAttributeGroups'];
+        $variantDisplayGroups = $variantState['variantDisplayGroups'];
+        $initialSelectedAttributes = $variantState['initialSelectedAttributes'];
+        $initialAvailable = (bool) $variantState['initialAvailable'];
+        $initialMaxQty = (int) $variantState['initialMaxQty'];
+
+        $isAgeAttribute = static fn ($attributeName) => str_contains(strtolower(trim((string) $attributeName)), 'age')
             || str_contains(strtolower(trim((string) $attributeName)), 'suitable');
-        $isSizeAttribute = static fn($attributeName) => in_array(strtolower(trim((string) $attributeName)), ['size', 'pack size'], true);
-
-        $variantProducts = $product->variants
-            ->filter(fn($variant) => $variant->is_active && !empty($variant->attributes))
-            ->map(function ($variant) use ($isKadhaProduct) {
-                if ($isKadhaProduct && is_array($variant->attributes)) {
-                    $variant->attributes = array_filter(
-                        $variant->attributes,
-                        fn($key) => strtolower(trim((string) $key)) !== 'color',
-                        ARRAY_FILTER_USE_KEY
-                    );
-                }
-                return $variant;
-            })
-            ->values();
-        $defVariant =
-            $variantProducts->firstWhere('is_default', true) ?:
-            $variantProducts->first() ?:
-            $product->variants
-                ->where('is_active', true)
-                ->sortBy([['is_default', 'desc'], ['position', 'asc'], ['id', 'asc']])
-                ->first() ?:
-            null;
-
-        $initialPrice = $defVariant ? $defVariant->display_price : $product->display_price;
-        $initialComparePrice = $defVariant
-            ? $defVariant->display_compare_price ?? 0
-            : $product->display_compare_price ?? 0;
-
-        $defVariantAttributes = $defVariant?->attributes ?? [];
-        if ($isKadhaProduct && is_array($defVariantAttributes)) {
-            $defVariantAttributes = array_filter(
-                $defVariantAttributes,
-                fn($key) => strtolower(trim((string) $key)) !== 'color',
-                ARRAY_FILTER_USE_KEY
-            );
-        }
-        $variantAge = collect($defVariantAttributes)->first(
-            fn($value, $key) => $isAgeAttribute($key) && trim((string) $value) !== ''
-        );
-        $defAge = $product->age_group ?: ($variantAge ?: '4+');
-        $defPack = $product->pack_size ?: $defVariantAttributes['Pack Size'] ?? '';
-        $defFlavour = $product->flavor ?: $defVariantAttributes['Flavour'] ?? '';
-        $purchaseUnitLabel = '1 box (30 gummies)';
-        $productKey = strtolower((string) ($product->slug ?: $product->name));
-        $fallbackProductImage = str_contains($productKey, 'kadha')
-            ? asset('img/newwkadha.png')
-            : ($isBrainBoosterProduct
-                ? asset('assets/brain-gallery/01-meet-your-brain-buddy-640.webp')
-                : asset('img/product2.png'));
-        $productImageUrl = function ($imagePath = null) use ($fallbackProductImage) {
-            return \App\Models\Product::resolveImageUrl($imagePath) ?: $fallbackProductImage;
-        };
-        $galleryImages = $product->images
-            ->sortBy([['is_primary', 'desc'], ['sort_order', 'asc'], ['id', 'asc']])
-            ->filter(fn($img) => \App\Models\Product::resolveImageUrl($img->image_path) !== null)
-            ->values();
-        $galleryUrls = $galleryImages
-            ->map(fn($img) => \App\Models\Product::resolveImageUrl($img->image_path))
-            ->filter()
-            ->values();
-        if ($galleryUrls->isEmpty()) {
-            $cardFallbackUrl = \App\Models\Product::resolveFirstExistingImage(
-                [$product->card_image_path, $product->card_hover_image_path]
-            );
-            $galleryUrls = collect([$cardFallbackUrl ?: $fallbackProductImage]);
-        }
-        $mainGalleryImage = $galleryImages->first();
-        $mainGalleryImageUrl = $galleryUrls->first() ?: $fallbackProductImage;
-        $familyCatalog = collect([$product])->concat($relatedProducts ?? collect())->unique('id')->values();
-        $familyProducts = isset($familyProducts)
-            ? collect($familyProducts)->values()
-            : $familyCatalog->filter(fn($candidate) => !$candidate->is_combo)->values();
-        $familyComboProducts = isset($familyComboProducts)
-            ? collect($familyComboProducts)->values()
-            : collect();
-        $storewideSubscriptionPlans = isset($storewideSubscriptionPlans)
-            ? collect($storewideSubscriptionPlans)->values()
-            : \App\Models\ProductSubscriptionPlan::query()
-                ->whereNull('product_id')
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('duration_months')
-                ->get();
-
-        $familyProductImage = function ($familyProduct) use ($product, $productImageUrl) {
-            if (!$familyProduct) {
-                return asset('img/product2.png');
-            }
-            $image = $familyProduct->id === $product->id
-                ? ($familyProduct->images->firstWhere('is_primary', true) ?: $familyProduct->images->first())
-                : ($familyProduct->primaryImage ?: $familyProduct->images->first());
-            $imagePath = $familyProduct->card_image_path ?: $image?->image_path;
-
-            return $productImageUrl($imagePath) ?: asset('img/product2.png');
-        };
-
-        $isComboChildrenAvailable = static function ($comboProduct): bool {
-            if (!$comboProduct || !$comboProduct->is_combo) {
-                return true;
-            }
-
-            return $comboProduct->isAvailableForPurchase();
-        };
-        $variantAttributeGroups = [];
-        if (!empty($product->variant_types)) {
-            $variantAttributeGroups = $product->variant_types;
-        } else {
-            foreach ($variantProducts as $variant) {
-                foreach ($variant->attributes ?? [] as $name => $value) {
-                    $variantAttributeGroups[$name] ??= [];
-                    if ($value !== '' && !in_array($value, $variantAttributeGroups[$name], true)) {
-                        $variantAttributeGroups[$name][] = $value;
-                    }
-                }
-            }
-        }
-        if ($isKadhaProduct && is_array($variantAttributeGroups)) {
-            $variantAttributeGroups = array_filter(
-                $variantAttributeGroups,
-                fn($key) => strtolower(trim((string) $key)) !== 'color',
-                ARRAY_FILTER_USE_KEY
-            );
-        }
-        $ageVariantAttributeName = null;
-        $ageVariantValues = [];
-        foreach ($variantProducts as $variant) {
-            foreach ($variant->attributes ?? [] as $attributeName => $value) {
-                if (!$isAgeAttribute($attributeName) || trim((string) $value) === '') {
-                    continue;
-                }
-
-                $ageVariantAttributeName ??= $attributeName;
-                if (
-                    strcasecmp(trim((string) $ageVariantAttributeName), trim((string) $attributeName)) === 0 &&
-                    !in_array($value, $ageVariantValues, true)
-                ) {
-                    $ageVariantValues[] = $value;
-                }
-            }
-        }
-        foreach (array_keys($variantAttributeGroups) as $attributeName) {
-            if ($isAgeAttribute($attributeName)) {
-                unset($variantAttributeGroups[$attributeName]);
-            }
-        }
-        $hasAgeVariantGroup = $ageVariantAttributeName !== null && !empty($ageVariantValues);
-        if ($hasAgeVariantGroup) {
-            $variantAttributeGroups[$ageVariantAttributeName] = $ageVariantValues;
-        }
-        $ageDisplayGroup = $hasAgeVariantGroup
-            ? ['attribute' => $ageVariantAttributeName, 'values' => $ageVariantValues, 'is_static_age' => false]
-            : ($defAge ? ['attribute' => null, 'values' => [$defAge], 'is_static_age' => true] : null);
-        $variantDisplayGroups = [];
-        $ageDisplayGroupInserted = false;
-        foreach ($variantAttributeGroups as $attributeName => $values) {
-            if ($isAgeAttribute($attributeName)) {
-                continue;
-            }
-
-            $variantDisplayGroups[] = ['attribute' => $attributeName, 'values' => $values, 'is_static_age' => false];
-            if ($isSizeAttribute($attributeName) && $ageDisplayGroup) {
-                $variantDisplayGroups[] = $ageDisplayGroup;
-                $ageDisplayGroupInserted = true;
-            }
-        }
-        if (!$ageDisplayGroupInserted && $ageDisplayGroup) {
-            $variantDisplayGroups[] = $ageDisplayGroup;
-        }
-        $initialSelectedAttributes = $defVariantAttributes;
-        foreach ($variantAttributeGroups as $attrName => $values) {
-            $hasGroupSelection = false;
-            foreach ($initialSelectedAttributes as $k => $v) {
-                if (strcasecmp(trim((string) $k), trim((string) $attrName)) === 0) {
-                    $hasGroupSelection = true;
-                    break;
-                }
-            }
-            if (!$hasGroupSelection && !empty($values)) {
-                $initialSelectedAttributes[$attrName] = $values[0];
-            }
-        }
-        $initialSelectedLabel = collect($initialSelectedAttributes)
-            ->filter(fn($value) => trim((string) $value) !== '')
-            ->map(fn($value, $key) => $key . ': ' . $value)
-            ->implode(' / ');
-        $frontendVariants = $variantProducts
-            ->map(function ($variant) use ($product, $isKadhaProduct) {
-                $attrs = $variant->attributes ?? [];
-                if ($isKadhaProduct && is_array($attrs)) {
-                    $attrs = array_filter(
-                        $attrs,
-                        fn($key) => strtolower(trim((string) $key)) !== 'color',
-                        ARRAY_FILTER_USE_KEY
-                    );
-                }
-                $price = (float) $variant->display_price;
-                $comparePrice = (float) ($variant->display_compare_price ?? 0);
-                $vLiveStock = $variant->liveSellableStock();
-                return [
-                    'id' => $variant->id,
-                    'name' => $variant->name,
-                    'sku' => $variant->sku,
-                    'attributes' => $attrs,
-                    'price' => $price,
-                    'compare_price' => $comparePrice,
-                    'save_amount' => max(0, $comparePrice - $price),
-                    'discount_percent' =>
-                        $comparePrice > $price ? round((($comparePrice - $price) / $comparePrice) * 100) : 0,
-                    'coins' => \App\Services\Loyalty\CoinRewardCalculator::forAmount($price),
-                    'stock_qty' => (int) ($vLiveStock ?? 0),
-                    'track_stock' => $vLiveStock !== null,
-                    'is_in_stock' => $variant->isAvailableForPurchase(),
-                    'available' => $variant->isAvailableForPurchase(),
-                ];
-            })
-            ->values();
-
-        $dbPlans = $product->subscriptionPlans->isNotEmpty()
-            ? $product->subscriptionPlans
-            : \App\Models\ProductSubscriptionPlan::where(function ($q) use ($product) {
-                $q->where('product_id', $product->id)->orWhereNull('product_id');
-            })->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months')->get();
-
-        if ($dbPlans->isEmpty()) {
-            $dbPlans = collect([
-                new \App\Models\ProductSubscriptionPlan(['id' => 1, 'duration_months' => 2, 'month_1_price' => 649, 'recurring_price' => 599, 'badge_text' => null, 'free_gift_label' => null]),
-                new \App\Models\ProductSubscriptionPlan(['id' => 2, 'duration_months' => 3, 'month_1_price' => 649, 'recurring_price' => 579, 'badge_text' => 'Recommended', 'free_gift_label' => null]),
-                new \App\Models\ProductSubscriptionPlan(['id' => 3, 'duration_months' => 4, 'month_1_price' => 649, 'recurring_price' => 569, 'badge_text' => 'Best value', 'free_gift_label' => 'Free Tasty Kadha']),
-            ]);
-        }
-
-        $subscriptionPlansList = $dbPlans->map(function ($plan) use ($initialComparePrice, $initialPrice) {
-            $calc = $plan->calculateTotal((float) ($initialComparePrice ?: $initialPrice));
-            return [
-                'id' => $plan->id,
-                'months' => (int) $plan->duration_months,
-                'month_1_price' => (float) $plan->month_1_price,
-                'monthly_price' => (float) $plan->recurring_price,
-                'total' => $calc['total'],
-                'saving' => $calc['saving'],
-                'badge' => $plan->badge_text,
-                'free_gift' => $plan->free_gift_label,
-            ];
-        })->values();
-
-        $lowestSubMonthly = $subscriptionPlansList->min('monthly_price') ?: 569;
-
-        $problemSolutionAsset = function (?string $path, ?string $fallback = null) {
+        $problemSolutionAsset = static function (?string $path): string {
             $path = trim((string) $path);
-            if ($path !== '') {
-                if (\Illuminate\Support\Str::startsWith($path, ['img/', 'assets/', '/img/', '/assets/'])) {
-                    return asset(ltrim($path, '/'));
-                }
-
-                if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
-                    return route('storage.public', ['path' => $path]);
-                }
+            if ($path === '') {
+                return '';
+            }
+            if (\Illuminate\Support\Str::startsWith($path, ['img/', 'assets/', '/img/', '/assets/'])) {
+                return asset(ltrim($path, '/'));
             }
 
-            if ($fallback) {
-                return \Illuminate\Support\Str::startsWith($fallback, ['img/', 'assets/', '/img/', '/assets/'])
-                    ? asset(ltrim($fallback, '/'))
-                    : asset('img/' . ltrim($fallback, '/'));
-            }
-
-            return '';
+            return \Illuminate\Support\Facades\Storage::disk('public')->exists($path)
+                ? route('storage.public', ['path' => $path])
+                : '';
         };
-        $transformDescription = trim((string) ($product->transform_description ?? ''));
-        $transformBeforeImagePath = trim((string) ($product->transform_before_image ?: $product->transform_main_image ?: ''));
-        $transformAfterImagePath = trim((string) ($product->transform_after_image ?? ''));
-        $transformBeforeLabel = trim((string) ($product->transform_before_label ?? ''));
-        $transformBeforeSublabel = trim((string) ($product->transform_before_sublabel ?? ''));
-        $transformAfterLabel = trim((string) ($product->transform_after_label ?? ''));
-        $transformAfterSublabel = trim((string) ($product->transform_after_sublabel ?? ''));
-        $transformResults = collect(is_array($product->transform_results) ? $product->transform_results : [])
-            ->filter(function ($result) {
-                if (!is_array($result)) {
-                    return false;
-                }
-
-                return collect(['image', 'title', 'description', 'week'])
-                    ->contains(fn ($field) => trim((string) ($result[$field] ?? '')) !== '');
-            })
-            ->values()
-            ->all();
-        $hasTransformContent = $transformDescription !== ''
-            || $transformBeforeImagePath !== ''
-            || $transformAfterImagePath !== ''
-            || $transformBeforeLabel !== ''
-            || $transformBeforeSublabel !== ''
-            || $transformAfterLabel !== ''
-            || $transformAfterSublabel !== ''
-            || $transformResults !== [];
-        $transformColors = ['rgba(255,77,143,.12)', 'rgba(0,191,255,.12)', 'rgba(0,214,143,.12)', 'rgba(255,214,0,.15)'];
     @endphp
 
+<style>
+/* ============ PDP GALLERY FIX v2 ============ */
+.pdp-hero .pdp-gallery {
+  --g-h: clamp(380px, calc(100dvh - 190px), 720px);
+  --thumb-w: 88px;
 
+  display: grid !important;
+  grid-template-columns: var(--thumb-w) minmax(0, 1fr);
+  grid-template-rows: var(--g-h) auto;          /* row 1 is FIXED height */
+  grid-template-areas:
+    "thumbs main"
+    ".      caption";
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: stretch;
+  align-self: start;
+  position: sticky;
+  top: 12px;
+  min-width: 0;
+}
+
+/* ---- Main image ---- */
+.pdp-hero .pdp-gallery .main-img-wrap {
+  grid-area: main;
+  position: relative;
+  height: 100% !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #fff8e1;
+}
+.pdp-hero .pdp-gallery .main-img-wrap .p-image {
+  width: 100% !important;
+  height: 100% !important;
+}
+.pdp-hero .pdp-gallery .main-img-wrap #mainPdpImage {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+}
+
+/* ---- Thumbnail column (works even if the JS wrapper is missing) ---- */
+.pdp-hero .pdp-gallery .thumb-row,
+.pdp-hero .pdp-gallery .pdp-thumbs-slider .thumb-row {
+  grid-area: thumbs;
+  height: var(--g-h) !important;
+  max-height: var(--g-h) !important;
+  min-height: 0 !important;
+  width: var(--thumb-w) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  gap: 10px;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scroll-snap-type: y proximity;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+  padding: 2px;
+  /* thin visible scrollbar so users see it scrolls */
+  scrollbar-width: thin;
+  scrollbar-color: #c9b3ec transparent;
+}
+.pdp-hero .pdp-gallery .thumb-row::-webkit-scrollbar { width: 5px; }
+.pdp-hero .pdp-gallery .thumb-row::-webkit-scrollbar-thumb { background: #c9b3ec; border-radius: 4px; }
+
+.pdp-hero .pdp-gallery .thumb {
+  flex: 0 0 auto !important;     /* never shrink/grow */
+  width: 100% !important;
+  height: auto !important;       /* kills the old fixed height */
+  min-height: 0 !important;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  scroll-snap-align: start;
+  cursor: pointer;
+  background: #fff8e1;
+}
+.pdp-hero .pdp-gallery .thumb.active { border-color: #5b2a9d; }
+.pdp-hero .pdp-gallery .thumb img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  display: block;
+}
+
+/* ---- Arrows wrapper (made by JS) ---- */
+.pdp-thumbs-slider {
+  grid-area: thumbs;
+  height: var(--g-h);
+  width: var(--thumb-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pdp-thumbs-slider .thumb-row {
+  flex: 1 1 auto;
+  height: auto !important;
+  max-height: none !important;
+}
+.pdp-thumb-arrow {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(91, 42, 157, .25);
+  border-radius: 10px;
+  background: #fff;
+  color: #5b2a9d;
+  cursor: pointer;
+  padding: 0;
+}
+.pdp-thumb-arrow svg { width: 18px; height: 18px; }
+.pdp-thumb-arrow[data-dir="next"] svg { transform: rotate(180deg); }
+.pdp-thumb-arrow:disabled { opacity: .35; cursor: default; }
+.pdp-thumb-arrow[hidden] { display: none; }
+
+.pdp-hero .pdp-gallery .pdp-gallery-caption { grid-area: caption; }
+
+.pdp-gallery-dialog > img {
+  max-width: 92vw;
+  max-height: 80dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+/* ---- Mobile: main image on top, thumbs as a horizontal slider ---- */
+@media (max-width: 768px) {
+  .pdp-hero .pdp-gallery {
+    --g-h: min(100vw - 32px, 62dvh);
+    --thumb-w: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--g-h) auto auto;
+    grid-template-areas: "main" "thumbs" "caption";
+    position: static;
+  }
+  .pdp-thumbs-slider {
+    height: auto;
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+  }
+  .pdp-hero .pdp-gallery .thumb-row,
+  .pdp-hero .pdp-gallery .pdp-thumbs-slider .thumb-row {
+    height: auto !important;
+    max-height: none !important;
+    width: 100% !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-snap-type: x proximity;
+  }
+  .pdp-hero .pdp-gallery .thumb { width: 68px !important; }
+  .pdp-thumb-arrow { width: 26px; height: 68px; }
+  .pdp-thumb-arrow[data-dir="prev"] svg { transform: rotate(-90deg); }
+  .pdp-thumb-arrow[data-dir="next"] svg { transform: rotate(90deg); }
+}
+/* ============ PDP THUMB SLIDER – PRETTY STYLE ============ */
+.pdp-thumbs-slider {
+  position: relative;
+  --ft: 0px;   /* top fade size */
+  --fb: 0px;   /* bottom fade size */
+}
+
+/* show a fade only on the side that has more images */
+.pdp-thumbs-slider:has(.pdp-thumb-arrow[data-dir="prev"]:not(:disabled):not([hidden])) { --ft: 34px; }
+.pdp-thumbs-slider:has(.pdp-thumb-arrow[data-dir="next"]:not(:disabled):not([hidden])) { --fb: 34px; }
+
+.pdp-hero .pdp-gallery .pdp-thumbs-slider .thumb-row {
+  padding: 6px 4px !important;
+  gap: 12px !important;
+  scrollbar-width: none !important;                 /* hide the purple line */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+}
+.pdp-hero .pdp-gallery .pdp-thumbs-slider .thumb-row::-webkit-scrollbar { display: none !important; }
+
+/* ---- Thumbnails ---- */
+.pdp-hero .pdp-gallery .thumb {
+  border: 0 !important;
+  border-radius: 14px !important;
+  opacity: .72;
+  transform: scale(.97);
+  box-shadow: 0 2px 8px rgba(91, 42, 157, .10);
+  transition: opacity .25s ease, transform .25s ease, box-shadow .25s ease;
+}
+.pdp-hero .pdp-gallery .thumb:hover {
+  opacity: 1;
+  transform: scale(1);
+  box-shadow: 0 6px 16px rgba(91, 42, 157, .20);
+}
+.pdp-hero .pdp-gallery .thumb.active {
+  opacity: 1;
+  transform: scale(1);
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px #5b2a9d,
+    0 8px 20px rgba(255, 77, 143, .30);
+}
+
+/* ---- Arrows: floating gradient circles ---- */
+.pdp-thumbs-slider .pdp-thumb-arrow {
+  position: absolute;
+  left: 50%;
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff4d8f 0%, #7b3fe4 100%);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(123, 63, 228, .38);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease, opacity .25s ease;
+}
+.pdp-thumbs-slider .pdp-thumb-arrow[data-dir="prev"] { top: 4px; }
+.pdp-thumbs-slider .pdp-thumb-arrow[data-dir="next"] { bottom: 4px; }
+
+.pdp-thumbs-slider .pdp-thumb-arrow svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.6;
+}
+.pdp-thumbs-slider .pdp-thumb-arrow:hover {
+  transform: scale(1.12);
+  box-shadow: 0 8px 22px rgba(255, 77, 143, .45);
+}
+.pdp-thumbs-slider .pdp-thumb-arrow:active { transform: scale(.94); }
+.pdp-thumbs-slider .pdp-thumb-arrow:focus-visible {
+  outline: 3px solid #5b2a9d;
+  outline-offset: 2px;
+}
+
+/* hide the arrow at the start/end instead of showing a dull disabled button */
+.pdp-thumbs-slider .pdp-thumb-arrow:disabled {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(.7);
+}
+
+/* gentle "more below" bounce on the next arrow */
+@keyframes pdpArrowNudge {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 3px; }
+}
+.pdp-thumbs-slider .pdp-thumb-arrow[data-dir="next"]:not(:disabled) svg {
+  animation: pdpArrowNudge 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdp-thumbs-slider .pdp-thumb-arrow svg { animation: none !important; }
+}
+
+/* ---- Mobile: horizontal slider ---- */
+@media (max-width: 768px) {
+  .pdp-thumbs-slider { --ft: 0px; --fb: 0px; }
+
+  .pdp-thumbs-slider:has(.pdp-thumb-arrow[data-dir="prev"]:not(:disabled):not([hidden])) { --fl: 30px; }
+  .pdp-thumbs-slider:has(.pdp-thumb-arrow[data-dir="next"]:not(:disabled):not([hidden])) { --fr: 30px; }
+
+  .pdp-hero .pdp-gallery .pdp-thumbs-slider .thumb-row {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%);
+  }
+
+  .pdp-thumbs-slider .pdp-thumb-arrow {
+    top: 50% !important;
+    bottom: auto !important;
+    left: auto;
+    margin: -18px 0 0 0;
+    width: 34px;
+    height: 34px;
+  }
+  .pdp-thumbs-slider .pdp-thumb-arrow[data-dir="prev"] { left: 2px; }
+  .pdp-thumbs-slider .pdp-thumb-arrow[data-dir="next"] { right: 2px; }
+  .pdp-thumbs-slider .pdp-thumb-arrow[data-dir="prev"] svg { transform: rotate(-90deg); }
+  .pdp-thumbs-slider .pdp-thumb-arrow[data-dir="next"] svg { transform: rotate(90deg); animation: none; }
+}
+/* ============ FIT FIX: box matches the square product images ============ */
+
+/* Gallery: row height now comes from the main image, not a fixed number */
+html body .pdp-hero .pdp-gallery {
+  grid-template-rows: auto auto !important;
+}
+
+/* Main image box = square, capped so it never exceeds the screen height */
+html body .pdp-hero .pdp-gallery .main-img-wrap {
+  height: auto !important;
+  aspect-ratio: 1 / 1 !important;
+  max-height: calc(100dvh - 190px) !important;   /* lower 190px if you want it taller */
+  background: #fff8e1 !important;
+}
+
+html body .pdp-hero .pdp-gallery .main-img-wrap img#mainPdpImage {
+  object-fit: contain !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Thumbnail column follows the main image height and never pushes the row taller */
+html body .pdp-hero .pdp-gallery .pdp-thumbs-slider {
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  contain: size;                                  /* ignores its own content when sizing the row */
+}
+
+/* Thumbnails: square, so square images fill them with no cream bands */
+html body .pdp-hero .pdp-gallery .thumb {
+  aspect-ratio: 1 / 1 !important;
+}
+html body .pdp-hero .pdp-gallery .thumb img {
+  object-fit: contain !important;
+  background: #fff8e1 !important;
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+  html body .pdp-hero .pdp-gallery .main-img-wrap {
+    max-height: 70dvh !important;
+  }
+  html body .pdp-hero .pdp-gallery .pdp-thumbs-slider {
+    height: auto !important;
+    contain: none;
+  }
+  html body .pdp-hero .pdp-gallery .thumb {
+    width: 68px !important;
+    height: 68px !important;
+  }
+}
+</style>
     <div class="pdp-hero">
-        <nav class="pdp-breadcrumb" aria-label="Breadcrumb">
-            <a href="{{ route('home') }}">Home</a>
+        <nav class="pdp-breadcrumb" aria-label="{{ __('product.breadcrumb.aria_label') }}">
+            <a href="{{ route('home') }}">{{ __('product.breadcrumb.home') }}</a>
             <span aria-hidden="true">/</span>
-            <a href="{{ route('product') }}">Products</a>
+            <a href="{{ route('product') }}">{{ __('product.breadcrumb.products') }}</a>
             <span aria-hidden="true">/</span>
             <span aria-current="page">{{ $product->name }}</span>
         </nav>
@@ -323,13 +416,10 @@
         <div class="pdp-gallery">
             <div class="main-img-wrap">
                 @if ($product->is_featured)
-                    <div class="badge-bestseller">Best Seller</div>
+                    <div class="badge-bestseller">{{ __('product.badges.bestseller') }}</div>
                 @endif
                 @if ($initialComparePrice > $initialPrice)
-                    @php
-                        $discount = round((($initialComparePrice - $initialPrice) / $initialComparePrice) * 100);
-                    @endphp
-                    <div class="badge-discount" id="pdpDiscountBadge">{{ $discount }}% OFF</div>
+                    <div class="badge-discount" id="pdpDiscountBadge">{{ __('product.badges.discount_off', ['percent' => $initialDiscount]) }}</div>
                 @else
                     <div class="badge-discount d-none" id="pdpDiscountBadge"></div>
                 @endif
@@ -343,92 +433,77 @@
                 @foreach ($galleryUrls as $thumbImageUrl)
                     <div class="thumb {{ $loop->first ? 'active' : '' }}"
                         onclick="changePdpImage(this, '{{ $thumbImageUrl }}', {{ $loop->iteration }})"
-                        aria-label="View product image {{ $loop->iteration }}" role="button" tabindex="0">
+                        aria-label="{{ __('product.gallery.view_image', ['number' => $loop->iteration]) }}" role="button" tabindex="0">
                         <img src="{{ $thumbImageUrl }}" alt="{{ $product->name }}">
                     </div>
                 @endforeach
             </div>
             <div class="pdp-gallery-caption" data-gallery-caption>
-                <span><b data-gallery-count>1 / {{ max(1, $galleryUrls->count()) }}</b><small>Meet your buddy</small></span>
+                <span><b data-gallery-count>1 / {{ max(1, $galleryUrls->count()) }}</b><small>{{ __('product.gallery.caption') }}</small></span>
                 <div class="pdp-gallery-controls">
-                    <button type="button" data-gallery-prev aria-label="Previous image">‹</button>
-                    <button type="button" data-gallery-next aria-label="Next image">›</button>
-                    <button type="button" class="pdp-gallery-zoom" data-gallery-zoom aria-label="Zoom image">⛶ <span>Zoom</span></button>
+                    <button type="button" data-gallery-prev aria-label="{{ __('product.gallery.previous_image') }}">‹</button>
+                    <button type="button" data-gallery-next aria-label="{{ __('product.gallery.next_image') }}">›</button>
+                    <button type="button" class="pdp-gallery-zoom" data-gallery-zoom aria-label="{{ __('product.gallery.zoom_image') }}">⛶ <span>{{ __('product.gallery.zoom') }}</span></button>
                 </div>
             </div>
-            <dialog class="pdp-gallery-dialog" data-gallery-dialog aria-label="Product image zoom">
+            <dialog class="pdp-gallery-dialog" data-gallery-dialog aria-label="{{ __('product.gallery.zoom_aria') }}">
                 <div class="pdp-gallery-dialog-head">
-                    <strong>Product gallery · <span data-gallery-dialog-count>1 / {{ max(1, $galleryUrls->count()) }}</span></strong>
-                    <button type="button" class="pdp-gallery-dialog-close" data-gallery-close aria-label="Close zoom">×</button>
+                    <strong>{{ __('product.gallery.modal_prefix') }} <span data-gallery-dialog-count>1 / {{ max(1, $galleryUrls->count()) }}</span></strong>
+                    <button type="button" class="pdp-gallery-dialog-close" data-gallery-close aria-label="{{ __('product.gallery.close_zoom') }}">×</button>
                 </div>
-                <button type="button" class="pdp-gallery-dialog-nav pdp-gallery-dialog-prev" data-gallery-dialog-prev aria-label="Previous image">‹</button>
+                <button type="button" class="pdp-gallery-dialog-nav pdp-gallery-dialog-prev" data-gallery-dialog-prev aria-label="{{ __('product.gallery.previous_image') }}">‹</button>
                 <img src="{{ $mainGalleryImageUrl }}" alt="{{ $product->name }}">
-                <button type="button" class="pdp-gallery-dialog-nav pdp-gallery-dialog-next" data-gallery-dialog-next aria-label="Next image">›</button>
-                <p class="pdp-gallery-dialog-caption">Meet your buddy</p>
+                <button type="button" class="pdp-gallery-dialog-nav pdp-gallery-dialog-next" data-gallery-dialog-next aria-label="{{ __('product.gallery.next_image') }}">›</button>
+                <p class="pdp-gallery-dialog-caption">{{ $product->name }}</p>
             </dialog>
         </div>
 
         <!-- RIGHT: Info -->
         <div class="pdp-info">
             <div class="pdp-title-line">
-                <h1 class="pdp-name">{{ $isBrainBoosterProduct ? 'Brain Booster Gummies' : $product->name }}</h1>
+                <h1 class="pdp-name">{{ $product->name }}</h1>
                 <a href="#reviews" class="pdp-rating" style="text-decoration: none;">
-                    @if ($isBrainBoosterProduct)
-                        <span class="pdp-rating-summary">
-                            <span class="stars" aria-label="5 out of 5 stars">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
-                            <b class="rating-val">5.0</b>
+                    @php
+                        $activeReviewsCount = (int) ($reviewsSummary['totalCount'] ?? 0);
+                        $rating = (float) ($reviewsSummary['ratingAvg'] ?? 0);
+                        $fullStars = floor($rating);
+                    @endphp
+                    <span class="pdp-rating-summary">
+                        <span class="stars" aria-label="{{ __('product.reviews.rating_out_of', ['rating' => number_format($rating, 1)]) }}">
+                            @for ($i = 0; $i < 5; $i++)
+                                @if ($i < $fullStars || ($i == $fullStars && ($rating - $fullStars) >= 0.5))&#9733;@else&#9734;@endif
+                            @endfor
                         </span>
-                        <small class="rating-count">1 review · design sample</small>
-                    @else
-                        @php
-                            $activeReviews = $product->reviews->where('is_active', true);
-                            $activeReviewsCount = $activeReviews->count();
-                            $rating = $activeReviewsCount > 0 ? $activeReviews->avg('rating') : 0;
-                            $fullStars = floor($rating);
-                        @endphp
-                        <span class="pdp-rating-summary">
-                            <span class="stars" aria-label="{{ number_format($rating, 1) }} out of 5 stars">
-                                @for ($i = 0; $i < 5; $i++)
-                                    @if ($i < $fullStars || ($i == $fullStars && ($rating - $fullStars) >= 0.5))&#9733;@else&#9734;@endif
-                                @endfor
-                            </span>
-                            <b class="rating-val">{{ number_format($rating, 1) }}</b>
-                        </span>
-                        <small class="rating-count">{{ number_format($activeReviewsCount) }}
-                            {{ \Illuminate\Support\Str::plural('review', $activeReviewsCount) }}</small>
-                    @endif
+                        <b class="rating-val">{{ number_format($rating, 1) }}</b>
+                    </span>
+                    <small class="rating-count">{{ __('product.reviews.review_count_label', ['count' => number_format($activeReviewsCount), 'unit' => \Illuminate\Support\Str::plural('review', $activeReviewsCount)]) }}</small>
                 </a>
             </div>
-            @if ($isBrainBoosterProduct)
-                <p class="pdp-subtitle">Algal DHA, Brahmi &amp; Shankhpushpi, with essential nutrients.</p>
-            @elseif (filled($product->problem_subtitle))
+            @if (filled($product->problem_subtitle))
                 <p class="pdp-subtitle">{{ $product->problem_subtitle }}</p>
+            @elseif (filled($product->short_description))
+                <p class="pdp-subtitle">{{ strip_tags((string) $product->short_description) }}</p>
             @endif
 
             <!-- Price -->
             <div class="price-box">
                 <div class="price-row pdp-price-line">
-                    <div class="price-now" id="pdpPriceNow">₹{{ number_format($initialPrice, 0) }}</div>
+                    <div class="price-now" id="pdpPriceNow">{{ $currencySymbol }}{{ number_format($initialPrice, 0) }}</div>
                     @if ($initialComparePrice > $initialPrice)
-                        <div class="pdp-mrp"><span>MRP</span><s class="price-old" id="pdpPriceOld">₹{{ number_format($initialComparePrice, 0) }}</s></div>
-                        @php $initialDiscount = round((($initialComparePrice - $initialPrice) / $initialComparePrice) * 100); @endphp
-                        <div class="price-save" id="pdpPriceSave">Save
-                            ₹{{ number_format($initialComparePrice - $initialPrice, 0) }} ({{ $initialDiscount }}% Off)
-                        </div>
+                        <div class="pdp-mrp"><span>{{ __('product.pricing.mrp_label') }}</span><s class="price-old" id="pdpPriceOld">{{ $currencySymbol }}{{ number_format($initialComparePrice, 0) }}</s></div>
+                        <div class="price-save" id="pdpPriceSave">{{ __('product.pricing.save_label', ['amount' => $currencySymbol . number_format($initialComparePrice - $initialPrice, 0), 'percent' => $initialDiscount]) }}</div>
                     @else
                         <div class="price-old d-none" id="pdpPriceOld"></div>
                         <div class="price-save d-none" id="pdpPriceSave"></div>
                     @endif
-                    <div class="price-note">Inclusive of all taxes</div>
+                    <div class="price-note">{{ $taxNote }}</div>
                 </div>
                 <button type="button" class="cashback-row pdp-coins-strip" id="pdpCoinsTrigger" aria-haspopup="dialog" aria-controls="pdpCoinsModal">
                     <svg class="pdp-coins-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <circle cx="8" cy="15" r="6" stroke="currentColor" stroke-width="1.8" />
                         <path d="M8 11.8v6.4M10 13.2c-.4-.7-1-1-2-1s-1.8.5-1.8 1.3c0 2 3.8.8 3.8 2.8 0 .8-.8 1.4-2 1.4-.9 0-1.7-.4-2.1-1.1M14 3.5a7 7 0 0 1 6.5 6.5M17 3.5h-3.5V7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
-                    <b id="pdpCashback">Earn
-                        {{ \App\Services\Loyalty\CoinRewardCalculator::forAmount((float) $initialPrice) }} NB
-                        Coins on this purchase</b>
+                    <b id="pdpCashback">{{ __('product.pricing.earn_coins', ['coins' => $initialCoins, 'coin_name' => config('storefront.loyalty.coin_name')]) }}</b>
                     <svg class="pdp-coins-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
@@ -441,9 +516,9 @@
                         @foreach ($variantDisplayGroups as $group)
                             @if ($group['is_static_age'])
                                 <div class="variant-block pdp-suitable-age">
-                                    <label class="variant-label" for="pdpSuitableAge">Suitable Age</label>
+                                    <label class="variant-label" for="pdpSuitableAge">{{ __('product.variants.suitable_age') }}</label>
                                     <div class="pdp-variant-select-wrap">
-                                        <select id="pdpSuitableAge" class="pdp-variant-select" aria-label="Suitable Age">
+                                        <select id="pdpSuitableAge" class="pdp-variant-select" aria-label="{{ __('product.variants.suitable_age') }}">
                                             <option value="{{ $group['values'][0] }}" selected>{{ $group['values'][0] }}</option>
                                         </select>
                                         <span class="pdp-variant-select-chevron" aria-hidden="true"></span>
@@ -455,7 +530,7 @@
                                 $values = $group['values'];
                                 $variantSelectId = 'pdpVariant' . $loop->index;
                                 $displayAttributeName = $isAgeAttribute($attributeName)
-                                    ? 'Suitable Age'
+                                    ? __('product.variants.suitable_age')
                                     : $attributeName;
                             @endphp
                             <div class="variant-block {{ $isAgeAttribute($attributeName) ? 'pdp-suitable-age' : '' }}">
@@ -496,13 +571,13 @@
                         @endforeach
                     </div>
                 </div>
-            @else
+            @elseif ($defFlavour !== '' || $defPack !== '' || $defAge !== '' || filled($product->dosage))
                 <div class="variant-container">
-                    @if ($defFlavour)
+                    @if ($defFlavour !== '')
                         <div class="variant-block pdp-static-variant">
-                            <label class="variant-label" for="pdpStaticFlavour">Flavour</label>
+                            <label class="variant-label" for="pdpStaticFlavour">{{ __('product.variants.flavour') }}</label>
                             <div class="pdp-variant-select-wrap">
-                                <select id="pdpStaticFlavour" class="pdp-variant-select" aria-label="Flavour">
+                                <select id="pdpStaticFlavour" class="pdp-variant-select" aria-label="{{ __('product.variants.flavour') }}">
                                     <option value="{{ $defFlavour }}" selected>{{ $defFlavour }}</option>
                                 </select>
                                 <span class="pdp-variant-select-chevron" aria-hidden="true"></span>
@@ -510,11 +585,11 @@
                         </div>
                     @endif
 
-                    @if ($defPack)
+                    @if ($defPack !== '')
                         <div class="variant-block pdp-static-variant">
-                            <label class="variant-label" for="pdpStaticSize">Size</label>
+                            <label class="variant-label" for="pdpStaticSize">{{ __('product.variants.size') }}</label>
                             <div class="pdp-variant-select-wrap">
-                                <select id="pdpStaticSize" class="pdp-variant-select" aria-label="Size">
+                                <select id="pdpStaticSize" class="pdp-variant-select" aria-label="{{ __('product.variants.size') }}">
                                     <option value="{{ $defPack }}" selected>{{ $defPack }}</option>
                                 </select>
                                 <span class="pdp-variant-select-chevron" aria-hidden="true"></span>
@@ -522,11 +597,11 @@
                         </div>
                     @endif
 
-                    @if ($defAge)
+                    @if ($defAge !== '')
                         <div class="variant-block pdp-static-variant">
-                            <label class="variant-label" for="pdpStaticAge">Suitable Age</label>
+                            <label class="variant-label" for="pdpStaticAge">{{ __('product.variants.suitable_age') }}</label>
                             <div class="pdp-variant-select-wrap">
-                                <select id="pdpStaticAge" class="pdp-variant-select" aria-label="Suitable Age">
+                                <select id="pdpStaticAge" class="pdp-variant-select" aria-label="{{ __('product.variants.suitable_age') }}">
                                     <option value="{{ $defAge }}" selected>{{ $defAge }}</option>
                                 </select>
                                 <span class="pdp-variant-select-chevron" aria-hidden="true"></span>
@@ -536,7 +611,7 @@
 
                     @if ($product->dosage)
                         <div class="variant-block">
-                            <div class="variant-label">Dosage:</div>
+                            <div class="variant-label">{{ __('product.variants.dosage') }}</div>
                             <div class="variant-row">
                                 <div class="vopt active">{{ $product->dosage }}</div>
                             </div>
@@ -549,42 +624,42 @@
                 <div class="pdp-coins-backdrop" data-close-coins-modal></div>
                 <section class="pdp-coins-dialog" role="dialog" aria-modal="true" aria-labelledby="pdpCoinsTitle">
                     <div class="pdp-coins-dialog-head">
-                        <h2 id="pdpCoinsTitle">A little thank-you from NutriBuddy</h2>
-                        <button type="button" class="pdp-coins-close" aria-label="Close rewards details" data-close-coins-modal>×</button>
+                        <h2 id="pdpCoinsTitle">{{ __('product.pricing.coins_modal_title', ['brand' => config('app.name')]) }}</h2>
+                        <button type="button" class="pdp-coins-close" aria-label="{{ __('product.pricing.coins_modal_close') }}" data-close-coins-modal>×</button>
                     </div>
                     <div class="pdp-coins-reward-card">
                         <svg width="46" height="46" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                             <path d="M13.744 17.736a6 6 0 1 1-7.48-7.48M15 6h1v4m-9.866 4.768.866-.5 2 3.464" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                             <circle cx="16" cy="8" r="6" stroke="currentColor" stroke-width="1.8" />
                         </svg>
-                        <strong><span id="pdpCoinsModalAmount">{{ \App\Services\Loyalty\CoinRewardCalculator::forAmount((float) $initialPrice) }}</span> NB Coins</strong>
-                        <p>Shown on this <span id="pdpCoinsModalPrice">₹{{ number_format($initialPrice, 0) }}</span> purchase.</p>
+                        <strong><span id="pdpCoinsModalAmount">{{ $initialCoins }}</span> {{ config('storefront.loyalty.coin_name') }}</strong>
+                        <p>{!! __('product.pricing.coins_modal_shown_on', ['price' => '<span id="pdpCoinsModalPrice">' . e($currencySymbol . number_format($initialPrice, 0)) . '</span>']) !!}</p>
                     </div>
-                    <p>Earn rewards when you shop. Eligible coins and redemption terms will be shown in your account once the loyalty programme is connected.</p>
-                    <p class="pdp-coins-disclaimer">Rewards are illustrative in this preview; no coins are credited to a live account.</p>
-                    <button type="button" class="pdp-coins-got-it" data-close-coins-modal>Got it</button>
+                    <p>{{ __('product.pricing.coins_modal_description') }}</p>
+                    <button type="button" class="pdp-coins-got-it" data-close-coins-modal>{{ __('product.pricing.coins_modal_got_it') }}</button>
                 </section>
             </div>
 
+            @if ($subscriptionData['hasPlans'])
             <fieldset class="pdp-purchase-options" id="pdp-purchase-options">
-                <legend>How do you want to buy?</legend>
+                <legend>{{ __('product.purchase.how_to_buy') }}</legend>
                 <label class="pdp-purchase-option selected" data-pdp-purchase-option>
                     <input type="radio" name="pdpPurchaseOption" value="once" checked>
                     <span class="pdp-purchase-copy">
-                        <b>One-time purchase</b>
+                        <b>{{ __('product.purchase.one_time') }}</b>
                         <small>{{ $purchaseUnitLabel }}</small>
                     </span>
-                    <strong class="pdp-purchase-price" id="pdpOneTimePrice">₹{{ number_format($initialPrice, 0) }}</strong>
+                    <strong class="pdp-purchase-price" id="pdpOneTimePrice">{{ $currencySymbol }}{{ number_format($initialPrice, 0) }}</strong>
                 </label>
                 <label class="pdp-purchase-option pdp-subscription-option" data-pdp-purchase-option>
                     <input type="radio" name="pdpPurchaseOption" value="subscribe">
                     <span class="pdp-purchase-copy">
-                        <b>Subscribe &amp; Save</b>
-                        <small>2, 3 or 4 months · Monthly delivery</small>
+                        <b>{{ __('product.purchase.subscribe_and_save') }}</b>
+                        <small>{{ __('product.purchase.subscribe_durations', ['durations' => $subscriptionData['durationsFormatted'] . ' months']) }}</small>
                     </span>
                     <span class="pdp-subscription-from">
-                        <strong>From ₹{{ number_format($lowestSubMonthly, 0) }}<small>/month</small></strong>
-                        <small>Lower price from month 2</small>
+                        <strong>{{ __('product.purchase.subscribe_from', ['price' => $currencySymbol . number_format($subscriptionData['lowestSubMonthly'], 0)]) }}<small>{{ __('product.purchase.per_month') }}</small></strong>
+                        <small>{{ __('product.purchase.lower_month_two') }}</small>
                     </span>
                     <button type="button" class="pdp-subscription-toggle" id="pdpSubscriptionToggle"
                         aria-label="Toggle subscription plans" aria-controls="pdpSubscriptionPanel" aria-expanded="false">
@@ -594,23 +669,23 @@
                     </button>
                 </label>
                 <div class="pdp-subscription-panel" id="pdpSubscriptionPanel" hidden>
-                    <span class="pdp-subscription-chip">Save from month 2 · Cancel anytime</span>
+                    <span class="pdp-subscription-chip">{{ __('product.purchase.save_cancel_anytime') }}</span>
                     <div class="pdp-subscription-plans">
-                        @foreach ($subscriptionPlansList as $planItem)
+                        @foreach ($subscriptionData['plans'] as $planItem)
                             <label class="pdp-subscription-plan" data-pdp-subscription-plan data-plan-id="{{ $planItem['id'] }}" data-plan-months="{{ $planItem['months'] }}" data-plan-m1="{{ $planItem['month_1_price'] }}" data-plan-monthly="{{ $planItem['monthly_price'] }}" data-plan-total="{{ $planItem['total'] }}" data-plan-saving="{{ $planItem['saving'] }}">
                                 <input type="radio" name="pdpSubscriptionPlan" value="{{ $planItem['id'] }}" data-months="{{ $planItem['months'] }}">
                                 <span class="pdp-plan-copy">
                                     <span class="pdp-plan-heading">
-                                        <b>{{ $planItem['months'] }} months</b>
+                                        <b>{{ __('product.purchase.months_label', ['count' => $planItem['months']]) }}</b>
                                         @if ($planItem['badge'])
                                             <span class="pdp-plan-tag {{ strtolower($planItem['badge']) === 'best value' ? 'pdp-plan-best' : 'pdp-plan-recommended' }}">{{ $planItem['badge'] }}</span>
                                         @endif
-                                        <strong>₹{{ number_format($planItem['monthly_price'], 0) }}<small>/month</small></strong>
+                                        <strong>{{ $currencySymbol }}{{ number_format($planItem['monthly_price'], 0) }}<small>{{ __('product.purchase.per_month') }}</small></strong>
                                     </span>
-                                    <small>₹{{ number_format($planItem['month_1_price'], 0) }} today, then ₹{{ number_format($planItem['monthly_price'], 0) }}/month</small>
+                                    <small>{{ __('product.purchase.month_1_today_note', ['month_1' => $currencySymbol . number_format($planItem['month_1_price'], 0), 'monthly' => $currencySymbol . number_format($planItem['monthly_price'], 0)]) }}</small>
                                     <span class="pdp-plan-badges">
                                         @if ($planItem['saving'] > 0)
-                                            <span class="pdp-plan-save">Save ₹{{ number_format($planItem['saving'], 0) }} vs. MRP</span>
+                                            <span class="pdp-plan-save">{{ __('product.purchase.save_vs_mrp', ['amount' => $currencySymbol . number_format($planItem['saving'], 0)]) }}</span>
                                         @endif
                                         @if ($planItem['free_gift'])
                                             <span class="pdp-plan-gift">
@@ -627,63 +702,34 @@
                     </div>
                     <div class="pdp-subscription-summary" id="pdpSubscriptionSummary" hidden aria-live="polite">
                         <div class="pdp-subscription-summary-head">
-                            <strong>Your payment plan</strong>
+                            <strong>{{ __('product.purchase.your_payment_plan') }}</strong>
                             <small data-plan-deliveries></small>
                         </div>
                         <div class="pdp-subscription-summary-rows">
-                            <div data-plan-row="1"><span>Month 1 (today)</span><strong>₹649</strong></div>
-                            <div data-plan-row="2"><span>Month 2</span><strong data-plan-month-2></strong></div>
-                            <div data-plan-row="3"><span>Month 3</span><strong data-plan-month-3></strong></div>
-                            <div data-plan-row="4"><span>Month 4</span><strong data-plan-month-4></strong></div>
+                            <div data-plan-row="1"><span>{{ __('product.purchase.month_1_today') }}</span><strong>{{ $currencySymbol }}{{ number_format($subscriptionData['lowestPlanMonth1Price'], 0) }}</strong></div>
+                            <div data-plan-row="2"><span>{{ __('product.purchase.month_n', ['number' => 2]) }}</span><strong data-plan-month-2></strong></div>
+                            <div data-plan-row="3"><span>{{ __('product.purchase.month_n', ['number' => 3]) }}</span><strong data-plan-month-3></strong></div>
+                            <div data-plan-row="4"><span>{{ __('product.purchase.month_n', ['number' => 4]) }}</span><strong data-plan-month-4></strong></div>
                         </div>
                         <div class="pdp-subscription-summary-total">
-                            <strong>Plan total</strong>
+                            <strong>{{ __('product.purchase.plan_total') }}</strong>
                             <strong data-plan-total></strong>
                         </div>
                         <strong class="pdp-subscription-summary-saving" data-plan-saving></strong>
-                        <p>One payment each month · UPI or card autopay. Pause or cancel future deliveries anytime.</p>
-                        <small>Product payments shown. Delivery fees and eligible offers appear at checkout.</small>
+                        <p>{{ __('product.purchase.autopay_note') }}</p>
+                        <small>{{ __('product.purchase.checkout_fees_note') }}</small>
                     </div>
                 </div>
             </fieldset>
+            @endif
 
-            @php
-                $rawProductTags = $product->tags;
-                if (is_string($rawProductTags)) {
-                    $rawProductTags = array_map(function ($item) {
-                        preg_match('/^([\x{1F300}-\x{1F9FF}\x{2600}-\x{26FF}\x{2700}-\x{27BF}])?\s*(.*)$/u', trim((string) $item), $m);
-                        return ['icon' => $m[1] ?? '', 'text' => $m[2] ?? trim((string) $item)];
-                    }, array_filter(array_map('trim', explode(',', $rawProductTags))));
-                }
-
-                $pdpFeatures = collect(is_array($rawProductTags) ? $rawProductTags : [])
-                    ->map(function ($tag) {
-                        if (is_string($tag)) {
-                            return ['icon' => '', 'text' => trim($tag)];
-                        }
-                        if (! is_array($tag)) {
-                            return null;
-                        }
-
-                        return [
-                            'icon' => trim((string) ($tag['icon'] ?? '')),
-                            'text' => trim((string) ($tag['text'] ?? '')),
-                        ];
-                    })
-                    ->filter(fn ($tag) => is_array($tag) && $tag['text'] !== '')
-                    ->values();
-            @endphp
-
-            @if ($pdpFeatures->isNotEmpty())
-                <section class="pdp-reference-features" aria-label="Product features">
-                    @foreach ($pdpFeatures as $featureTag)
-                        @php
-                            $featureIconUrl = \App\Models\Product::resolveImageUrl($featureTag['icon']);
-                        @endphp
+            @if ($featureTags->isNotEmpty())
+                <section class="pdp-reference-features" aria-label="{{ __('product.features.aria_label') }}">
+                    @foreach ($featureTags as $featureTag)
                         <div class="pdp-reference-feature">
                             <span class="pdp-reference-feature-icon">
-                                @if ($featureIconUrl)
-                                    <img src="{{ $featureIconUrl }}" alt="{{ $featureTag['text'] }}" class="pdp-reference-feature-img" loading="lazy">
+                                @if ($featureTag['iconUrl'])
+                                    <img src="{{ $featureTag['iconUrl'] }}" alt="{{ $featureTag['text'] }}" class="pdp-reference-feature-img" loading="lazy">
                                 @elseif ($featureTag['icon'] !== '')
                                     <span class="pdp-reference-feature-emoji" aria-hidden="true">{{ $featureTag['icon'] }}</span>
                                 @else
@@ -698,55 +744,41 @@
                     @endforeach
                 </section>
             @endif
-            <!-- Quick Specs: Pack Size & Age -->
-            <!-- <div class="pdp-specs-row" style="display:flex;gap:20px;margin: 20px 0;padding:15px;background:#f9f9f9;border-radius:12px;border:1px solid #eee;">
-                                                    <div class="spec-item">
-                                                        <div style="font-size:.72rem;color:#888;text-transform:uppercase;font-weight:800;margin-bottom:4px;letter-spacing:0.5px;">Pack Size</div>
-                                                        <div id="pdpPackSize" style="font-size:1.05rem;color:var(--dk);font-weight:800">{{ $defPack }}</div>
-                                                    </div>
-                                                    <div style="width:1px;background:#ddd"></div>
-                                                    <div class="spec-item">
-                                                        <div style="font-size:.72rem;color:#888;text-transform:uppercase;font-weight:800;margin-bottom:4px;letter-spacing:0.5px;">Age Group</div>
-                                                        <div id="pdpAgeGroup" style="font-size:1.05rem;color:var(--dk);font-weight:800">{{ $defAge }}</div>
-                                                    </div>
-                                                </div> -->
-
 
             <!-- Action Row (Quantity, Add to Cart, Buy Now) -->
             <div class="pdp-action-row">
-                <!-- Quantity Selector -->
                 <div class="pdp-qty-wrap">
-                    <div class="variant-label">QUANTITY:</div>
+                    <div class="variant-label">{{ __('product.purchase.quantity_label') }}</div>
                     <div class="pdp-qty-row">
-                        <button type="button" class="qty-btn" id="pdpQtyMinus">−</button>
-                        <input type="number" id="pdpQtyVal" value="1" min="1" readonly>
-                        <button type="button" class="qty-btn" id="pdpQtyPlus">+</button>
+                        <button type="button" class="qty-btn" id="pdpQtyMinus" @disabled(!$initialAvailable)>−</button>
+                        <input type="number" id="pdpQtyVal" value="1" min="1" max="{{ max(1, $initialMaxQty) }}" readonly>
+                        <button type="button" class="qty-btn" id="pdpQtyPlus" @disabled(!$initialAvailable)>+</button>
                     </div>
                 </div>
 
-                <!-- CTAs -->
-                @php
-                    $pdpInitialAvailable = $product->isAvailableForPurchase($defVariant);
-                @endphp
-                <button type="button" class="btn-cart" id="pdpAddToCartBtn" onclick="handleAddToCart('{{ $product->id }}', this)" @disabled(!$pdpInitialAvailable)>{{ $pdpInitialAvailable ? 'Add to Cart' : 'Out of Stock' }}</button>
-                <button type="button" class="btn-buy" id="pdpBuyNowBtn" onclick="handleBuyNow('{{ $product->id }}', this)" @disabled(!$pdpInitialAvailable)>Buy Now</button>
+                <button type="button" class="btn-cart" id="pdpAddToCartBtn" onclick="handleAddToCart('{{ $product->id }}', this)" @disabled(!$initialAvailable)>{{ $initialAvailable ? __('product.purchase.add_to_cart') : __('product.variants.out_of_stock_title') }}</button>
+                <button type="button" class="btn-buy" id="pdpBuyNowBtn" onclick="handleBuyNow('{{ $product->id }}', this)" @disabled(!$initialAvailable)>{{ __('product.purchase.buy_now') }}</button>
             </div>
 
+            @if ($subscriptionData['hasPlans'])
             <button type="button" class="pdp-subscription-cta" id="pdpSubscriptionCta" hidden>
-                Start my subscription · ₹649 today
+                {{ __('product.purchase.start_subscription', ['amount' => $currencySymbol . number_format($subscriptionData['lowestPlanMonth1Price'], 0)]) }}
             </button>
+            @endif
 
             <div class="pdp-offers-delivery">
+                @if ($shippingAndOffers['hasBulkOffer'])
                 <div class="pdp-multi-buy-offer">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M20.59 13.41 11 3.83V3H4v7h.83l9.58 9.59a2 2 0 0 0 2.83 0l3.35-3.35a2 2 0 0 0 0-2.83Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                         <circle cx="7.5" cy="6.5" r=".8" fill="currentColor" />
                     </svg>
                     <span>
-                        <b>Buy 2: save 5% · Buy 3+: save 10%</b>
-                        <small>Individual items · best eligible offer applied in cart</small>
+                        <b>{{ __('product.offers.bulk_buy', ['qty1' => $shippingAndOffers['bulkQty1'], 'pct1' => $shippingAndOffers['bulkPct1'], 'qty2' => $shippingAndOffers['bulkQty2'], 'pct2' => $shippingAndOffers['bulkPct2']]) }}</b>
+                        <small>{{ __('product.offers.bulk_note') }}</small>
                     </span>
                 </div>
+                @endif
 
                 <button type="button" class="pdp-coupon-offer" id="pdpCouponTrigger" aria-haspopup="dialog" aria-controls="pdpCouponModal">
                     <svg width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -754,8 +786,8 @@
                         <circle cx="7.5" cy="6.5" r=".8" fill="currentColor" />
                     </svg>
                     <span>
-                        <b>Available Coupons</b>
-                        <small>Check eligible offers at checkout</small>
+                        <b>{{ __('product.offers.available_coupons') }}</b>
+                        <small>{{ __('product.offers.check_eligible_offers') }}</small>
                     </span>
                     <svg class="pdp-coupon-chevron" width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -769,9 +801,9 @@
                             <circle cx="7.5" cy="18" r="2" fill="#fff" stroke="currentColor" stroke-width="1.8" />
                             <circle cx="17.5" cy="18" r="2" fill="#fff" stroke="currentColor" stroke-width="1.8" />
                         </svg>
-                        Free shipping ₹500+
+                        {{ __('product.offers.free_shipping_badge', ['threshold' => $shippingAndOffers['freeShippingFormatted']]) }}
                     </span>
-                    <span>COD Available</span>
+                    <span>{{ $shippingAndOffers['codAvailable'] ? __('product.offers.cod_available') : __('product.offers.cod_unavailable') }}</span>
                 </div>
 
                 <p class="pdp-delivery-estimate">
@@ -779,7 +811,7 @@
                         <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8" />
                         <path d="M16 3v4M8 3v4M3 10h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
                     </svg>
-                    <span>Estimated delivery between <b>17 November – 19 November.</b></span>
+                    <span id="pdpDeliveryEstimateText">{!! __('product.offers.estimated_delivery', ['start' => '<b>' . e($shippingAndOffers['deliveryStart']), 'end' => e($shippingAndOffers['deliveryEnd']) . '</b>']) !!}</span>
                 </p>
             </div>
 
@@ -797,50 +829,56 @@
                             @endif
                         @endforeach
                     @else
+                        @if (filled($product->description) || filled($product->short_description))
                         <details class="pdp-accordion" name="pdp-info-accordion">
-                            <summary>Product description</summary>
+                            <summary>{{ __('product.accordions.product_description') }}</summary>
                             <div class="pdp-accordion-content">
                                 @if (!empty(trim((string) ($product->description ?? ''))))
                                     {!! \App\Support\HtmlSanitizer::clean($product->description) !!}
                                 @else
-                                    <p>{{ $product->short_description ?: $product->name }}</p>
+                                    <p>{{ $product->short_description }}</p>
                                 @endif
                             </div>
                         </details>
+                        @endif
+                        @if (!empty($ingredientSection['items']))
                         <details class="pdp-accordion" name="pdp-info-accordion">
-                            <summary>What’s inside?</summary>
+                            <summary>{{ __('product.accordions.whats_inside') }}</summary>
                             <div class="pdp-accordion-content">
-                                @if ($product->ingredients->isNotEmpty())
-                                    <ul>
-                                        @foreach ($product->ingredients as $ingredient)
-                                            <li>{{ $ingredient->main_heading ?: $ingredient->short_heading }}</li>
-                                        @endforeach
-                                    </ul>
-                                @else
-                                    <p>Made with carefully selected ingredients for your daily wellness routine.</p>
-                                @endif
+                                <ul>
+                                    @foreach ($ingredientSection['items'] as $ingItem)
+                                        <li>{{ $ingItem['name'] }}</li>
+                                    @endforeach
+                                </ul>
                             </div>
                         </details>
+                        @endif
+                        @if (filled($product->dosage) || filled($product->routine))
                         <details class="pdp-accordion" name="pdp-info-accordion">
-                            <summary>How do I use it?</summary>
+                            <summary>{{ __('product.accordions.how_to_use') }}</summary>
                             <div class="pdp-accordion-content">
-                                <p>{{ $product->dosage ?: 'Follow the serving instructions printed on the product pack. For children, use under adult supervision.' }}</p>
-                                @if ($product->routine)
+                                @if (filled($product->dosage))
+                                    <p>{{ $product->dosage }}</p>
+                                @endif
+                                @if (filled($product->routine))
                                     <p>{{ $product->routine }}</p>
                                 @endif
                             </div>
                         </details>
+                        @endif
+                        @if ($subscriptionData['hasPlans'])
                         <details class="pdp-accordion" name="pdp-info-accordion">
-                            <summary>How does Subscribe &amp; Save work?</summary>
+                            <summary>{{ __('product.accordions.subscribe_how') }}</summary>
                             <div class="pdp-accordion-content">
-                                <p>Choose a 2, 3, or 4 month plan for monthly delivery. Your first box is charged at the one-time price; the lower plan price applies from month 2. You can cancel anytime.</p>
+                                <p>{{ __('product.accordions.subscribe_how_body') }}</p>
                             </div>
                         </details>
+                        @endif
                         <details class="pdp-accordion" name="pdp-info-accordion">
-                            <summary>What are the shipping and return policies?</summary>
+                            <summary>{{ __('product.accordions.shipping_returns') }}</summary>
                             <div class="pdp-accordion-content">
-                                <p>Free shipping is available on orders of ₹1,000 or more. Cash on delivery is available where serviceable. Delivery dates depend on your location.</p>
-                                <p>For return or damage assistance, contact NutriBuddy support with your order details and product photos.</p>
+                                <p>{{ __('product.accordions.shipping_returns_free', ['threshold' => $shippingAndOffers['freeShippingFormatted']]) }} {{ __('product.accordions.shipping_returns_cod') }}</p>
+                                <p>{{ __('product.accordions.shipping_returns_support', ['brand' => config('app.name')]) }}</p>
                             </div>
                         </details>
                     @endif
@@ -851,21 +889,29 @@
                 <div class="pdp-coins-backdrop" data-close-coupon-modal></div>
                 <section class="pdp-coins-dialog pdp-coupon-dialog" role="dialog" aria-modal="true" aria-labelledby="pdpCouponTitle">
                     <div class="pdp-coins-dialog-head">
-                        <h2 id="pdpCouponTitle">A little extra, on us</h2>
-                        <button type="button" class="pdp-coins-close" aria-label="Close coupon details" data-close-coupon-modal>×</button>
+                        <h2 id="pdpCouponTitle">{{ __('product.offers.coupon_modal_title') }}</h2>
+                        <button type="button" class="pdp-coins-close" aria-label="{{ __('product.offers.coupon_modal_close') }}" data-close-coupon-modal>×</button>
                     </div>
-                    <div class="pdp-coupon-modal-card">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M20.59 13.41 11 3.83V3H4v7h.83l9.58 9.59a2 2 0 0 0 2.83 0l3.35-3.35a2 2 0 0 0 0-2.83Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-                            <circle cx="7.5" cy="6.5" r=".8" fill="currentColor" />
-                        </svg>
-                        <div class="pdp-coupon-modal-copy">
-                            <h3>Extra 5% off prepaid orders</h3>
-                            <p>Select prepaid payment in checkout to use this offer.</p>
-                            <b>PREPAID5</b>
+                    @forelse ($shippingAndOffers['coupons'] as $couponItem)
+                        <div class="pdp-coupon-modal-card">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M20.59 13.41 11 3.83V3H4v7h.83l9.58 9.59a2 2 0 0 0 2.83 0l3.35-3.35a2 2 0 0 0 0-2.83Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                                <circle cx="7.5" cy="6.5" r=".8" fill="currentColor" />
+                            </svg>
+                            <div class="pdp-coupon-modal-copy">
+                                <h3>{{ $couponItem['name'] }}</h3>
+                                <p>{{ $couponItem['summary'] }}</p>
+                                <b>{{ $couponItem['code'] }}</b>
+                            </div>
+                            <button type="button" class="pdp-coupon-apply" data-coupon-code="{{ $couponItem['code'] }}" data-close-coupon-modal>{{ __('product.offers.coupon_apply') }}</button>
                         </div>
-                        <button type="button" class="pdp-coupon-apply" data-close-coupon-modal>Apply</button>
-                    </div>
+                    @empty
+                        <div class="pdp-coupon-modal-card">
+                            <div class="pdp-coupon-modal-copy">
+                                <p>{{ __('product.offers.no_coupons_available') }}</p>
+                            </div>
+                        </div>
+                    @endforelse
                     <div class="pdp-coupon-modal-card">
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                             <path d="M3 7h11v11H3zM14 10h4l3 3v5h-7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
@@ -873,76 +919,57 @@
                             <circle cx="17.5" cy="18" r="2" fill="#fff" stroke="currentColor" stroke-width="1.8" />
                         </svg>
                         <div class="pdp-coupon-modal-copy">
-                            <h3>Free shipping on ₹1,000+</h3>
-                            <p>Automatically applied when your cart qualifies.</p>
+                            <h3>{{ __('product.offers.free_shipping_modal_title', ['threshold' => $shippingAndOffers['freeShippingFormatted']]) }}</h3>
+                            <p>{{ __('product.offers.free_shipping_modal_desc') }}</p>
                         </div>
                     </div>
-                    <p class="pdp-coupon-modal-note">Preview offers. Final eligibility and stacking rules are confirmed by the store.</p>
+                    <p class="pdp-coupon-modal-note">{{ __('product.offers.coupon_modal_note') }}</p>
                 </section>
             </div>
 
         </div>
     </div>
     <!-- ══ PEDIATRICIAN VIDEO ══ -->
+    @if ($expertEndorsements['items']->isNotEmpty())
     <section class="doc-section reveal">
         <div style="max-width:1100px;margin:0 auto;">
-            <span class="sec-eye">Expert Endorsement</span>
-            <h2 class="sec-title">What <span class="acc">Pediatricians</span> Say</h2>
-            <p class="sec-sub" style="color:rgba(255,255,255,.5)">50+ certified pediatricians and nutritionists recommend
-                NutriBuddy to their own patients and families.</p>
+            <span class="sec-eye">{{ __('product.endorsements.eyebrow') }}</span>
+            <h2 class="sec-title">{!! \App\Support\HtmlSanitizer::clean(__('product.endorsements.title')) !!}</h2>
+            <p class="sec-sub" style="color:rgba(255,255,255,.5)">{{ __('product.endorsements.subtitle', ['brand' => config('app.name')]) }}</p>
             <div class="doc-grid">
                 <div>
+                    @if ($expertEndorsements['featuredVideo'])
                     <div class="doc-video-wrap">
                         <div class="doc-play">▶</div>
-                        <div class="doc-video-label">Dr. Anita Nair — Pediatrician, Bangalore<br>Watch her recommendation
-                            (2 min)
-                        </div>
+                        <div class="doc-video-label">{{ $expertEndorsements['featuredVideo']->video_label ?: $expertEndorsements['featuredVideo']->name }}</div>
                     </div>
+                    @endif
+                    @if (!empty($expertEndorsements['stats']))
                     <div style="margin-top:16px;display:flex;gap:20px;justify-content:center;">
-                        <div style="text-align:center;">
-                            <div style="font-family:'Fredoka One',cursive;font-size:1.8rem;color:var(--pk)">50+</div>
-                            <div style="color:rgba(255,255,255,.5);font-size:.78rem">Pediatricians</div>
-                        </div>
-                        <div style="text-align:center;">
-                            <div style="font-family:'Fredoka One',cursive;font-size:1.8rem;color:var(--ye)">3 Yrs</div>
-                            <div style="color:rgba(255,255,255,.5);font-size:.78rem">R&D Per Product</div>
-                        </div>
-                        <div style="text-align:center;">
-                            <div style="font-family:'Fredoka One',cursive;font-size:1.8rem;color:var(--mn)">10K+</div>
-                            <div style="color:rgba(255,255,255,.5);font-size:.78rem">Happy Families</div>
-                        </div>
+                        @foreach ($expertEndorsements['stats'] as $stat)
+                            <div style="text-align:center;">
+                                <div style="font-family:'Fredoka One',cursive;font-size:1.8rem;color:{{ $stat['color'] ?? 'var(--pk)' }}">{{ $stat['value'] ?? '' }}</div>
+                                <div style="color:rgba(255,255,255,.5);font-size:.78rem">{{ $stat['label'] ?? '' }}</div>
+                            </div>
+                        @endforeach
                     </div>
+                    @endif
                 </div>
                 <div class="doc-info">
+                    @foreach ($expertEndorsements['items'] as $endorsement)
                     <div class="doc-card">
-                        <div class="doc-name">Dr. Anita Nair</div>
-                        <div class="doc-cred">MBBS, DCH · Pediatrician, Bangalore · 18 yrs experience</div>
-                        <div class="doc-quote">As a pediatrician, I'm very selective about what I recommend. NutriBuddy's
-                            completely
-                            transparent formulas and third-party testing give me total confidence to recommend it to my
-                            patients.
-                        </div>
+                        <div class="doc-name">{{ $endorsement->name }}</div>
+                        @if (filled($endorsement->credentials))
+                            <div class="doc-cred">{{ $endorsement->credentials }}</div>
+                        @endif
+                        <div class="doc-quote">{{ $endorsement->quote }}</div>
                     </div>
-                    <div class="doc-card">
-                        <div class="doc-name">Dr. Rajesh Kapoor</div>
-                        <div class="doc-cred">MD Pediatrics · AIIMS Alumni · Delhi</div>
-                        <div class="doc-quote">The KSM-66® Ashwagandha dosage is clinically appropriate and the
-                            bioavailability of
-                            their Zinc Bisglycinate is genuinely impressive. This is science-backed, not just marketing.
-                        </div>
-                    </div>
-                    <div class="doc-card">
-                        <div class="doc-name">Dt. Meena Iyer</div>
-                        <div class="doc-cred">Certified Pediatric Nutritionist · Chennai</div>
-                        <div class="doc-quote">I give it to my own children. The natural fruit extracts, zero artificial
-                            additives,
-                            and the Ayurvedic formulation align perfectly with what I recommend to every family I counsel.
-                        </div>
-                    </div>
+                    @endforeach
                 </div>
             </div>
         </div>
     </section>
+    @endif
 
     <!-- ════════════════════════════════════════════════
                              PDP PROMO BANNER SECTION
@@ -958,8 +985,8 @@
                     loading="lazy">
             </div>
             <div class="pdp-promo-banner-actions">
-                <a class="pdp-promo-banner-button pdp-promo-banner-button-broadcast" href="{{ route('broadcast') }}">Podcast</a>
-                <a class="pdp-promo-banner-button" href="{{ route('diet_chart') }}">Diet Chart</a>
+                <a class="pdp-promo-banner-button pdp-promo-banner-button-broadcast" href="{{ route('broadcast') }}">{{ __('product.banner.podcast') }}</a>
+                <a class="pdp-promo-banner-button" href="{{ route('diet_chart') }}">{{ __('product.banner.diet_chart') }}</a>
             </div>
         </div>
     </section>
@@ -968,7 +995,7 @@
     <!-- ════════════════════════════════════════════════
                                                  NUTRIBUDDY INGREDIENT SECTION
                                             ════════════════════════════════════════════════ -->
-    @if ($product->ingredients->isNotEmpty())
+    @if (!empty($ingredientSection['show']) && !empty($ingredientSection['items']))
         <section id="nb-ingredients">
 
             <!-- Mesh BG -->
@@ -988,136 +1015,177 @@
                 <div class="nb-star" style="width:3px;height:3px;top:65%;left:52%;--dur:6s;--del:2.5s"></div>
             </div>
 
-            <!-- ── Header ── -->
-            <div class="nb-ing-header">
-                @if (filled($product->ingredients_heading))
-                    <div class="nb-eyebrow">{{ $product->ingredients_heading }}</div>
-                @endif
-                @if (filled($product->ingredients_title))
-                    <h2 class="nb-ing-title">{!! \App\Support\HtmlSanitizer::clean($product->ingredients_title) !!}</h2>
-                @endif
-                @if (filled($product->ingredients_subtitle))
-                    <p class="nb-ing-sub">{{ $product->ingredients_subtitle }}</p>
-                @endif
-            </div>
+            @if (!empty($ingredientSection['hasHeader']))
+                <!-- ── Header ── -->
+                <div class="nb-ing-header">
+                    @if ($ingredientSection['heading'] !== '')
+                        <div class="nb-eyebrow">{{ $ingredientSection['heading'] }}</div>
+                    @endif
+                    @if ($ingredientSection['title'] !== '')
+                        <h2 class="nb-ing-title">{!! $ingredientSection['title'] !!}</h2>
+                    @endif
+                    @if ($ingredientSection['subtitle'] !== '')
+                        <p class="nb-ing-sub">{{ $ingredientSection['subtitle'] }}</p>
+                    @endif
+                </div>
+            @endif
 
-            <!-- ── Category Filter (desktop) ── -->
-            @php
-                $productIngredients = $product->ingredients ?? collect();
-
-                // Build ingredient items for JS
-                $ingredientItems = $productIngredients
-                    ->map(function ($ing) {
-                        return [
-                            'id' => $ing->id,
-                            'name' => $ing->main_heading,
-                            'shortName' => $ing->short_heading,
-                            'cat' => \Illuminate\Support\Str::slug($ing->category->name ?? 'general'),
-                            'catLabel' => $ing->category->name ?? 'General',
-                            'image' => $ing->icon_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($ing->icon_path)
-                                ? route('storage.public', ['path' => $ing->icon_path])
-                                : asset('img/gradient1.webp'),
-                            'latin' => $ing->dosage_heading_one ?? '',
-                            'dosage' => $ing->dosage_heading_two ?? '',
-                            'desc' => $ing->description ?? '',
-                            'benefits' => $ing->benefits->pluck('heading')->toArray(),
-                        ];
-                    })
-                    ->values();
-
-            @endphp
             <div class="nb-ingredient-nav" aria-label="Browse ingredients">
                 <button class="nb-ing-arrow" type="button" data-nb-scroll="-1" aria-label="Previous ingredients">‹</button>
-                <div class="nb-list-scroll" id="nbList" role="tablist" aria-label="Ingredients"></div>
+                <div class="nb-list-scroll" id="nbList" role="tablist" aria-label="Ingredients">
+                    @foreach ($ingredientSection['items'] as $index => $ingItem)
+                        <button
+                            class="nb-ing-tab{{ $index === 0 ? ' nb-row-active' : '' }}"
+                            type="button"
+                            role="tab"
+                            aria-selected="{{ $index === 0 ? 'true' : 'false' }}"
+                            tabindex="{{ $index === 0 ? '0' : '-1' }}"
+                            data-id="{{ $ingItem['id'] }}">
+                            {{ $ingItem['shortName'] }}
+                        </button>
+                    @endforeach
+                </div>
                 <button class="nb-ing-arrow" type="button" data-nb-scroll="1" aria-label="Next ingredients">›</button>
             </div>
 
             <!-- ── Mobile Accordion Cards ── -->
-            <div class="nb-mob-cards" id="nbMobCards"></div>
-
-            <!-- ── Desktop: Two-column layout ── -->
-            <div class="nb-ing-body">
-
-                <div class="nb-detail-wrap">
-                    <div class="nb-detail-empty" id="nbDetailEmpty">
-                        <div class="nb-empty-ico">🔬</div>
-                        <h3>Select an Ingredient</h3>
-                        <p>Click any ingredient from the list on the left to discover its story, benefits, and why we chose
-                            it
-                            for
-                            your child.</p>
+            <div class="nb-mob-cards" id="nbMobCards">
+                @foreach ($ingredientSection['items'] as $index => $ingItem)
+                    <div class="nb-mob-card nb-mob-open" data-mobid="{{ $ingItem['id'] }}" @if ($index !== 0) hidden @endif>
+                        <div class="nb-mob-card-head">
+                            @if (!empty($ingItem['image']))
+                                <div class="nb-mob-card-emoji">
+                                    <img src="{{ $ingItem['image'] }}" alt="{{ $ingItem['name'] }}" loading="lazy">
+                                </div>
+                            @endif
+                            <div class="nb-mob-card-heading">
+                                <div class="nb-mob-card-name">{{ $ingItem['name'] }}</div>
+                                @if ($ingItem['latin'] !== '')
+                                    <div class="nb-mob-card-latin">{{ $ingItem['latin'] }}</div>
+                                @endif
+                            </div>
+                        </div>
+                        @if ($ingItem['dosage'] !== '' || $ingItem['desc'] !== '' || !empty($ingItem['benefits']))
+                            <div class="nb-mob-card-body">
+                                @if ($ingItem['dosage'] !== '')
+                                    <div class="nb-mob-card-amount"><b>{{ __('product.ingredients.amount_label') }}</b><strong>{{ $ingItem['dosage'] }}</strong></div>
+                                @endif
+                                @if ($ingItem['desc'] !== '')
+                                    <div class="nb-mob-card-desc">{{ $ingItem['desc'] }}</div>
+                                @endif
+                                @if (!empty($ingItem['benefits']))
+                                    <button class="nb-mob-read-more" type="button" aria-expanded="false">
+                                        <span class="nb-mob-read-more-label">{{ __('product.ingredients.read_more') }}</span>
+                                        <span class="nb-mob-read-more-chevron" aria-hidden="true"></span>
+                                    </button>
+                                    <div class="nb-mob-card-benefits" hidden>
+                                        @foreach ($ingItem['benefits'] as $benefit)
+                                            <span class="nb-mob-benefit">{{ $benefit }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        @endif
                     </div>
+                @endforeach
+            </div>
+
+            <!-- ── Desktop: Detail Card ── -->
+            <div class="nb-ing-body">
+                <div class="nb-detail-wrap">
                     <div id="nbDetailCards">
-                        <!-- Rendered by JS -->
+                        @foreach ($ingredientSection['items'] as $index => $ingItem)
+                            <article
+                                class="nb-detail-card{{ $index === 0 ? ' nb-card-active' : '' }}"
+                                data-detail="{{ $ingItem['id'] }}"
+                                @if (empty($ingItem['image'])) style="grid-template-columns: minmax(0, 1fr);" @endif>
+                                @if (!empty($ingItem['image']))
+                                    <div class="nb-detail-photo-wrap">
+                                        <img class="nb-detail-photo" src="{{ $ingItem['image'] }}" alt="{{ $ingItem['name'] }}" loading="lazy">
+                                    </div>
+                                @endif
+                                <div class="nb-detail-copy">
+                                    <h3 class="nb-detail-name">{{ $ingItem['name'] }}</h3>
+                                    @if ($ingItem['latin'] !== '')
+                                        <p class="nb-detail-latin">{{ $ingItem['latin'] }}</p>
+                                    @endif
+                                    @if ($ingItem['dosage'] !== '')
+                                        <div class="nb-ingredient-amount"><b>{{ __('product.ingredients.amount_label') }}</b><strong>{{ $ingItem['dosage'] }}</strong></div>
+                                    @endif
+                                    @if ($ingItem['desc'] !== '')
+                                        <h4 class="nb-detail-what">{{ __('product.ingredients.what_it_does') }}</h4>
+                                        <p class="nb-detail-desc">{{ $ingItem['desc'] }}</p>
+                                    @endif
+                                    @if (!empty($ingItem['benefits']))
+                                        <button class="nb-detail-read-more" type="button" aria-expanded="false">
+                                            {{ __('product.ingredients.read_more') }} <span aria-hidden="true"></span>
+                                        </button>
+                                        <div class="nb-detail-benefits" hidden>
+                                            <h5>{{ __('product.ingredients.key_benefits') }}</h5>
+                                            <div class="nb-benefit-tags">
+                                                @foreach ($ingItem['benefits'] as $benefit)
+                                                    <span class="nb-benefit-tag">{{ $benefit }}</span>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                            </article>
+                        @endforeach
                     </div>
                 </div>
             </div><!-- /nb-ing-body -->
-
-            <!-- ── Summary Bar ── -->
-            <script id="nbIngredientsData" type="application/json">@json($ingredientItems)</script>
 
         </section>
     @endif
     <!-- end ingredients -->
     <!-- ══ HOW IT TRANSFORMS ══ -->
-    @if ($hasTransformContent)
+    @if ($transformSection['hasContent'])
     <section class="section-wrap transform-section reveal">
         <div style="max-width:1200px;margin:0 auto;">
-            <span class="sec-eye">Real Results</span>
-            <h2 class="sec-title">Watch Your Child <span class="acc">Transform</span></h2>
-            @if ($transformDescription !== '')
-                <p class="sec-sub">{{ $transformDescription }}</p>
+            <span class="sec-eye">{{ __('product.transform.eyebrow') }}</span>
+            <h2 class="sec-title">{!! \App\Support\HtmlSanitizer::clean(__('product.transform.title')) !!}</h2>
+            @if ($transformSection['description'] !== '')
+                <p class="sec-sub">{{ $transformSection['description'] }}</p>
             @endif
-            @php
-                $beforeImg = $problemSolutionAsset($transformBeforeImagePath);
-                $afterImg = $problemSolutionAsset($transformAfterImagePath);
-                $hasBeforeAfterSlider = $beforeImg !== '' && $afterImg !== '';
-            @endphp
             <div class="transform-grid">
-                @if ($hasBeforeAfterSlider)
+                @if ($transformSection['hasBeforeAfterSlider'])
                 <figure class="transform-visual pdp-before-after" style="--split: 50%">
                     <img class="pdp-before-after-image pdp-before-after-after"
-                        src="{{ $afterImg }}"
-                        alt="{{ trim($transformAfterLabel . ' ' . $transformAfterSublabel) }}" loading="lazy" decoding="async">
+                        src="{{ $transformSection['afterImg'] }}"
+                        alt="{{ trim($transformSection['afterLabel'] . ' ' . $transformSection['afterSublabel']) }}" loading="lazy" decoding="async">
                     <img class="pdp-before-after-image pdp-before-after-before"
-                        src="{{ $beforeImg }}"
-                        alt="{{ trim($transformBeforeLabel . ' ' . $transformBeforeSublabel) }}" loading="lazy" decoding="async">
-                    @if ($transformBeforeLabel !== '' || $transformBeforeSublabel !== '')
-                        <span class="pdp-before-after-label pdp-before-label">{{ $transformBeforeLabel }}@if ($transformBeforeSublabel !== '')<small>{{ $transformBeforeSublabel }}</small>@endif</span>
+                        src="{{ $transformSection['beforeImg'] }}"
+                        alt="{{ trim($transformSection['beforeLabel'] . ' ' . $transformSection['beforeSublabel']) }}" loading="lazy" decoding="async">
+                    @if ($transformSection['beforeLabel'] !== '' || $transformSection['beforeSublabel'] !== '')
+                        <span class="pdp-before-after-label pdp-before-label">{{ $transformSection['beforeLabel'] }}@if ($transformSection['beforeSublabel'] !== '')<small>{{ $transformSection['beforeSublabel'] }}</small>@endif</span>
                     @endif
-                    @if ($transformAfterLabel !== '' || $transformAfterSublabel !== '')
-                        <span class="pdp-before-after-label pdp-after-label">{{ $transformAfterLabel }}@if ($transformAfterSublabel !== '')<small>{{ $transformAfterSublabel }}</small>@endif</span>
+                    @if ($transformSection['afterLabel'] !== '' || $transformSection['afterSublabel'] !== '')
+                        <span class="pdp-before-after-label pdp-after-label">{{ $transformSection['afterLabel'] }}@if ($transformSection['afterSublabel'] !== '')<small>{{ $transformSection['afterSublabel'] }}</small>@endif</span>
                     @endif
                     <span class="pdp-before-after-divider" aria-hidden="true"><span>← →</span></span>
                     <input type="range" min="0" max="100" value="50"
-                        aria-label="Reveal before and after routine images"
-                        aria-valuetext="50% of before image visible"
-                        oninput="this.closest('.pdp-before-after').style.setProperty('--split', this.value + '%'); this.setAttribute('aria-valuetext', this.value + '% of before image visible')">
-                    <figcaption class="pdp-before-after-hint">Drag to explore</figcaption>
+                        aria-label="{{ __('product.transform.slider_aria') }}"
+                        aria-valuetext="50%"
+                        oninput="this.closest('.pdp-before-after').style.setProperty('--split', this.value + '%'); this.setAttribute('aria-valuetext', this.value + '%')">
+                    <figcaption class="pdp-before-after-hint">{{ __('product.transform.drag_hint') }}</figcaption>
                 </figure>
                 @endif
-                @if ($transformResults !== [])
+                @if ($transformSection['results'] !== [])
                 <div class="transform-list">
-                    @foreach ($transformResults as $index => $result)
-                        @php
-                            $resultImage = $problemSolutionAsset($result['image'] ?? null);
-                            $resultTitle = trim((string) ($result['title'] ?? ''));
-                            $resultDescription = trim((string) ($result['description'] ?? ''));
-                            $resultWeek = trim((string) ($result['week'] ?? ''));
-                            $resultColor = $transformColors[$index % count($transformColors)];
-                        @endphp
+                    @foreach ($transformSection['results'] as $result)
                         <div class="tr-item">
-                            @if ($resultImage !== '')
-                                <div class="tr-icon" style="background:{{ $resultColor }}">
-                                    <img src="{{ $resultImage }}" alt="{{ $resultTitle }}" loading="lazy" decoding="async">
+                            @if ($result['image'] !== '')
+                                <div class="tr-icon" style="background:{{ $result['color'] }}">
+                                    <img src="{{ $result['image'] }}" alt="{{ $result['title'] }}" loading="lazy" decoding="async">
                                 </div>
                             @endif
-                            @if ($resultTitle !== '' || $resultDescription !== '' || $resultWeek !== '')
+                            @if ($result['title'] !== '' || $result['description'] !== '' || $result['week'] !== '')
                             <div class="tr-body">
-                                @if ($resultTitle !== '')<div class="tr-title">{{ $resultTitle }}</div>@endif
-                                @if ($resultDescription !== '')<div class="tr-desc">{{ $resultDescription }}</div>@endif
-                                @if ($resultWeek !== '')
-                                    <div class="tr-week">{{ $resultWeek }}</div>
+                                @if ($result['title'] !== '')<div class="tr-title">{{ $result['title'] }}</div>@endif
+                                @if ($result['description'] !== '')<div class="tr-desc">{{ $result['description'] }}</div>@endif
+                                @if ($result['week'] !== '')
+                                    <div class="tr-week">{{ $result['week'] }}</div>
                                 @endif
                             </div>
                             @endif
@@ -1134,70 +1202,25 @@
     <!-- ══════════════════════════════
                                                  FEATURES — NO GELATIN etc.
                                             ══════════════════════════════ -->
-    @php
-        $featuresHeading = trim((string) ($product->features_heading ?? ''));
-        $featuresTitle = trim((string) ($product->features_title ?? ''));
-        $featuresSubtitle = trim((string) ($product->features_subtitle ?? ''));
-        $featuresItems = collect(is_array($product->features_items) ? $product->features_items : [])
-            ->filter(fn ($item) => is_array($item) && collect(['icon', 'title', 'description'])
-                ->contains(fn ($field) => trim((string) ($item[$field] ?? '')) !== ''))
-            ->values()
-            ->all();
-        $comparisonTitle = trim((string) ($product->features_comparison_title ?? ''));
-        $comparisonRows = collect(is_array($product->features_comparison_rows) ? $product->features_comparison_rows : [])
-            ->filter(fn ($row) => is_array($row) && collect(['feature', 'us', 'others'])
-                ->contains(fn ($field) => trim((string) ($row[$field] ?? '')) !== ''))
-            ->values()
-            ->all();
-
-        $featureItemBgColors = ['var(--mnl)', 'var(--pkl)', 'var(--yel)'];
-        $featuresHeading = trim((string) ($product->features_heading ?? ''));
-        $featuresTitle = trim((string) ($product->features_title ?? ''));
-        $featuresSubtitle = trim((string) ($product->features_subtitle ?? ''));
-        $featuresItems = collect(is_array($product->features_items) ? $product->features_items : [])
-            ->filter(fn ($item) => is_array($item) && collect(['icon', 'title', 'description'])
-                ->contains(fn ($field) => trim((string) ($item[$field] ?? '')) !== ''))
-            ->values()
-            ->all();
-        $comparisonTitle = trim((string) ($product->features_comparison_title ?? ''));
-        $comparisonRows = collect(is_array($product->features_comparison_rows) ? $product->features_comparison_rows : [])
-            ->filter(fn ($row) => is_array($row) && collect(['feature', 'us', 'others'])
-                ->contains(fn ($field) => trim((string) ($row[$field] ?? '')) !== ''))
-            ->values()
-            ->all();
-        $hasFeaturesContent = $featuresHeading !== ''
-            || $featuresTitle !== ''
-            || $featuresSubtitle !== ''
-            || $featuresItems !== []
-            || $comparisonTitle !== ''
-            || $comparisonRows !== [];
-    @endphp
-
-    @if ($hasFeaturesContent)
+    @if ($featuresSection['hasContent'])
     <section class="features-section reveal" id="features">
         <div class="feat-inner">
             <div class="feat-layout">
                 <div>
-                    @if ($featuresHeading !== '')<span class="sec-eye">{{ $featuresHeading }}</span>@endif
-                    @if ($featuresTitle !== '')<h2 class="feat-title">{!! \App\Support\HtmlSanitizer::clean($featuresTitle) !!}</h2>@endif
-                    @if ($featuresSubtitle !== '')<p class="feat-sub">{{ $featuresSubtitle }}</p>@endif
-                    @if ($featuresItems !== [])
+                    @if ($featuresSection['heading'] !== '')<span class="sec-eye">{{ $featuresSection['heading'] }}</span>@endif
+                    @if ($featuresSection['title'] !== '')<h2 class="feat-title">{!! $featuresSection['title'] !!}</h2>@endif
+                    @if ($featuresSection['subtitle'] !== '')<p class="feat-sub">{{ $featuresSection['subtitle'] }}</p>@endif
+                    @if ($featuresSection['items'] !== [])
                     <div class="feat-list">
-                        @foreach ($featuresItems as $fIndex => $fItem)
-                            @php
-                                $fIconUrl = $problemSolutionAsset($fItem['icon'] ?? null);
-                                $fTitle = trim((string) ($fItem['title'] ?? ''));
-                                $fDescription = trim((string) ($fItem['description'] ?? ''));
-                                $fBgColor = $featureItemBgColors[$fIndex % count($featureItemBgColors)];
-                            @endphp
+                        @foreach ($featuresSection['items'] as $fItem)
                             <div class="feat-item">
-                                @if ($fIconUrl !== '')
-                                    <div class="feat-item-icon" style="background:{{ $fBgColor }}"><img src="{{ $fIconUrl }}" alt="{{ $fTitle }}" loading="lazy" decoding="async"></div>
+                                @if ($fItem['icon'] !== '')
+                                    <div class="feat-item-icon" style="background:{{ $fItem['bgColor'] }}"><img src="{{ $fItem['icon'] }}" alt="{{ $fItem['title'] }}" loading="lazy" decoding="async"></div>
                                 @endif
-                                @if ($fTitle !== '' || $fDescription !== '')
+                                @if ($fItem['title'] !== '' || $fItem['description'] !== '')
                                     <div>
-                                        @if ($fTitle !== '')<div class="feat-item-title">{{ $fTitle }}</div>@endif
-                                        @if ($fDescription !== '')<div class="feat-item-desc">{{ $fDescription }}</div>@endif
+                                        @if ($fItem['title'] !== '')<div class="feat-item-title">{{ $fItem['title'] }}</div>@endif
+                                        @if ($fItem['description'] !== '')<div class="feat-item-desc">{{ $fItem['description'] }}</div>@endif
                                     </div>
                                 @endif
                             </div>
@@ -1207,20 +1230,20 @@
                 </div>
 
                 <!-- Comparison Table -->
-                @if ($comparisonTitle !== '' || $comparisonRows !== [])
+                @if ($featuresSection['comparisonTitle'] !== '' || $featuresSection['comparisonRows'] !== [])
                 <div class="comparison-box">
-                    @if ($comparisonTitle !== '')<div class="comp-title">{{ $comparisonTitle }}</div>@endif
-                    @if ($comparisonRows !== [])
+                    @if ($featuresSection['comparisonTitle'] !== '')<div class="comp-title">{{ $featuresSection['comparisonTitle'] }}</div>@endif
+                    @if ($featuresSection['comparisonRows'] !== [])
                     <table class="comp-table">
                         <thead>
                             <tr>
                                 <th></th>
-                                <th class="comp-us-head">NutriBuddy</th>
-                                <th style="color:#aaa">Others</th>
+                                <th class="comp-us-head">{{ __('product.features.us_column', ['brand' => config('app.name')]) }}</th>
+                                <th style="color:#aaa">{{ __('product.features.others_column') }}</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($comparisonRows as $rIndex => $cRow)
+                            @foreach ($featuresSection['comparisonRows'] as $rIndex => $cRow)
                                 @php
                                     $isUsHighlighted = $rIndex % 2 === 0;
                                     $usVal = strtolower(trim((string) ($cRow['us'] ?? '')));
@@ -1228,7 +1251,7 @@
                                 @endphp
                                 <tr class="{{ $isUsHighlighted ? 'comp-us' : '' }}">
                                     <td>{{ $cRow['feature'] ?? '' }}</td>
-                                    <td class="{{ ! $isUsHighlighted ? 'comp-us' : '' }}" {!! $usVal === '~₹20' ? 'style="color:var(--mn);font-weight:800"' : '' !!}>
+                                    <td class="{{ ! $isUsHighlighted ? 'comp-us' : '' }}">
                                         @if (in_array($usVal, ['yes', '1', 'true', '✓', 'check']))
                                             <span class="check">✓</span>
                                         @elseif (in_array($usVal, ['no', '0', 'false', '✗', 'cross']))
@@ -1259,116 +1282,43 @@
     @endif
 
     <!-- SECTION -->
+    @if ($problemSection['hasContent'] || $formulaSection['hasContent'] || $benefitsSection['hasContent'])
     <section class="ps-section ps-problems-section">
         <div class="ps-inner">
-
-            @php
-                $problemCards = is_array($product->problem_cards) ? $product->problem_cards : [];
-                if (empty($problemCards) && $isBrainBoosterProduct) {
-                    $problemCards = [
-                        ['title' => 'Everyday meals, changing needs', 'description' => 'A varied diet is the foundation. Some children may need additional nutritional support.', 'icon' => 'img/child-iamges.png'],
-                        ['title' => 'Picky eating, familiar favourites', 'description' => 'A limited variety of foods can make it harder to cover every nutrient.', 'icon' => 'img/bread1.png'],
-                        ['title' => 'Busy days, busy families', 'description' => 'Simple, consistent routines can help make daily nutrition easier.', 'icon' => 'img/BUSY-P.jpg'],
-                        ['title' => 'More screens, less outdoor play', 'description' => 'Active play, enough sleep and a balanced diet belong in every child’s routine.', 'icon' => 'img/boy.png'],
-                    ];
-                }
-            @endphp
-
-            @if(count($problemCards) > 0)
-            <!-- HEADER -->
+            @if ($problemSection['hasContent'])
             <div class="ps-header reveal">
-                <div class="eyebrow">{{ $product->problem_heading ?? ($isBrainBoosterProduct ? 'THE REAL PICTURE' : 'The Real Picture') }}</div>
-                <h2 class="ps-title">{!! \App\Support\HtmlSanitizer::clean($product->problem_title ?? ($isBrainBoosterProduct ? 'Real-life challenges.<br><span class="acc">Thoughtful daily support.</span>' : 'Kids Face <span class="acc">Real Problems</span> <br>We Built a <span class="acc2">Real Solution</span>')) !!}</h2>
-                <p class="ps-sub">{{ $product->problem_subtitle ?? "Today's kids miss out on essential nutrition every day. We see the gap — and we've closed it." }}</p>
+                @if ($problemSection['heading'] !== '')
+                    <div class="eyebrow">{{ $problemSection['heading'] }}</div>
+                @endif
+                @if ($problemSection['title'] !== '')
+                    <h2 class="ps-title">{!! $problemSection['title'] !!}</h2>
+                @endif
+                @if ($problemSection['subtitle'] !== '')
+                    <p class="ps-sub">{{ $problemSection['subtitle'] }}</p>
+                @endif
             </div>
             <div class="problem-grid">
                 @php
-                    // CSS classes mapped exactly to what the original design had
                     $pcClasses = ['pc1', 'pc2', 'pc3', 'pc1'];
                     $dClasses = ['d1', 'd2', 'd3', 'd1'];
                 @endphp
-                @foreach($problemCards as $index => $card)
-                    @if(!empty($card['title']) || !empty($card['description']) || !empty($card['icon']))
-                    @php
-                        $iconUrl = !empty($card['icon']) ? $problemSolutionAsset($card['icon']) : '';
-                    @endphp
+                @foreach($problemSection['cards'] as $index => $card)
                     <div class="prob-card {{ $pcClasses[$index % 4] }} reveal {{ $dClasses[$index % 4] }}">
+                        @if($card['icon'] !== '')
                         <div class="prob-icon pi{{ $index + 1 }}">
-                            @if($iconUrl)
-                                <img src="{{ $iconUrl }}" alt="{{ $card['title'] }}" loading="lazy" decoding="async">
-                            @endif
+                            <img src="{{ $card['icon'] }}" alt="{{ $card['title'] }}" loading="lazy" decoding="async">
                         </div>
-                        <div class="prob-name">{{ $card['title'] }}</div>
-                        <p class="prob-text">{{ $card['description'] }}</p>
+                        @endif
+                        @if($card['title'] !== '')<div class="prob-name">{{ $card['title'] }}</div>@endif
+                        @if($card['description'] !== '')<p class="prob-text">{{ $card['description'] }}</p>@endif
                     </div>
-                    @endif
                 @endforeach
             </div>
             @endif
-
         </div>
 
+    @if ($formulaSection['hasContent'])
     @php
-        $formulaEyebrow = $product->formula_eyebrow ?: 'Meet your nutrition buddy';
-        $formulaHeading = $product->formula_heading ?: 'Little gummy. <em>Thoughtful formula.</em>';
-        $formulaSubheading = $product->formula_subheading ?: ($product->name ?? 'Brain Booster Gummies');
-        $formulaTag = $product->formula_tag ?: 'Ayurveda + nutraceutical';
-
-        $computeDefaultBgWord = function ($productModel, $isBrain) {
-            if ($isBrain) {
-                return 'BRAIN';
-            }
-            $name = trim((string) ($productModel->name ?? ''));
-            if ($name === '') {
-                return 'NUTRI';
-            }
-            $lower = strtolower($name);
-            if (str_contains($lower, 'immunity')) {
-                return 'IMMUNE';
-            }
-            if (str_contains($lower, 'kadha')) {
-                return 'KADHA';
-            }
-            if (str_contains($lower, 'calcium')) {
-                return 'CALCIUM';
-            }
-            if (str_contains($lower, 'sleep')) {
-                return 'SLEEP';
-            }
-            if (str_contains($lower, 'vitamin')) {
-                return 'VITAMIN';
-            }
-            $words = preg_split('/\s+/', $name);
-            foreach ($words as $w) {
-                $clean = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $w));
-                if ($clean !== '' && ! in_array($clean, ['NUTRIBUDDY', 'KIDS', 'THE', 'ORGANIC', 'SUPER', 'GUMMIES', 'GUMMY', 'PACK', 'COMBO'])) {
-                    return mb_substr($clean, 0, 10);
-                }
-            }
-            return 'NUTRI';
-        };
-
-        $formulaBgWord = $product->formula_bg_word ?: $computeDefaultBgWord($product, $isBrainBoosterProduct);
-        $formulaHeroImg = $problemSolutionAsset($product->formula_image, 'assets/brain/hero-reveal.webp');
-
-        $statLeftNum = $product->formula_stat_left_num ?: '2';
-        $statLeftTitle = $product->formula_stat_left_title ?: 'Ayurvedic botanicals';
-        $statLeftSub = $product->formula_stat_left_sub ?: 'Brahmi & Shankhpushpi';
-
-        $statRightNum = $product->formula_stat_right_num ?: '20 mg';
-        $statRightTitle = $product->formula_stat_right_title ?: 'algal DHA';
-        $statRightSub = $product->formula_stat_right_sub ?: 'in every gummy';
-
-        $defaultFormulaBadges = ['No preservatives', 'No added colours', 'No refined sugar', '100% vegetarian'];
-        $productFormulaBadges = is_array($product->formula_badges) && count($product->formula_badges) > 0 ? $product->formula_badges : $defaultFormulaBadges;
-
-        $formulaCaption = $product->formula_caption ?: 'To complement a varied diet, when supplementation is needed.';
-        $formulaBtnPrimaryText = $product->formula_button_primary_text ?: 'Choose your plan';
-        $formulaBtnPrimaryUrl = $product->formula_button_primary_url ?: '#pdpAddToCartBtn';
-        $formulaBtnSecondaryText = $product->formula_button_secondary_text ?: 'Explore ingredients';
-        $formulaBtnSecondaryUrl = $product->formula_button_secondary_url ?: '#nb-ingredients';
-        $formulaFootnote = $product->formula_footnote ?: 'One-time purchase or Subscribe & Save';
-
         $formulaBadgeSvgs = [
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6m-5 0v6l-5.4 9a2 2 0 0 0 1.7 3h11.4a2 2 0 0 0 1.7-3L14 9V3M8 15h8"/></svg>',
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.5-3.3 1.8 1.8 0 0 1 1.4-3h1.4A3.5 3.5 0 0 0 21 11.2C21 6.7 17 3 12 3Z"/><circle cx="7.5" cy="10" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="8" r="1"/></svg>',
@@ -1376,81 +1326,80 @@
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 4c-8 0-14 4-14 11a5 5 0 0 0 5 5c7 0 9-8 9-16Z"/><path d="M4 21c3-5 6-8 11-11"/></svg>',
         ];
     @endphp
-
     <section class="pdp-formula-reveal" aria-labelledby="pdp-formula-title">
                 <div class="pdp-formula-shell">
+                    @if($formulaSection['eyebrow'] !== '' || $formulaSection['heading'] !== '')
                     <header class="pdp-formula-heading section-heading center">
-                        <p class="pdp-formula-eyebrow eyebrow">{{ $formulaEyebrow }}</p>
-                        <h2 id="pdp-formula-title">{!! \App\Support\HtmlSanitizer::clean($formulaHeading) !!}</h2>
+                        @if($formulaSection['eyebrow'] !== '')<p class="pdp-formula-eyebrow eyebrow">{{ $formulaSection['eyebrow'] }}</p>@endif
+                        @if($formulaSection['heading'] !== '')<h2 id="pdp-formula-title">{!! $formulaSection['heading'] !!}</h2>@endif
                     </header>
-                    <h3 class="pdp-formula-product-name">{{ $formulaSubheading }}</h3>
-                    @if(!empty($formulaTag))
+                    @endif
+                    @if($formulaSection['subheading'] !== '')
+                        <h3 class="pdp-formula-product-name">{{ $formulaSection['subheading'] }}</h3>
+                    @endif
+                    @if($formulaSection['tag'] !== '')
                     <div class="pdp-ayurveda-pill">
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6m-5 0v6l-5.5 9.2A1.9 1.9 0 0 0 6.1 21h11.8a1.9 1.9 0 0 0 1.6-2.8L14 9V3M8 15h8"/></svg>
-                        {{ $formulaTag }}
+                        {{ $formulaSection['tag'] }}
                     </div>
                     @endif
+                    @if($formulaSection['image'] !== '' || $formulaSection['bgWord'] !== '' || $formulaSection['statLeftNum'] !== '' || $formulaSection['statRightNum'] !== '')
                     <div class="pdp-formula-stage">
-                        @if(!empty($formulaBgWord))
-                            <span class="pdp-formula-word brain-hero-word" aria-hidden="true">{{ $formulaBgWord }}</span>
+                        @if($formulaSection['bgWord'] !== '')
+                            <span class="pdp-formula-word brain-hero-word" aria-hidden="true">{{ $formulaSection['bgWord'] }}</span>
                         @endif
-                        <img src="{{ $formulaHeroImg }}" alt="{{ $formulaSubheading }}">
+                        @if($formulaSection['image'] !== '')
+                            <img src="{{ $formulaSection['image'] }}" alt="{{ $formulaSection['subheading'] ?: $product->name }}">
+                        @endif
+                        @if($formulaSection['statLeftNum'] !== '' || $formulaSection['statLeftTitle'] !== '')
                         <div class="pdp-formula-stat pdp-formula-stat--left">
-                            <strong>{{ $statLeftNum }}</strong>
-                            <b>{{ $statLeftTitle }}@if(!empty($statLeftSub))<br><small>{{ $statLeftSub }}</small>@endif</b>
+                            <strong>{{ $formulaSection['statLeftNum'] }}</strong>
+                            <b>{{ $formulaSection['statLeftTitle'] }}@if($formulaSection['statLeftSub'] !== '')<br><small>{{ $formulaSection['statLeftSub'] }}</small>@endif</b>
                         </div>
+                        @endif
+                        @if($formulaSection['statRightNum'] !== '' || $formulaSection['statRightTitle'] !== '')
                         <div class="pdp-formula-stat pdp-formula-stat--right">
-                            <strong>{{ $statRightNum }}</strong>
-                            <b>{{ $statRightTitle }}@if(!empty($statRightSub))<br><small>{{ $statRightSub }}</small>@endif</b>
+                            <strong>{{ $formulaSection['statRightNum'] }}</strong>
+                            <b>{{ $formulaSection['statRightTitle'] }}@if($formulaSection['statRightSub'] !== '')<br><small>{{ $formulaSection['statRightSub'] }}</small>@endif</b>
                         </div>
+                        @endif
                     </div>
-                    @if(count($productFormulaBadges) > 0)
+                    @endif
+                    @if($formulaSection['badges'] !== [])
                     <div class="pdp-formula-badges" aria-label="Product qualities">
-                        @foreach($productFormulaBadges as $idx => $badgeText)
-                            @if(!empty($badgeText))
-                                @php
-                                    $toneClass = 'tone-' . ($idx % 4);
-                                    $badgeSvg = $formulaBadgeSvgs[$idx % 4];
-                                @endphp
-                                <div><span class="pdp-formula-icon {{ $toneClass }}" aria-hidden="true">{!! $badgeSvg !!}</span><b>{{ $badgeText }}</b></div>
-                            @endif
+                        @foreach($formulaSection['badges'] as $idx => $badgeText)
+                            @php
+                                $toneClass = 'tone-' . ($idx % 4);
+                                $badgeSvg = $formulaBadgeSvgs[$idx % 4];
+                            @endphp
+                            <div><span class="pdp-formula-icon {{ $toneClass }}" aria-hidden="true">{!! $badgeSvg !!}</span><b>{{ $badgeText }}</b></div>
                         @endforeach
                     </div>
                     @endif
-                    @if(!empty($formulaCaption))
-                        <p class="pdp-formula-caption">{{ $formulaCaption }}</p>
+                    @if($formulaSection['caption'] !== '')
+                        <p class="pdp-formula-caption">{{ $formulaSection['caption'] }}</p>
                     @endif
+                    @if($formulaSection['btnPrimaryText'] !== '' || $formulaSection['btnSecondaryText'] !== '')
                     <div class="pdp-formula-actions">
-                        @if(!empty($formulaBtnPrimaryText))
-                            <a class="pdp-formula-primary" href="{{ $formulaBtnPrimaryUrl }}">{{ $formulaBtnPrimaryText }} <span aria-hidden="true">→</span></a>
+                        @if($formulaSection['btnPrimaryText'] !== '')
+                            <a class="pdp-formula-primary" href="{{ $formulaSection['btnPrimaryUrl'] ?: '#pdpAddToCartBtn' }}">{{ $formulaSection['btnPrimaryText'] }} <span aria-hidden="true">→</span></a>
                         @endif
-                        @if(!empty($formulaBtnSecondaryText))
-                            <a class="pdp-formula-secondary" href="{{ $formulaBtnSecondaryUrl }}">{{ $formulaBtnSecondaryText }} <span aria-hidden="true">→</span></a>
+                        @if($formulaSection['btnSecondaryText'] !== '')
+                            <a class="pdp-formula-secondary" href="{{ $formulaSection['btnSecondaryUrl'] ?: '#nb-ingredients' }}">{{ $formulaSection['btnSecondaryText'] }} <span aria-hidden="true">→</span></a>
                         @endif
                     </div>
-                    @if(!empty($formulaFootnote))
-                        <p class="pdp-formula-note">{{ $formulaFootnote }}</p>
+                    @endif
+                    @if($formulaSection['footnote'] !== '')
+                        <p class="pdp-formula-note">{{ $formulaSection['footnote'] }}</p>
                     @endif
                 </div>
     </section>
+    @endif
 
     <div class="ps-inner">
-            @php
-                $benefitCards = is_array($product->benefits_cards) ? $product->benefits_cards : [];
-                if (empty($benefitCards) && $isBrainBoosterProduct) {
-                    $benefitCards = [
-                        ['title' => 'Nutrition for Curious Minds', 'description' => 'B vitamins contribute to normal nervous-system function, supporting everyday nutrition through their learning years.', 'icon' => 'img/brain.png'],
-                        ['title' => 'Ayurveda Meets Modern Nutrition', 'description' => 'Brahmi and Shankhpushpi come together with algal DHA, choline, vitamins and minerals.', 'icon' => 'img/brahmi.png'],
-                        ['title' => 'Growing, Playing, Exploring', 'description' => 'Vitamin D3 supports normal bone development, while B vitamins help the body release energy from food.', 'icon' => 'img/bones.png'],
-                        ['title' => 'A Little Routine They Can Enjoy', 'description' => 'Red grape flavour, plant-based pectin and no refined sugar, gelatin, preservatives or added colours.', 'icon' => 'img/btn-leafimg.png'],
-                    ];
-                }
-            @endphp
-
-            @if (count($benefitCards) > 0)
-            <!-- DIVIDER -->
+            @if ($benefitsSection['hasContent'])
             <div class="ps-divider reveal">
-                <div class="div-badge"> The Nutribuddy Benefits</div>
+                <div class="div-badge">{{ __('product.benefits.divider_badge', ['brand' => config('app.name')]) }}</div>
             </div>
 
             <div class="problem-grid benefits-grid">
@@ -1462,206 +1411,108 @@
                         ['pc' => 'pc1', 'd' => 'd1', 'pi' => 'pi4'],
                     ];
                 @endphp
-                @foreach($benefitCards as $index => $card)
-                    @php
-                        $c = $nbClasses[$index % 4];
-                        $iconUrl = !empty($card['icon']) ? $problemSolutionAsset($card['icon']) : '';
-                    @endphp
+                @foreach($benefitsSection['cards'] as $index => $card)
+                    @php $c = $nbClasses[$index % 4]; @endphp
                     <div class="prob-card {{ $c['pc'] }} reveal {{ $c['d'] }}">
-                        @if($iconUrl)
-                        <div class="prob-icon {{ $c['pi'] }}"><img src="{{ $iconUrl }}" alt="{{ $card['title'] ?? '' }}" loading="lazy" decoding="async"></div>
+                        @if($card['icon'] !== '')
+                        <div class="prob-icon {{ $c['pi'] }}"><img src="{{ $card['icon'] }}" alt="{{ $card['title'] }}" loading="lazy" decoding="async"></div>
                         @endif
-                        <div class="prob-name">{{ $card['title'] ?? '' }}</div>
-                        <p class="prob-text">{{ $card['description'] ?? '' }}</p>
+                        @if($card['title'] !== '')<div class="prob-name">{{ $card['title'] }}</div>@endif
+                        @if($card['description'] !== '')<p class="prob-text">{{ $card['description'] }}</p>@endif
                     </div>
                 @endforeach
             </div>
             @endif
-            <!-- SOLUTION -->
-
-
-            <!-- <div class="block-label reveal">
-                                                    <div class="blabel bl-sol">✅ NutriBuddy Solution</div>
-                                                    <div class="bline g"></div>
-                                                </div> -->
-
-        </div>
+    </div>
     </section>
+    @endif
 
-    <!-- ════════════════════════════════════════════════   ══════════════════════════════════════════
-                                                     PARENT REVIEWS
-                                                ══════════════════════════════════════════ -->
+    <!-- ══════════════════════════════════════════
+         EXPLORE THE NUTRIBUDDY FAMILY
+    ══════════════════════════════════════════ -->
+    @if ($familyCards['individual']->isNotEmpty() || $familyCards['combos']->isNotEmpty())
     <section class="pdp-family" data-pdp-family aria-labelledby="pdp-family-title">
         <div class="pdp-family-shell">
             <header class="pdp-family-heading">
-                <p class="pdp-family-eyebrow">EXPLORE THE NUTRIBUDDY FAMILY</p>
-                <h2 id="pdp-family-title">One favourite. <em>Or a little more.</em></h2>
-                <p>Individual products and thoughtful combos, all in one place.</p>
+                <p class="pdp-family-eyebrow">{{ __('product.family.eyebrow', ['brand' => strtoupper(config('app.name', 'NutriBuddy'))]) }}</p>
+                <h2 id="pdp-family-title">{!! \App\Support\HtmlSanitizer::clean(__('product.family.title')) !!}</h2>
+                <p>{{ __('product.family.subtitle') }}</p>
             </header>
 
             <div class="pdp-family-toolbar">
-                <div class="pdp-family-tabs" role="tablist" aria-label="Shop products and combos">
+                <div class="pdp-family-tabs" role="tablist" aria-label="{{ __('product.family.tabs_aria') }}">
                     <button type="button" role="tab" id="pdp-family-tab-products" aria-selected="true" aria-controls="pdp-family-panel-products" data-family-tab="products" tabindex="0">
-                        Individual products <span>{{ $familyProducts->count() }}</span>
+                        {{ __('product.family.individual_tab') }} <span>{{ $familyCards['individual']->count() }}</span>
                     </button>
                     <button type="button" role="tab" id="pdp-family-tab-combos" aria-selected="false" aria-controls="pdp-family-panel-combos" data-family-tab="combos" tabindex="-1">
-                        Combo packs <span>{{ $familyComboProducts->count() }}</span>
+                        {{ __('product.family.combos_tab') }} <span>{{ $familyCards['combos']->count() }}</span>
                     </button>
                 </div>
             </div>
 
             <div class="pdp-family-panel" id="pdp-family-panel-products" role="tabpanel" aria-labelledby="pdp-family-tab-products" data-family-panel="products">
                 <div class="pdp-family-track" data-family-track>
-                    @foreach ($familyProducts as $familyProduct)
+                    @foreach ($familyCards['individual'] as $card)
                         @php
-                            $famActiveVariants = $familyProduct->variants
-                                ->filter(fn($v) => $v->is_active)
-                                ->sortBy([['is_default', 'desc'], ['position', 'asc'], ['id', 'asc']])
-                                ->values();
-                            $famVariantsWithAttrs = $famActiveVariants
-                                ->filter(fn($v) => is_array($v->attributes) && count(array_filter($v->attributes, fn($val) => trim((string) $val) !== '')) > 0)
-                                ->values();
-                            $famPool = $famVariantsWithAttrs->isNotEmpty() ? $famVariantsWithAttrs : $famActiveVariants;
-                            $famDefaultVariant = $famPool->firstWhere('is_default', true)
-                                ?: $famPool->first()
-                                ?: $famActiveVariants->first();
-
-                            $familyPrice = (float) ($famDefaultVariant?->display_price ?? $familyProduct->display_price);
-                            $familyComparePrice = (float) ($famDefaultVariant?->display_compare_price ?? ($familyProduct->display_compare_price ?? 0));
-                            $famDefAttrs = is_array($famDefaultVariant?->attributes) ? $famDefaultVariant->attributes : [];
-
-                            $famFlavourAttrName = null;
-                            $famFlavors = collect();
-                            $famSizeAttrName = null;
-                            $famSizes = collect();
-                            $famAgeAttrName = null;
-                            $famAges = collect();
-
-                            foreach ($famVariantsWithAttrs as $v) {
-                                foreach ($v->attributes ?? [] as $k => $val) {
-                                    $cleanVal = trim((string) $val);
-                                    if ($cleanVal === '') {
-                                        continue;
-                                    }
-                                    $keyLower = strtolower(trim((string) $k));
-                                    if ($keyLower === 'flavour' || $keyLower === 'flavor') {
-                                        $famFlavourAttrName ??= (string) $k;
-                                        $famFlavors->push($cleanVal);
-                                    } elseif ($isSizeAttribute($k)) {
-                                        $famSizeAttrName ??= (string) $k;
-                                        $famSizes->push($cleanVal);
-                                    } elseif ($isAgeAttribute($k)) {
-                                        $famAgeAttrName ??= (string) $k;
-                                        $famAges->push($cleanVal);
-                                    }
-                                }
-                            }
-
-                            $famFlavors = $famFlavors->filter()->unique()->values();
-                            if ($famFlavors->isEmpty() && trim((string) ($familyProduct->flavor ?? '')) !== '') {
-                                $famFlavors = collect([trim((string) $familyProduct->flavor)]);
-                            }
-
-                            $famSizes = $famSizes->filter()->unique()->values();
-                            if ($famSizes->isEmpty() && trim((string) ($familyProduct->pack_size ?? '')) !== '') {
-                                $famSizes = collect([trim((string) $familyProduct->pack_size)]);
-                            }
-
-                            $famAges = $famAges->filter()->unique()->values();
-                            if ($famAges->isEmpty() && trim((string) ($familyProduct->age_group ?? '')) !== '') {
-                                $famAges = collect([trim((string) $familyProduct->age_group)]);
-                            }
-
-                            $famDefFlavor = trim((string) (collect($famDefAttrs)->first(fn($val, $k) => in_array(strtolower(trim((string) $k)), ['flavour', 'flavor'], true)) ?? $famFlavors->first() ?? ''));
-                            $famDefSize = trim((string) (collect($famDefAttrs)->first(fn($val, $k) => $isSizeAttribute($k)) ?? $famSizes->first() ?? ''));
-                            $famDefAge = trim((string) (collect($famDefAttrs)->first(fn($val, $k) => $isAgeAttribute($k)) ?? $famAges->first() ?? ''));
-
-                            $famDefaultLabel = collect($famDefAttrs)
-                                ->filter(fn($val) => trim((string) $val) !== '')
-                                ->map(fn($val, $k) => $k . ': ' . trim((string) $val))
-                                ->implode(' / ');
-                            if ($famDefaultLabel === '' && $famDefaultVariant) {
-                                $famDefaultLabel = trim((string) ($famDefaultVariant->name ?? ''));
-                            }
-
-                            $famVariantsPayload = $famPool->map(function ($v) {
-                                $cleanAttrs = [];
-                                foreach ($v->attributes ?? [] as $k => $val) {
-                                    $cleanVal = trim((string) $val);
-                                    if ($cleanVal !== '') {
-                                        $cleanAttrs[(string) $k] = $cleanVal;
-                                    }
-                                }
-                                return [
-                                    'id' => $v->id,
-                                    'name' => $v->name,
-                                    'attributes' => $cleanAttrs,
-                                    'price' => (float) $v->display_price,
-                                    'compare_price' => (float) ($v->display_compare_price ?? 0),
-                                    'available' => $v->isAvailableForPurchase(),
-                                ];
-                            })->values()->all();
-
-                            $famIsAvailable = $familyProduct->isAvailableForPurchase($famDefaultVariant);
-                            $famImageUrl = $familyProductImage($familyProduct);
+                            $familyProduct = $card['product'];
                         @endphp
                         <article class="pdp-family-card"
                             data-family-card
                             data-product-id="{{ $familyProduct->id }}"
                             data-product-name="{{ $familyProduct->name }}"
                             data-product-url="{{ route('product.show', $familyProduct->slug) }}"
-                            data-product-image="{{ $famImageUrl }}"
-                            data-selected-variant-id="{{ $famDefaultVariant?->id }}"
-                            data-selected-variant-label="{{ $famDefaultLabel }}"
-                            data-selected-variant-price="{{ $familyPrice }}"
-                            data-variants='{{ json_encode($famVariantsPayload, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}'>
-                            <a class="pdp-family-image" href="{{ route('product.show', $familyProduct->slug) }}" aria-label="Explore {{ $familyProduct->name }}">
-                                <img src="{{ $famImageUrl }}" alt="{{ $familyProduct->name }}" loading="lazy" decoding="async">
+                            data-product-image="{{ $card['imageUrl'] }}"
+                            data-selected-variant-id="{{ $card['defaultVariant']?->id }}"
+                            data-selected-variant-label="{{ $card['defaultLabel'] }}"
+                            data-selected-variant-price="{{ $card['price'] }}"
+                            data-variants='{{ json_encode($card['variantsPayload'], JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) }}'>
+                            <a class="pdp-family-image" href="{{ route('product.show', $familyProduct->slug) }}" aria-label="{{ __('product.family.explore_aria', ['name' => $familyProduct->name]) }}">
+                                <img src="{{ $card['imageUrl'] }}" alt="{{ $familyProduct->name }}" loading="lazy" decoding="async">
                             </a>
                             <div class="pdp-family-card-copy">
                                 <h3>{{ $familyProduct->name }}</h3>
 
-                                @if ($famFlavors->isNotEmpty() || $famSizes->isNotEmpty() || $famAges->isNotEmpty())
-                                    <div class="pdp-family-variants" aria-label="Options for {{ $familyProduct->name }}">
-                                        @if ($famFlavors->isNotEmpty())
+                                @if ($card['flavors']->isNotEmpty() || $card['sizes']->isNotEmpty() || $card['ages']->isNotEmpty())
+                                    <div class="pdp-family-variants" aria-label="{{ __('product.family.options_aria', ['name' => $familyProduct->name]) }}">
+                                        @if ($card['flavors']->isNotEmpty())
                                             <div class="pdp-family-variant-col">
-                                                <label class="pdp-family-variant-label" for="famFlavour_{{ $familyProduct->id }}">FLAVOUR</label>
+                                                <label class="pdp-family-variant-label" for="famFlavour_{{ $familyProduct->id }}">{{ __('product.family.flavour_label') }}</label>
                                                 <div class="pdp-family-select-wrap">
-                                                    <select id="famFlavour_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Flavour"
+                                                    <select id="famFlavour_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="{{ __('product.variants.flavour') }}"
                                                         data-family-select
-                                                        data-attribute="{{ $famFlavourAttrName ?: '__static_flavour' }}">
-                                                        @foreach ($famFlavors as $flavorOption)
-                                                            <option value="{{ $flavorOption }}" {{ strcasecmp($famDefFlavor, $flavorOption) === 0 ? 'selected' : '' }}>{{ $flavorOption }}</option>
+                                                        data-attribute="{{ $card['flavourAttrName'] ?: '__static_flavour' }}">
+                                                        @foreach ($card['flavors'] as $flavorOption)
+                                                            <option value="{{ $flavorOption }}" {{ strcasecmp($card['defFlavor'], $flavorOption) === 0 ? 'selected' : '' }}>{{ $flavorOption }}</option>
                                                         @endforeach
                                                     </select>
                                                     <span class="pdp-family-chevron" aria-hidden="true"></span>
                                                 </div>
                                             </div>
                                         @endif
-                                        @if ($famSizes->isNotEmpty())
+                                        @if ($card['sizes']->isNotEmpty())
                                             <div class="pdp-family-variant-col">
-                                                <label class="pdp-family-variant-label" for="famSize_{{ $familyProduct->id }}">SIZE</label>
+                                                <label class="pdp-family-variant-label" for="famSize_{{ $familyProduct->id }}">{{ __('product.family.size_label') }}</label>
                                                 <div class="pdp-family-select-wrap">
-                                                    <select id="famSize_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Size"
+                                                    <select id="famSize_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="{{ __('product.variants.size') }}"
                                                         data-family-select
-                                                        data-attribute="{{ $famSizeAttrName ?: '__static_size' }}">
-                                                        @foreach ($famSizes as $sizeOption)
-                                                            <option value="{{ $sizeOption }}" {{ strcasecmp($famDefSize, $sizeOption) === 0 ? 'selected' : '' }}>{{ $sizeOption }}</option>
+                                                        data-attribute="{{ $card['sizeAttrName'] ?: '__static_size' }}">
+                                                        @foreach ($card['sizes'] as $sizeOption)
+                                                            <option value="{{ $sizeOption }}" {{ strcasecmp($card['defSize'], $sizeOption) === 0 ? 'selected' : '' }}>{{ $sizeOption }}</option>
                                                         @endforeach
                                                     </select>
                                                     <span class="pdp-family-chevron" aria-hidden="true"></span>
                                                 </div>
                                             </div>
                                         @endif
-                                        @if ($famAges->isNotEmpty())
+                                        @if ($card['ages']->isNotEmpty())
                                             <div class="pdp-family-variant-col">
-                                                <label class="pdp-family-variant-label" for="famAge_{{ $familyProduct->id }}">SUITABLE AGE</label>
+                                                <label class="pdp-family-variant-label" for="famAge_{{ $familyProduct->id }}">{{ __('product.family.age_label') }}</label>
                                                 <div class="pdp-family-select-wrap">
-                                                    <select id="famAge_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="Suitable Age"
+                                                    <select id="famAge_{{ $familyProduct->id }}" class="pdp-family-select" aria-label="{{ __('product.variants.suitable_age') }}"
                                                         data-family-select
-                                                        data-attribute="{{ $famAgeAttrName ?: '__static_age' }}">
-                                                        @foreach ($famAges as $ageOption)
-                                                            <option value="{{ $ageOption }}" {{ strcasecmp($famDefAge, $ageOption) === 0 ? 'selected' : '' }}>{{ $ageOption }}</option>
+                                                        data-attribute="{{ $card['ageAttrName'] ?: '__static_age' }}">
+                                                        @foreach ($card['ages'] as $ageOption)
+                                                            <option value="{{ $ageOption }}" {{ strcasecmp($card['defAge'], $ageOption) === 0 ? 'selected' : '' }}>{{ $ageOption }}</option>
                                                         @endforeach
                                                     </select>
                                                     <span class="pdp-family-chevron" aria-hidden="true"></span>
@@ -1671,14 +1522,14 @@
                                     </div>
                                 @endif
                                 <div class="pdp-family-price" data-family-price>
-                                    <strong>₹{{ number_format($familyPrice, 0) }}</strong>
-                                    @if ($familyComparePrice > $familyPrice)
-                                        <s>₹{{ number_format($familyComparePrice, 0) }}</s>
+                                    <strong>{{ $currencySymbol }}{{ number_format($card['price'], 0) }}</strong>
+                                    @if ($card['comparePrice'] > $card['price'])
+                                        <s>{{ $currencySymbol }}{{ number_format($card['comparePrice'], 0) }}</s>
                                     @endif
                                 </div>
-                                <a class="pdp-family-link" href="{{ route('product.show', $familyProduct->slug) }}">View product <span aria-hidden="true">→</span></a>
-                                <button type="button" class="pdp-family-cart" data-family-add-btn {{ $famIsAvailable ? '' : 'disabled' }}>
-                                    {{ $famIsAvailable ? 'Add to cart +' : 'Out of Stock' }}
+                                <a class="pdp-family-link" href="{{ route('product.show', $familyProduct->slug) }}">{{ __('product.family.view_product') }} <span aria-hidden="true">→</span></a>
+                                <button type="button" class="pdp-family-cart" data-family-add-btn {{ $card['isAvailable'] ? '' : 'disabled' }}>
+                                    {{ $card['isAvailable'] ? __('product.purchase.add_to_cart_plus') : __('product.variants.out_of_stock_title') }}
                                 </button>
                             </div>
                         </article>
@@ -1686,186 +1537,129 @@
                 </div>
                 <div class="pdp-family-carousel-footer">
                     <div class="pdp-family-arrows">
-                        <button type="button" data-family-move="-1" aria-label="Previous product">‹</button>
-                        <button type="button" data-family-move="1" aria-label="Next product">›</button>
+                        <button type="button" data-family-move="-1" aria-label="{{ __('product.family.prev_product') }}">‹</button>
+                        <button type="button" data-family-move="1" aria-label="{{ __('product.family.next_product') }}">›</button>
                     </div>
                 </div>
             </div>
 
             <div class="pdp-family-panel" id="pdp-family-panel-combos" role="tabpanel" aria-labelledby="pdp-family-tab-combos" data-family-panel="combos" hidden>
                 <div class="pdp-family-track" data-family-track>
-                    @forelse ($familyComboProducts as $comboPack)
+                    @forelse ($familyCards['combos'] as $combo)
                         @php
-                            $comboActiveVariants = $comboPack->variants
-                                ->filter(fn($v) => $v->is_active)
-                                ->sortBy([['is_default', 'desc'], ['position', 'asc'], ['id', 'asc']])
-                                ->values();
-                            $comboVariant = $comboActiveVariants->first();
-                            $comboPrice = (float) ($comboVariant?->display_price ?? $comboPack->display_price);
-                            $comboComparePrice = (float) ($comboVariant?->display_compare_price ?? ($comboPack->display_compare_price ?? 0));
-                            $comboSaving = max(0, $comboComparePrice - $comboPrice);
-
-                            $comboImages = collect();
-                            foreach ($comboPack->comboItems as $comboItem) {
-                                $childProd = $comboItem->childVariant?->product;
-                                if (!$childProd) {
-                                    continue;
-                                }
-                                $childImgUrl = $familyProductImage($childProd);
-                                $repeatCount = max(1, (int) $comboItem->quantity);
-                                for ($qIdx = 0; $qIdx < $repeatCount && $comboImages->count() < 3; $qIdx++) {
-                                    $comboImages->push([
-                                        'src' => $childImgUrl,
-                                        'alt' => $childProd->name,
-                                    ]);
-                                }
-                            }
-                            if ($comboImages->isEmpty()) {
-                                $comboImages->push([
-                                    'src' => $familyProductImage($comboPack),
-                                    'alt' => $comboPack->name,
-                                ]);
-                            }
-
-                            $comboItemsSummary = $comboPack->comboItems
-                                ->map(function ($comboItem) {
-                                    $childName = $comboItem->childVariant?->product?->name ?? $comboItem->childVariant?->name;
-                                    if (!$childName) {
-                                        return null;
-                                    }
-                                    $qtyPrefix = (int) $comboItem->quantity > 1 ? ((int) $comboItem->quantity . ' × ') : '';
-                                    return $qtyPrefix . $childName;
-                                })
-                                ->filter()
-                                ->implode(' + ');
-                            $comboDescription = $comboPack->combo_tagline
-                                ?: ($comboPack->short_description ? \Illuminate\Support\Str::limit(strip_tags((string) $comboPack->short_description), 105) : $comboItemsSummary);
-
-                            $comboTotalQty = max($comboPack->comboItems->sum('quantity'), $comboPack->comboItems->count());
-                            $comboFactLabel = trim((string) ($comboPack->age_group ?: ($comboPack->combo_badge ?: ($comboPack->category?->name ?? 'Combo pack'))));
-
-                            $comboPlans = $comboPack->subscriptionPlans->isNotEmpty()
-                                ? $comboPack->subscriptionPlans
-                                : $storewideSubscriptionPlans;
-                            $comboMinRenewal = $comboPlans->isNotEmpty()
-                                ? (float) $comboPlans->min('recurring_price')
-                                : null;
-
-                            $comboIsAvailable = $comboPack->isAvailableForPurchase();
-                            $comboPrimaryImg = $comboImages->first()['src'] ?? $familyProductImage($comboPack);
+                            $comboPack = $combo['product'];
                         @endphp
                         <article class="pdp-family-card pdp-family-combo-card"
                             data-family-card
                             data-product-id="{{ $comboPack->id }}"
                             data-product-name="{{ $comboPack->name }}"
                             data-product-url="{{ route('product.show', $comboPack->slug) }}"
-                            data-product-image="{{ $comboPrimaryImg }}"
-                            data-selected-variant-id="{{ $comboVariant?->id }}"
-                            data-selected-variant-label="{{ trim((string) ($comboVariant?->name ?? '')) }}"
-                            data-selected-variant-price="{{ $comboPrice }}"
+                            data-product-image="{{ $combo['primaryImg'] }}"
+                            data-selected-variant-id="{{ $combo['variant']?->id }}"
+                            data-selected-variant-label="{{ trim((string) ($combo['variant']?->name ?? '')) }}"
+                            data-selected-variant-price="{{ $combo['price'] }}"
                             data-variants='[]'>
-                            <a class="pdp-family-combo-image" href="{{ route('product.show', $comboPack->slug) }}" aria-label="{{ $comboPack->name }} product combination">
-                                @foreach ($comboImages as $comboImage)
+                            <a class="pdp-family-combo-image" href="{{ route('product.show', $comboPack->slug) }}" aria-label="{{ __('product.family.combo_image_aria', ['name' => $comboPack->name]) }}">
+                                @foreach ($combo['images'] as $comboImage)
                                     <img src="{{ $comboImage['src'] }}" alt="{{ $comboImage['alt'] }}" loading="lazy" decoding="async">
                                 @endforeach
                             </a>
                             <div class="pdp-family-card-copy">
                                 <h3>{{ $comboPack->name }}</h3>
-                                <p>{{ $comboDescription ?: $comboPack->name }}</p>
+                                <p>{{ $combo['description'] }}</p>
                                 <div class="pdp-family-facts">
-                                    <span>{{ $comboFactLabel }}</span>
-                                    @if ($comboTotalQty > 0)
-                                        <span>{{ $comboTotalQty }} {{ $comboTotalQty === 1 ? 'product' : 'products' }}</span>
+                                    <span>{{ $combo['factLabel'] }}</span>
+                                    @if ($combo['totalQty'] > 0)
+                                        <span>{{ $combo['totalQty'] }} {{ $combo['totalQty'] === 1 ? __('product.family.product_singular') : __('product.family.product_plural') }}</span>
                                     @endif
                                 </div>
                                 <div class="pdp-family-price" data-family-price>
-                                    <strong>₹{{ number_format($comboPrice, 0) }}</strong>
-                                    @if ($comboComparePrice > $comboPrice)
-                                        <s>₹{{ number_format($comboComparePrice, 0) }}</s>
+                                    <strong>{{ $currencySymbol }}{{ number_format($combo['price'], 0) }}</strong>
+                                    @if ($combo['comparePrice'] > $combo['price'])
+                                        <s>{{ $currencySymbol }}{{ number_format($combo['comparePrice'], 0) }}</s>
                                     @endif
-                                    @if ($comboSaving > 0)
-                                        <span class="pdp-family-saving">Save ₹{{ number_format($comboSaving, 0) }}</span>
+                                    @if ($combo['saving'] > 0)
+                                        <span class="pdp-family-saving">{{ __('product.family.saving_badge', ['amount' => $currencySymbol . number_format($combo['saving'], 0)]) }}</span>
                                     @endif
                                 </div>
-                                @if ($comboMinRenewal !== null && $comboMinRenewal > 0)
-                                    <p class="pdp-family-renewal">Subscribe from ₹{{ number_format($comboMinRenewal, 0) }}/month</p>
+                                @if ($combo['minRenewal'] !== null && $combo['minRenewal'] > 0)
+                                    <p class="pdp-family-renewal">{{ __('product.family.subscribe_from', ['price' => $currencySymbol . number_format($combo['minRenewal'], 0)]) }}</p>
                                 @endif
-                                <a class="pdp-family-link" href="{{ route('product.show', $comboPack->slug) }}">Explore combo <span aria-hidden="true">→</span></a>
-                                <button type="button" class="pdp-family-cart" data-family-add-btn {{ $comboIsAvailable ? '' : 'disabled' }}>
-                                    {{ $comboIsAvailable ? 'Add to cart +' : 'Out of Stock' }}
+                                <a class="pdp-family-link" href="{{ route('product.show', $comboPack->slug) }}">{{ __('product.family.explore_combo') }} <span aria-hidden="true">→</span></a>
+                                <button type="button" class="pdp-family-cart" data-family-add-btn {{ $combo['isAvailable'] ? '' : 'disabled' }}>
+                                    {{ $combo['isAvailable'] ? __('product.purchase.add_to_cart_plus') : __('product.variants.out_of_stock_title') }}
                                 </button>
                             </div>
                         </article>
                     @empty
                         <article class="pdp-family-card pdp-family-combo-card">
                             <div class="pdp-family-card-copy">
-                                <h3>No combo packs available yet</h3>
-                                <p>Check back soon for new NutriBuddy bundle packs.</p>
-                                <a class="pdp-family-link" href="{{ route('product', ['type' => 'combos']) }}">Explore products <span aria-hidden="true">→</span></a>
+                                <h3>{{ __('product.family.empty_combos_title') }}</h3>
+                                <p>{{ __('product.family.empty_combos_subtitle', ['brand' => config('app.name', 'NutriBuddy')]) }}</p>
+                                <a class="pdp-family-link" href="{{ route('product', ['type' => 'combos']) }}">{{ __('product.family.explore_products') }} <span aria-hidden="true">→</span></a>
                             </div>
                         </article>
                     @endforelse
                 </div>
                 <div class="pdp-family-carousel-footer">
                     <div class="pdp-family-arrows">
-                        <button type="button" data-family-move="-1" aria-label="Previous combo pack">‹</button>
-                        <button type="button" data-family-move="1" aria-label="Next combo pack">›</button>
+                        <button type="button" data-family-move="-1" aria-label="{{ __('product.family.prev_combo') }}">‹</button>
+                        <button type="button" data-family-move="1" aria-label="{{ __('product.family.next_combo') }}">›</button>
                     </div>
                 </div>
             </div>
         </div>
     </section>
+    @endif
 
+    @if ($subscriptionData['hasPlans'])
     <section class="pdp-subscribe-story" aria-labelledby="pdp-subscribe-story-title">
-        <p class="pdp-subscribe-story-eyebrow">SUBSCRIBE &amp; SAVE</p>
-        <h2 id="pdp-subscribe-story-title">Never run out. <em>Save from month two.</em></h2>
+        <p class="pdp-subscribe-story-eyebrow">{{ __('product.subscribe_story.eyebrow') }}</p>
+        <h2 id="pdp-subscribe-story-title">{!! \App\Support\HtmlSanitizer::clean(__('product.subscribe_story.title')) !!}</h2>
 
         <div class="pdp-subscribe-story-steps">
             <article>
                 <span>1</span>
-                <h3>Pick your plan</h3>
-                <p>Choose 2, 3 or 4 monthly deliveries of Brain Booster.</p>
+                <h3>{{ __('product.subscribe_story.step_1_title') }}</h3>
+                <p>{{ __('product.subscribe_story.step_1_body', ['durations' => $subscriptionData['durationsFormatted'], 'product' => $product->name]) }}</p>
             </article>
             <article>
                 <span>2</span>
-                <h3>See every payment</h3>
-                <p>Pay ₹649 today. Your selected lower price starts in month two.</p>
+                <h3>{{ __('product.subscribe_story.step_2_title') }}</h3>
+                <p>{{ __('product.subscribe_story.step_2_body', ['amount' => $currencySymbol . number_format($subscriptionData['lowestPlanMonth1Price'], 0)]) }}</p>
             </article>
             <article>
                 <span>3</span>
-                <h3>Stay in control</h3>
-                <p>Pause or cancel future deliveries. No full-plan payment upfront.</p>
+                <h3>{{ __('product.subscribe_story.step_3_title') }}</h3>
+                <p>{{ __('product.subscribe_story.step_3_body') }}</p>
             </article>
         </div>
 
         <a class="pdp-subscribe-story-cta" href="#pdp-purchase-options" data-pdp-subscribe-cta>
-            Choose my plan <span aria-hidden="true">→</span>
+            {{ __('product.subscribe_story.cta') }} <span aria-hidden="true">→</span>
         </a>
     </section>
+    @endif
 
-       @include('partials.parent-reviews')
+    @include('partials.parent-reviews')
 
     @include('frontend.storefront.products.partials.leave-review')
 
-    <!-- ══════════════════════════════════════════
-                                                     FAQ
-                                                ══════════════════════════════════════════ -->
     @include('partials.faq-section', [
         'faqs' => $product->faqs,
         'faqTitle' => $product->faq_title,
     ])
 
     <div class="newsletter reveal">
-        <span class="sec-eye">Stay in the Loop</span>
-        <h2 class="sec-title">Wellness Tips for Your Little Ones</h2>
-        <p class="nl-sub">Join 25,000+ parents getting Ayurvedic parenting tips, exclusive discounts & early product access
-            every week.</p>
+        <span class="sec-eye">{{ __('product.newsletter.eyebrow') }}</span>
+        <h2 class="sec-title">{{ __('product.newsletter.title') }}</h2>
+        <p class="nl-sub">{{ __('product.newsletter.subtitle') }}</p>
         <form class="nl-form newsletterSubscribeForm" action="{{ route('newsletter.subscribe') }}" method="POST">
             @csrf
             <input type="hidden" name="source" value="newsletter_block">
-            <input class="nl-input" type="email" name="email" maxlength="50" placeholder="Enter your email address"
+            <input class="nl-input" type="email" name="email" maxlength="50" placeholder="{{ __('product.newsletter.placeholder') }}"
                 required>
-            <button class="hbtn hbtn-main" type="submit" style="padding:13px 28px;font-size:.9rem">Subscribe</button>
+            <button class="hbtn hbtn-main" type="submit" style="padding:13px 28px;font-size:.9rem">{{ __('product.newsletter.cta') }}</button>
             <div class="newsletterSubscribeMessage"
                 style="display:none;width:100%;margin-top:8px;font-size:.82rem;font-weight:800;text-align:center;"></div>
         </form>
@@ -1873,76 +1667,29 @@
 
     <div class="pdp-sticky-purchase" data-pdp-sticky-purchase aria-hidden="true">
         <div class="pdp-sticky-product">
-            <img src="{{ $mainGalleryImageUrl }}" alt="">
+            <img src="{{ $mainGalleryImageUrl }}" alt="{{ $product->name }}">
             <span>
-                <b>{{ $isBrainBoosterProduct ? 'Brain Booster Gummies' : $product->name }}</b>
-                <small>{{ $isBrainBoosterProduct ? 'Red grape · 30 gummies · Ages 4+' : collect([$defFlavour, $defPack, $defAge])->filter()->implode(' · ') }}</small>
+                <b>{{ $product->name }}</b>
+                <small>{{ collect([$defFlavour, $defPack, $defAge])->filter()->implode(' · ') }}</small>
             </span>
         </div>
         <div class="pdp-sticky-price">
-            <b id="pdpStickyPrice">₹{{ number_format($initialPrice, 0) }}</b>
-            <small data-pdp-sticky-purchase-type>One-time purchase</small>
+            <b id="pdpStickyPrice">{{ $currencySymbol }}{{ number_format($initialPrice, 0) }}</b>
+            <small data-pdp-sticky-purchase-type>{{ __('product.purchase.one_time') }}</small>
         </div>
-        <button type="button" class="pdp-sticky-action pdp-sticky-cart" data-pdp-sticky-action="cart">
-            Add to Cart
+        <button type="button" class="pdp-sticky-action pdp-sticky-cart" data-pdp-sticky-action="cart" {{ $initialAvailable ? '' : 'disabled' }}>
+            {{ __('product.purchase.add_to_cart') }}
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
         </button>
-        <button type="button" class="pdp-sticky-action pdp-sticky-buy" data-pdp-sticky-action="buy">
-            Buy Now
+        <button type="button" class="pdp-sticky-action pdp-sticky-buy" data-pdp-sticky-action="buy" {{ $initialAvailable ? '' : 'disabled' }}>
+            {{ __('product.purchase.buy_now') }}
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </button>
     </div>
 @endsection
+
 @push('scripts')
-
-    @php
-
-        $pdpLiveStock = $product->liveSellableStock($defVariant);
-        $pdpIsAvailable = $product->isAvailableForPurchase($defVariant);
-
-        $nbPdpConfig = [
-
-            'enabled' => true,
-
-            'productId' => (string) $product->id,
-
-            'selectedVariantId' => (string) ($defVariant?->id ?? ''),
-
-            'simpleAvailable' => $pdpIsAvailable,
-
-            'simpleStock' => $pdpLiveStock,
-
-            'variants' => $frontendVariants,
-
-            'subscriptionPlans' => $subscriptionPlansList,
-
-            'subscribeCheckoutUrl' => route('subscribe.checkout'),
-
-            'selectedAttributes' => $initialSelectedAttributes,
-
-            'isLoggedIn' => auth()->check(),
-
-            'checkoutUrl' => route('checkout.index'),
-
-            'fallbackCartMeta' => [
-
-                'product_name' => $product->name,
-
-                'variant_name' => '',
-
-                'image' => $mainGalleryImageUrl,
-
-                'unit_price' => (float) $initialPrice,
-
-                'product_url' => request()->path(),
-
-            ],
-
-        ];
-
-    @endphp
-
-    <script id="nbPdpConfig" type="application/json">@json($nbPdpConfig)</script>
+    <script id="nbPdpConfig" type="application/json">@json($pdpJsConfig)</script>
 
     <script>
 
@@ -2362,5 +2109,98 @@
         });
 
     </script>
+ <script>
+document.addEventListener('DOMContentLoaded', function () {
+    const gallery = document.querySelector('.pdp-gallery');
+    const mainWrap = gallery && gallery.querySelector('.main-img-wrap');
+    const row = gallery && gallery.querySelector('.thumb-row');
+    if (!gallery || !mainWrap || !row) return;
+
+    const mq = window.matchMedia('(max-width: 768px)');
+    const isVertical = () => !mq.matches;
+
+    // 1) Build wrapper + arrows (once)
+    let prev, next;
+    if (!row.parentElement.classList.contains('pdp-thumbs-slider')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'pdp-thumbs-slider';
+        const chevron = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
+        const makeArrow = (dir, label) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'pdp-thumb-arrow';
+            b.dataset.dir = dir;
+            b.setAttribute('aria-label', label);
+            b.innerHTML = chevron;
+            return b;
+        };
+        prev = makeArrow('prev', 'Scroll thumbnails back');
+        next = makeArrow('next', 'Scroll thumbnails forward');
+        row.parentNode.insertBefore(wrap, row);
+        wrap.append(prev, row, next);
+    }
+    const wrapper = row.parentElement;
+
+    // 2) Force the thumbnail column to match the main image height exactly
+    function syncHeight() {
+        if (!isVertical()) {
+            wrapper.style.height = '';
+            row.style.maxHeight = '';
+            return;
+        }
+        const h = mainWrap.getBoundingClientRect().height;
+        if (h > 0) {
+            wrapper.style.height = h + 'px';
+            wrapper.style.maxHeight = h + 'px';
+        }
+        update();
+    }
+
+    function update() {
+        const vertical = isVertical();
+        const max = vertical ? row.scrollHeight - row.clientHeight : row.scrollWidth - row.clientWidth;
+        const pos = vertical ? row.scrollTop : row.scrollLeft;
+        const overflow = max > 2;
+        prev.hidden = next.hidden = !overflow;
+        prev.disabled = pos <= 2;
+        next.disabled = pos >= max - 2;
+    }
+
+    function scrollRow(dir) {
+        const first = row.querySelector('.thumb');
+        const size = first ? (isVertical() ? first.offsetHeight : first.offsetWidth) + 10 : 100;
+        const amount = size * 3 * dir;
+        row.scrollBy(isVertical() ? { top: amount, behavior: 'smooth' } : { left: amount, behavior: 'smooth' });
+    }
+
+    prev.addEventListener('click', () => scrollRow(-1));
+    next.addEventListener('click', () => scrollRow(1));
+    row.addEventListener('scroll', () => requestAnimationFrame(update), { passive: true });
+
+    // 3) Keep the active thumbnail in view (works with changePdpImage and the ‹ › buttons)
+    function revealActive() {
+        const active = row.querySelector('.thumb.active');
+        if (!active) return;
+        const r = row.getBoundingClientRect();
+        const a = active.getBoundingClientRect();
+        if (isVertical()) {
+            if (a.top < r.top) row.scrollBy({ top: a.top - r.top - 4, behavior: 'smooth' });
+            else if (a.bottom > r.bottom) row.scrollBy({ top: a.bottom - r.bottom + 4, behavior: 'smooth' });
+        } else {
+            if (a.left < r.left) row.scrollBy({ left: a.left - r.left - 4, behavior: 'smooth' });
+            else if (a.right > r.right) row.scrollBy({ left: a.right - r.right + 4, behavior: 'smooth' });
+        }
+    }
+    new MutationObserver(revealActive).observe(row, { attributes: true, attributeFilter: ['class'], subtree: true });
+
+    // 4) Re-sync on any size change
+    if (window.ResizeObserver) new ResizeObserver(syncHeight).observe(mainWrap);
+    window.addEventListener('resize', syncHeight);
+    mq.addEventListener('change', syncHeight);
+    window.addEventListener('load', syncHeight);
+    row.querySelectorAll('img').forEach(img => img.addEventListener('load', update, { once: true }));
+    syncHeight();
+});
+</script>
 
 @endpush

@@ -603,6 +603,22 @@
         @include('components.login-modal')
     @endguest
 
+    @php
+        $nbStorefrontConfig = [
+            'cartUrl' => route('user.cart.store'),
+            'cartIndexUrl' => route('user.cart.index'),
+            'cartItemBaseUrl' => url('/user/cart/items'),
+            'checkoutUrl' => route('checkout.index'),
+            'productListUrl' => route('product'),
+            'pincodeCheckUrl' => route('storefront.pincode.check'),
+            'defaultProductImage' => \App\Models\Product::resolveImageUrl(null, (string) config('storefront.default_product_image', 'img/product2.png')) ?: asset((string) config('storefront.default_product_image', 'img/product2.png')),
+            'currencySymbol' => (string) config('storefront.currency_symbol', '₹'),
+            'currencyLocale' => (string) config('storefront.currency_locale', 'en-IN'),
+            'pincodeInvalid' => __('product.offers.pincode_invalid'),
+            'cartLoadFailed' => __('product.purchase.cart_load_failed'),
+        ];
+    @endphp
+    <script id="nbStorefrontConfig" type="application/json">@json($nbStorefrontConfig)</script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" integrity="sha512-7eHRwcbYkK4d9g/6tD/mhkf++eoTHwpNM9woBxtPUBWm67zeAfFC+HrdoE2GanKeocly/VxeLvIqwvCdk7qScg==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" integrity="sha512-onMTRKJBKz8M1TnqqDuGBlowlH0ohFzMXYRNebz+yOcc5TQr/zAKsthzhuv0hiyUKEiQEQXEynnXCvNTOk50dg==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
     <script src="{{ asset('assets/js/frontendscript.js') }}?v={{ filemtime(public_path('assets/js/frontendscript.js')) }}"
