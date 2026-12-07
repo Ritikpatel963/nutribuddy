@@ -91,14 +91,14 @@
 
             {{-- Pending review or quarterly check-in due strip (shown only when applicable) --}}
             @if(!empty($reviewPending))
-                <div class="alert alert-info mb-3" role="status" style="border-radius: 14px; font-size: 13px;">
-                    <strong>Next month / updated diet chart is under nutritionist review.</strong> You can keep following your active plan below until it is approved.
+                <div class="nutri-status-banner nutri-status-banner--info" role="status">
+                    <span><strong>Next month / updated diet chart is under nutritionist review.</strong> You can keep following your active plan below until it is approved.</span>
                 </div>
             @endif
             @if(!empty($checkInDue) && isset($child))
-                <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3" role="status" style="border-radius: 14px; font-size: 13px;">
+                <div class="nutri-status-banner nutri-status-banner--warning" role="status">
                     <span><strong>Quarterly Check-in due:</strong> It has been 3 months since {{ $child->name }}'s last measurement update.</span>
-                    <a href="{{ route('check-in', ['child_id' => $child->id]) }}" class="btn btn-sm btn-primary" style="border-radius: 999px;">Update Check-in →</a>
+                    <a href="{{ route('check-in', ['child_id' => $child->id]) }}" class="nutri-status-banner__cta">Update Check-in →</a>
                 </div>
             @endif
 
