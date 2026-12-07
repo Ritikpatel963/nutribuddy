@@ -26,7 +26,7 @@
                 'price' => $variant->price,
                 'compare_at_price' => $variant->compare_at_price,
                 'cost_price' => $variant->cost_price,
-                'stock_qty' => $variant->inventory?->stock_qty ?? 0,
+                'stock_qty' => $variant->combined_batch_stock,
                 'active_batches_count' => $variant->active_batches_count,
                 'track_stock' => $variant->inventory?->track_stock ?? true,
                 'is_in_stock' => $variant->inventory?->is_in_stock ?? true,
@@ -596,8 +596,6 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Combined Batch Stock (Read-Only)</label>
-                            <input type="hidden" name="variations[${index}][track_stock]" value="1">
-                            <input type="hidden" name="variations[${index}][is_in_stock]" value="${Number(stockQty) > 0 ? 1 : 0}">
                             <div class="form-control bg-light d-flex justify-content-between align-items-center">
                                 <strong>${escapeHtml(stockQty)} units</strong>
                                 <span class="badge bg-info-focus text-info-main">${escapeHtml(activeBatchesCount)} active batch(es)</span>
@@ -607,7 +605,6 @@
                             <label class="form-label fw-bold">Variation Settings</label>
                             <div class="wc-checkbox-grid">
                                 <input type="hidden" name="variations[${index}][track_stock]" value="1">
-                                <input type="hidden" name="variations[${index}][is_in_stock]" value="1">
                                 <input type="hidden" name="variations[${index}][is_active]" value="0">
                                 <input type="hidden" class="variation-default-hidden" name="variations[${index}][is_default]" value="${variation.is_default ? 1 : 0}">
                                 <label>

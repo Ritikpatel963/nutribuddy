@@ -20,7 +20,7 @@
                 $step3 = in_array($order->status, ["shipped", "delivered", "returned"]);
                 $step4 = in_array($order->status, ["delivered", "returned"]);
                 $isCancelled = $order->status === "cancelled";
-                $activeReturnStatuses = ["pending", "approved", "completed"];
+                $activeReturnStatuses = \App\Support\OrderFlow::ACTIVE_RETURN_STATUSES;
                 $returnableItems = $order->items->map(function ($item) use ($activeReturnStatuses) {
                     $alreadyRequested = $item->returnItems
                         ->filter(fn ($returnItem) => in_array($returnItem->returnRequest?->status, $activeReturnStatuses, true))

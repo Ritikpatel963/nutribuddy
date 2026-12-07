@@ -148,27 +148,24 @@
                                 ->filter(fn($v) => $v->is_active && !empty($v->attributes))
                                 ->values();
 
-                            $selectedVariant =
-                                $activeVariants->firstWhere('is_default', true) ?: $activeVariants->first();
-
-                            $stockQty = (int) ($selectedVariant?->inventory?->stock_qty ?? 0);
-                            $trackStock = (bool) ($selectedVariant?->inventory?->track_stock ?? false);
-                            $isAvailable =
-                                !$trackStock || (($selectedVariant?->inventory?->is_in_stock ?? true) && $stockQty > 0);
+                            $selectedVariant = $product->resolveDefaultActiveVariant();
+                            $liveStock = $product->liveSellableStock($selectedVariant);
+                            $stockQty = (int) ($liveStock ?? 0);
+                            $trackStock = $liveStock !== null;
+                            $isAvailable = $product->isAvailableForPurchase($selectedVariant);
 
                             $frontendVariants = $activeVariants
                                 ->map(function ($v) {
-                                    $sq = (int) ($v->inventory?->stock_qty ?? 0);
-                                    $ts = (bool) ($v->inventory?->track_stock ?? false);
+                                    $vLive = $v->liveSellableStock();
                                     return [
                                         'id' => $v->id,
                                         'name' => $v->name,
                                         'attributes' => $v->attributes ?? [],
                                         'price' => (float) $v->display_price,
                                         'compare_price' => (float) ($v->display_compare_price ?? 0),
-                                        'stock_qty' => $sq,
-                                        'track_stock' => $ts,
-                                        'available' => !$ts || (($v->inventory?->is_in_stock ?? true) && $sq > 0),
+                                        'stock_qty' => (int) ($vLive ?? 0),
+                                        'track_stock' => $vLive !== null,
+                                        'available' => $v->isAvailableForPurchase(),
                                     ];
                                 })
                                 ->values()

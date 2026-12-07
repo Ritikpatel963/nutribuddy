@@ -19,8 +19,10 @@ class ProductPreviewController extends Controller
             'category',
             'taxRate',
             'images',
-            'variants.inventory',
+            'inventory',
+            'variants' => fn ($q) => $q->withLiveStock(),
             'variants.product.taxRate',
+            'comboItems.childVariant' => fn ($q) => $q->withLiveStock(),
             'reviews.user',
             'ingredients' => fn ($query) => $query
                 ->where('is_active', true)
@@ -34,7 +36,8 @@ class ProductPreviewController extends Controller
         $relatedProducts = Product::where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->where('is_active', true)
-            ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
+            ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.product.taxRate'])
+            ->withLiveStock()
             ->limit(8)
             ->get();
 
@@ -42,7 +45,8 @@ class ProductPreviewController extends Controller
             $fallbackProducts = Product::where('id', '!=', $product->id)
                 ->where('is_active', true)
                 ->whereNotIn('id', $relatedProducts->pluck('id'))
-                ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.inventory', 'variants.product.taxRate'])
+                ->with(['primaryImage', 'category', 'images', 'reviews', 'taxRate', 'variants.product.taxRate'])
+                ->withLiveStock()
                 ->limit(8 - $relatedProducts->count())
                 ->get();
 
@@ -56,11 +60,11 @@ class ProductPreviewController extends Controller
 
         $status = $product->is_active ? 'Live' : 'Inactive: customers cannot see this page yet';
         $banner = '<div style="position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#1f2a44;color:#fff;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.25)">'
-            . 'PREVIEW (admin only) &middot; ' . e($product->name) . ' &middot; ' . e($status)
-            . ' &middot; shows saved data, save your edits first</div><div style="height:34px"></div>';
+            .'PREVIEW (admin only) &middot; '.e($product->name).' &middot; '.e($status)
+            .' &middot; shows saved data, save your edits first</div><div style="height:34px"></div>';
 
-        $withBanner = preg_replace('/<body([^>]*)>/i', '<body$1>' . $banner, $html, 1, $count);
-        $html = $count > 0 ? $withBanner : $banner . $html;
+        $withBanner = preg_replace('/<body([^>]*)>/i', '<body$1>'.$banner, $html, 1, $count);
+        $html = $count > 0 ? $withBanner : $banner.$html;
         $html = preg_replace('/<\/head>/i', '<meta name="robots" content="noindex, nofollow"></head>', $html, 1);
 
         return response($html)

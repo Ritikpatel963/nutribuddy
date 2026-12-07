@@ -25,7 +25,7 @@ class OrderReturnAdminService
                 return $orderReturn;
             }
 
-            if ($orderReturn->status === 'approved') {
+            if (in_array($orderReturn->status, ['approved', 'pickup_scheduled', 'pickup_done', 'in_transit', 'product_received'], true)) {
                 $order->update(['admin_note' => $data['admin_note'] ?? $order->admin_note]);
             }
 
@@ -63,7 +63,7 @@ class OrderReturnAdminService
                 if ($isFullyReturned && $latestPayment && $order->payment_method === 'cod') {
                     $latestPayment->update([
                         'status' => 'refunded',
-                        'notes' => trim(($latestPayment->notes ?? '') . ' | Return completed and refund processed'),
+                        'notes' => trim(($latestPayment->notes ?? '').' | Return completed and refund processed'),
                     ]);
                 }
 

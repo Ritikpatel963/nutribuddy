@@ -290,7 +290,7 @@ class CodFeeOnlineSwitchCheckoutTest extends TestCase
         $withFee = $this->place('cod');
         $this->get(route('user.orders.invoice-page', $withFee))
             ->assertOk()
-          ->assertSee('COD Fee');
+            ->assertSee('COD Fee');
 
         // An order stored before this change (no keys in the snapshot) renders without the rows.
         $snapshot = $withFee->pricing_snapshot;
@@ -300,5 +300,28 @@ class CodFeeOnlineSwitchCheckoutTest extends TestCase
         $this->get(route('user.orders.invoice-page', $withFee))
             ->assertOk()
             ->assertDontSee('COD Fee (non-taxable)');
+    }
+
+    public function test_cod_fee_threshold_and_percentage_online_switch_discount_flow(): void
+    {
+        Setting::set('cod_fee_threshold', 1000);
+        Setting::set('online_switch_discount_type', 'percentage');
+        Setting::set('online_switch_discount_amount', 10);
+
+        // Cart base total is 1280 > threshold 1000 -> COD fee is waived (0), COD selected flag set.
+        $cod = $this->summary('cod');
+        $this->assertEquals(0.0, $cod['pricing']['cod_fee']);
+        $this->assertEquals(0.0, $cod['pricing']['cod_fee_tax']);
+        $this->assertEquals(self::BASE_TOTAL, $cod['pricing']['grand_total']);
+
+        // Switching to online payment applies 10% of 1280 = 128 discount -> 1152 total.
+        $online = $this->summary('cashfree');
+        $this->assertEquals(128.0, $online['pricing']['online_switch_discount']);
+        $this->assertEquals(1152.0, $online['pricing']['grand_total']);
+
+        $order = $this->place('cashfree');
+        $this->assertEquals(1152.0, (float) $order->grand_total);
+        $this->assertEquals(128.0, (float) data_get($order->pricing_snapshot, 'online_switch_discount'));
+        $this->assertEquals(0.0, (float) data_get($order->pricing_snapshot, 'cod_fee_tax'));
     }
 }

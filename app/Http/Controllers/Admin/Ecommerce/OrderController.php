@@ -22,25 +22,35 @@ class OrderController extends Controller
 {
     public function index(Request $request): View
     {
-        $status = $request->string('status')->toString();
+        $status = trim($request->string('status')->toString());
+        $paymentStatus = trim($request->string('payment_status')->toString());
+        $search = trim($request->string('search')->toString());
         $fromDate = $request->input('from_date');
         $toDate = $request->input('to_date');
 
-        $orders = Order::with(['user', 'coupon', 'items.product', 'items.productVariant', 'payments'])
+        $query = Order::with(['user:id,name,email', 'coupon:id,code', 'items.product:id,name,flavor,pack_size', 'items.productVariant:id,name'])
             ->withCount('items')
-            ->when($status, fn ($query) => $query->where('status', $status))
-            ->when($fromDate, fn ($query) => $query->whereDate('created_at', '>=', $fromDate))
-            ->when($toDate, fn ($query) => $query->whereDate('created_at', '<=', $toDate))
-            ->latest()
-            ->paginate(20)
-            ->withQueryString();
+            ->latest();
+
+        $this->applyFilters($query, $request);
+
+        $orders = $query->paginate(20)->withQueryString();
+
+        $statusCounts = Order::query()
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
 
         return view('admin.ecommerce.orders.index', [
             'orders' => $orders,
             'statuses' => OrderFlow::ORDER_STATUSES,
             'paymentStatuses' => OrderFlow::PAYMENT_STATUSES,
             'fulfillmentStatuses' => OrderFlow::FULFILLMENT_STATUSES,
+            'statusCounts' => $statusCounts,
+            'totalOrdersCount' => (int) $statusCounts->sum(),
             'selectedStatus' => $status,
+            'selectedPaymentStatus' => $paymentStatus,
+            'search' => $search,
             'fromDate' => $fromDate,
             'toDate' => $toDate,
         ]);
@@ -48,17 +58,16 @@ class OrderController extends Controller
 
     public function export(Request $request): BinaryFileResponse
     {
-        $status = $request->string('status')->toString();
+        $status = trim($request->string('status')->toString());
         $fromDate = $request->input('from_date');
         $toDate = $request->input('to_date');
 
         $ordersQuery = Order::query()
             ->with(['items.product:id,name', 'items.productVariant:id,name'])
             ->withCount('items')
-            ->when($status, fn ($query) => $query->where('status', $status))
-            ->when($fromDate, fn ($query) => $query->whereDate('created_at', '>=', $fromDate))
-            ->when($toDate, fn ($query) => $query->whereDate('created_at', '<=', $toDate))
             ->latest();
+
+        $this->applyFilters($ordersQuery, $request);
 
         $filename = 'orders-export-'.now()->format('Y-m-d-His').'.xlsx';
 
@@ -69,9 +78,36 @@ class OrderController extends Controller
         ]), $filename);
     }
 
+    private function applyFilters($query, Request $request): void
+    {
+        $status = trim($request->string('status')->toString());
+        $paymentStatus = trim($request->string('payment_status')->toString());
+        $paymentMethod = trim($request->string('payment_method')->toString());
+        $search = trim($request->string('search')->toString());
+        $fromDate = $request->input('from_date');
+        $toDate = $request->input('to_date');
+
+        $query
+            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            ->when($paymentStatus !== '', fn ($q) => $q->where('payment_status', $paymentStatus))
+            ->when($paymentMethod !== '', fn ($q) => $q->where('payment_method', $paymentMethod))
+            ->when($fromDate, fn ($q) => $q->whereDate('created_at', '>=', $fromDate))
+            ->when($toDate, fn ($q) => $q->whereDate('created_at', '<=', $toDate))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(function ($sub) use ($like) {
+                    $sub->where('order_number', 'like', $like)
+                        ->orWhere('customer_name', 'like', $like)
+                        ->orWhere('customer_phone', 'like', $like)
+                        ->orWhere('customer_email', 'like', $like)
+                        ->orWhere('awb_code', 'like', $like);
+                });
+            });
+    }
+
     public function show(Order $order, InventoryBatchService $batchService): View
     {
-        $order->load(['items.product', 'items.productVariant', 'payments', 'statusHistories.updatedBy', 'batchAllocations']);
+        $order->load(['user', 'coupon', 'returns', 'items.product', 'items.productVariant', 'payments', 'statusHistories.updatedBy', 'batchAllocations']);
 
         return view('admin.ecommerce.orders.show', [
             'order' => $order,

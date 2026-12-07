@@ -316,21 +316,39 @@
         const cashback = document.getElementById('pdpCashback');
 
         if (!variant) {
-            selectedVariantId = '';
             if (!pdpVariants.length) {
+                selectedVariantId = config.selectedVariantId || '';
+                const isSimpleAvailable = config.simpleAvailable !== false;
+                const simpleStockQty = Number(config.simpleStock ?? 99);
                 if (stockEl) {
-                    stockEl.textContent = 'Available';
-                    stockEl.classList.remove('out');
+                    stockEl.textContent = isSimpleAvailable ? 'Available' : 'Out of stock';
+                    stockEl.classList.toggle('out', !isSimpleAvailable);
                 }
-                if (addBtn) addBtn.disabled = false;
-                if (buyBtn) buyBtn.disabled = false;
+                if (isSimpleAvailable && config.simpleStock !== null && config.simpleStock !== undefined) {
+                    const qtyInput = document.getElementById('pdpQtyVal');
+                    if (qtyInput) {
+                        const maxStock = Math.max(1, simpleStockQty);
+                        qtyInput.max = maxStock;
+                        if (parseInt(qtyInput.value) > maxStock) {
+                            qtyInput.value = maxStock;
+                        }
+                    }
+                }
+                if (addBtn) {
+                    addBtn.disabled = !isSimpleAvailable;
+                    addBtn.textContent = isSimpleAvailable ? 'Add to Cart' : 'Out of Stock';
+                }
+                if (buyBtn) buyBtn.disabled = !isSimpleAvailable;
                 return;
             }
             if (stockEl) {
                 stockEl.textContent = 'Select available options';
                 stockEl.classList.add('out');
             }
-            if (addBtn) addBtn.disabled = true;
+            if (addBtn) {
+                addBtn.disabled = true;
+                addBtn.textContent = 'Add to Cart';
+            }
             if (buyBtn) buyBtn.disabled = true;
             return;
         }
@@ -378,7 +396,10 @@
                 stockEl.textContent = 'Out of stock';
             }
         }
-        if (addBtn) addBtn.disabled = !variant.available;
+        if (addBtn) {
+            addBtn.disabled = !variant.available;
+            addBtn.textContent = variant.available ? 'Add to Cart' : 'Out of Stock';
+        }
         if (buyBtn) buyBtn.disabled = !variant.available;
     }
 
@@ -2851,15 +2872,14 @@ window.addEventListener("DOMContentLoaded", () => {
             document.getElementById('coinDiscountVal').textContent = `− ₹${coinDiscount.toLocaleString('en-IN')}`;
         }
 
-        // R9: COD fee row (only when charged)
-        const codFeeTax = Number(pricing.cod_fee_tax || 0);
+        // R9: COD fee row (only when charged, non-taxable)
         const codFee = Number(pricing.cod_fee || 0);
         const codFeeRow = document.getElementById('codFeeRow');
         if (codFeeRow) {
             codFeeRow.style.display = codFee > 0 ? 'flex' : 'none';
             document.getElementById('codFeeVal').textContent = `+ ₹${codFee.toLocaleString('en-IN')}`;
-        const codFeeLabel = codFeeRow.querySelector('.pb-label');
-        if (codFeeLabel) codFeeLabel.textContent = codFeeTax > 0 ? 'COD Fee (incl. GST)' : 'COD Fee';
+            const codFeeLabel = codFeeRow.querySelector('.pb-label');
+            if (codFeeLabel) codFeeLabel.textContent = 'COD Fee';
         }
 
         // R10: online payment discount row (only when applied)

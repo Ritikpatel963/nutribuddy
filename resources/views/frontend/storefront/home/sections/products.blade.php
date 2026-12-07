@@ -58,21 +58,21 @@
                         }
                     }
 
-                    $selectedVariant = $activeVariants->firstWhere('is_default', true) ?: $activeVariants->first();
+                    $selectedVariant = $product->resolveDefaultActiveVariant();
                     $selectedAttributes = $selectedVariant?->attributes ?? [];
                     $selectedLabel = collect($selectedAttributes)
                         ->filter(fn($value) => trim((string) $value) !== '')
                         ->map(fn($value, $key) => $key . ': ' . $value)
                         ->implode(' / ');
-                    $stockQty = (int) ($selectedVariant?->inventory?->stock_qty ?? 0);
-                    $trackStock = (bool) ($selectedVariant?->inventory?->track_stock ?? false);
-                    $isAvailable = !$trackStock || (($selectedVariant?->inventory?->is_in_stock ?? true) && $stockQty > 0);
+                    $liveStock = $product->liveSellableStock($selectedVariant);
+                    $stockQty = (int) ($liveStock ?? 0);
+                    $trackStock = $liveStock !== null;
+                    $isAvailable = $product->isAvailableForPurchase($selectedVariant);
                     $hasVariantOptions = !empty($variantGroups) || !empty($variationLabels);
                     $showInlineVariants = false;
                     $frontendVariants = $activeVariants
                         ->map(function ($variant) {
-                            $stockQty = (int) ($variant->inventory?->stock_qty ?? 0);
-                            $trackStock = (bool) ($variant->inventory?->track_stock ?? false);
+                            $vLive = $variant->liveSellableStock();
 
                             return [
                                 'id' => $variant->id,
@@ -80,9 +80,9 @@
                                 'attributes' => $variant->attributes ?? [],
                                 'price' => (float) $variant->display_price,
                                 'compare_price' => (float) ($variant->display_compare_price ?? 0),
-                                'stock_qty' => $stockQty,
-                                'track_stock' => $trackStock,
-                                'available' => !$trackStock || (($variant->inventory?->is_in_stock ?? true) && $stockQty > 0),
+                                'stock_qty' => (int) ($vLive ?? 0),
+                                'track_stock' => $vLive !== null,
+                                'available' => $variant->isAvailableForPurchase(),
                             ];
                         })
                         ->values()
@@ -184,8 +184,9 @@
                                 @endif
                             </div>
                             <button class="btn-add badd-{{ $catSlug }}" data-id="{{ $product->id }}"
-                                data-variant-id="{{ $selectedVariant?->id }}">Add to Cart
-                                +</button>
+                                data-variant-id="{{ $selectedVariant?->id }}" @disabled(!$isAvailable)>
+                                {{ $isAvailable ? 'Add to Cart +' : 'Out of Stock' }}
+                            </button>
                         </div>
                     </div>
                 </div>

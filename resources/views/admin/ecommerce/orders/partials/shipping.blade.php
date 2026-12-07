@@ -19,14 +19,14 @@
     };
 @endphp
 
-<div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
+<div class="card border-0 radius-12">
+    <div class="card-header bg-base border-bottom py-16 px-24 d-flex justify-content-between align-items-center">
         <h5 class="card-title mb-0">Shipping (Shiprocket)</h5>
         @if ($order->shiprocket_status)
             <span class="badge bg-{{ $badge }}-100 text-{{ $badge }}-600">{{ $order->shiprocket_status }}</span>
         @endif
     </div>
-    <div class="card-body">
+    <div class="card-body p-24">
         <div class="row g-3 mb-3">
             <div class="col-md-4"><strong>Shiprocket order:</strong> {{ $order->shiprocket_order_id ?: 'Not sent yet' }}</div>
             <div class="col-md-4"><strong>Shipment:</strong> {{ $order->shiprocket_shipment_id ?: 'N/A' }}</div>

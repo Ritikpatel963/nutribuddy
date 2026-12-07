@@ -20,7 +20,8 @@ class ComboProductController extends Controller
     public function index(Request $request): View
     {
         $query = Product::where('is_combo', true)
-            ->with(['category', 'taxRate', 'variants.inventory', 'comboItems.childVariant.product', 'subscriptionPlans', 'images']);
+            ->with(['category', 'taxRate', 'comboItems.childVariant.product', 'subscriptionPlans', 'images'])
+            ->withLiveStock();
 
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
@@ -44,7 +45,7 @@ class ComboProductController extends Controller
         return view('admin.ecommerce.combos.create', [
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'taxRates' => TaxRate::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'rate']),
-            'availableVariants' => ProductVariant::with(['product:id,name', 'inventory:id,product_variant_id,stock_qty'])
+            'availableVariants' => ProductVariant::with(['product:id,name'])->withLiveStock()
                 ->where('is_active', true)
                 ->get(),
         ]);
@@ -69,13 +70,13 @@ class ComboProductController extends Controller
 
     public function edit(Product $product, ProductContentService $content): View
     {
-        $product->load(['comboItems.childVariant.product', 'comboItems.childVariant.inventory', 'subscriptionPlans', 'images']);
+        $product->load(['comboItems.childVariant.product', 'comboItems.childVariant' => fn ($q) => $q->withLiveStock(), 'subscriptionPlans', 'images']);
 
         return view('admin.ecommerce.combos.edit', [
             'product' => $product,
             'categories' => Category::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'taxRates' => TaxRate::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'rate']),
-            'availableVariants' => ProductVariant::with(['product:id,name', 'inventory:id,product_variant_id,stock_qty'])
+            'availableVariants' => ProductVariant::with(['product:id,name'])->withLiveStock()
                 ->where('is_active', true)
                 ->where('product_id', '!=', $product->id)
                 ->get(),
