@@ -52,12 +52,21 @@ Route::middleware('auth')->group(function () {
         Route::view('/orders', 'frontend.account.orders.index')->name('order');
         Route::get('/personal-info', [UserAddressController::class, 'index'])->name('personal-info');
         Route::get('/coupons', [UserCouponController::class, 'index'])->name('my-coupons');
-        Route::get('/subscriptions', function () {
+        Route::get('/subscriptions', function (\Illuminate\Http\Request $request) {
             $user          = auth()->user();
+            $children      = $user->children()->latest()->get();
             $subscriptions = $user->dietSubscriptions()->with('child', 'subscriptionPlan')->latest()->get();
             $gatewayStatuses = \App\Models\Subscription::where('user_id', $user->id)
                 ->pluck('status', 'cashfree_subscription_id')
                 ->all();
+            $plans = \App\Models\SubscriptionPlan::where('is_active', true)
+                ->get()
+                ->sortBy(fn ($p) => [\App\Support\PlanAccess::rank($p->slug), (float) $p->monthly_price, $p->id])
+                ->values();
+            $rawChildId = $request->query('child_id');
+            $selectedChildId = $rawChildId === 'new'
+                ? 'new'
+                : ($request->filled('child_id') ? $request->integer('child_id') : null);
 
             // Rule 5: find subscriptions where the child still needs to answer the questionnaire.
             $pendingQuestionnaires = $subscriptions
@@ -78,7 +87,7 @@ Route::middleware('auth')->group(function () {
                 ])
                 ->values();
 
-            return view('frontend.account.subscriptions', compact('subscriptions', 'pendingQuestionnaires', 'gatewayStatuses'));
+            return view('frontend.account.subscriptions', compact('subscriptions', 'pendingQuestionnaires', 'gatewayStatuses', 'plans', 'children', 'selectedChildId'));
         })->name('subscription');
         Route::view('/returns', 'frontend.account.returns.show')->name('user-return');
         Route::get('/dashboard', [UserDashboardController::class, 'index'])->name('userdashboard');
@@ -90,11 +99,20 @@ Route::middleware('auth')->group(function () {
         Route::get('/child-profile', [ChildProfileController::class, 'userPanelShow'])->name('child-profile');
         Route::get('/child-profile/create', [ChildProfileController::class, 'create'])->name('child-profile.create');
         Route::patch('/child-profile/{child}', [ChildProfileController::class, 'update'])->whereNumber('child')->name('child-profile.update');
-        Route::get('/growth-signal', function () {
-            $child = auth()->user()->children()->latest()->first();
-            $plan = $child?->assessments()->latest()->first()?->dietPlan;
+        Route::get('/growth-signal', function (\Illuminate\Http\Request $request, \App\Services\Nutrition\NutritionPageService $nutritionPages) {
+            $selection = $nutritionPages->resolveChildSelection((int) auth()->id(), $request->query('child_id'));
+            $children = $selection['children'];
+            $childPlanStatuses = $selection['statuses'];
+            $child = $selection['child'] ?? $children->first();
+            $plan = $child
+                ? \App\Models\Nutrition\DietPlan::whereHas('assessment', fn ($q) => $q->where('child_id', $child->id))
+                    ->where('status', 'active')
+                    ->where('review_status', 'approved')
+                    ->latest('id')
+                    ->first()
+                : null;
 
-            return view('frontend.nutrition.growth-signal', compact('child', 'plan'));
+            return view('frontend.nutrition.growth-signal', compact('child', 'children', 'childPlanStatuses', 'plan'));
         })->name('growth-signal');
         Route::get('/check-in', [ChildCheckInController::class, 'create'])->name('check-in');
         Route::get('/wallet', [UserWalletController::class, 'index'])->name('wallet');

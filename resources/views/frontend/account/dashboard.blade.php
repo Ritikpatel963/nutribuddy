@@ -259,7 +259,7 @@
               ? 'is-active'
               : ($dashboardLatestPlan ? 'is-pending' : 'is-choose');
           $dashDietCtaUrl = ($dashboardChild && ($dashboardDietPlan || $dashboardLatestPlan))
-              ? route('nutrition.index')
+              ? route('nutrition.child', $dashboardChild->id)
               : route('diet_chart') . '#pricing';
           $dashDietCtaLabel = ($dashboardChild && ($dashboardDietPlan || $dashboardLatestPlan))
               ? 'View diet chart'
@@ -270,6 +270,12 @@
       @endphp
 
       <!-- DIET & SUBSCRIPTIONS OVERVIEW ROW -->
+      @include('partials.user-child-switcher', [
+          'children' => $dashboardChildren ?? collect(),
+          'activeChild' => $dashboardChild ?? null,
+          'statuses' => $childPlanStatuses ?? [],
+          'routeBuilder' => fn ($option) => route('userdashboard', ['child_id' => $option->id]),
+      ])
       <div class="ud-wellness-sub-grid">
         <section class="ud-overview-diet-card" aria-label="Diet &amp; Nutrition">
           <div class="ud-overview-diet-copy">
@@ -450,6 +456,7 @@
 <script>
   (function () {
     const ordersUrl = @json(route('user.orders.index'));
+    const orderDetailPageTemplate = @json(route('user.orders.detail-page', ['order' => '__ORDER_ID__']));
 
     function money(value) {
       return `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -495,9 +502,10 @@
       const body = document.getElementById('udRecentOrdersBody');
       body.innerHTML = '';
       orders.slice(0, 4).forEach(o => {
+        const detailUrl = orderDetailPageTemplate.replace('__ORDER_ID__', o.id);
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><span class="order-id">${o.order_number}</span></td>
+          <td><a href="${detailUrl}" class="order-id">${o.order_number}</a></td>
           <td>${dateText(o.placed_at || o.created_at)}</td>
           <td><strong>${money(o.grand_total)}</strong></td>
           <td><span class="status-badge ${badgeClass(o.status)}">${String(o.status || '').toUpperCase()}</span></td>

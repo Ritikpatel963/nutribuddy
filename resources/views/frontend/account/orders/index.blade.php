@@ -196,11 +196,12 @@
                 mobile.innerHTML = '';
 
                 orders.forEach(order => {
+                    const detailUrl = apiConfig.detailPageUrlTemplate.replace('__ORDER_ID__', order.id);
                     const row = document.createElement('tr');
                     row.dataset.status = order.status;
                     row.innerHTML = `
                         <td>
-                            <span class="order-id">${order.order_number}</span>
+                            <a href="${detailUrl}" class="order-id">${order.order_number}</a>
                             <span class="order-product">${(order.items_count || 0)} item(s)</span>
                         </td>
                         <td>${dateText(order.placed_at || order.created_at)}</td>
@@ -216,7 +217,7 @@
                     card.innerHTML = `
                         <div class="m-card-top">
                             <div>
-                                <div class="m-id">${order.order_number}</div>
+                                <a href="${detailUrl}" class="m-id">${order.order_number}</a>
                                 <div class="m-date">${(order.items_count || 0)} item(s) · ${dateText(order.placed_at || order.created_at)}</div>
                             </div>
                             <span class="status-badge ${statusClass(order.status)}">${String(order.status || '').toUpperCase()}</span>

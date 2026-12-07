@@ -2,10 +2,13 @@
 
 namespace App\Services\Nutrition;
 
+use App\Models\DietSubscription;
 use App\Models\Nutrition\Child;
 use App\Models\Nutrition\ChildAssessment;
 use App\Models\Nutrition\ChildCheckIn;
 use App\Models\Nutrition\MealItemLog;
+use App\Models\Nutrition\QuestionnaireAnswer;
+use App\Support\PlanAccess;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +24,7 @@ class MealLoggingService
      */
     public function saveCheckIn(ChildAssessment $previousAssessment, array $data): ChildCheckIn
     {
-        return DB::transaction(function () use ($previousAssessment, $data): ChildCheckIn {
+        $checkIn = DB::transaction(function () use ($previousAssessment, $data): ChildCheckIn {
             $assessment = new ChildAssessment();
             $assessment->fill($previousAssessment->only([
                 'child_id',
@@ -51,6 +54,14 @@ class MealLoggingService
             $assessment->bmi = $heightM > 0 ? round($data['weight_kg'] / ($heightM * $heightM), 2) : null;
             $assessment->save();
 
+            foreach ($previousAssessment->answers()->get(['question_id', 'answer_value']) as $answer) {
+                QuestionnaireAnswer::create([
+                    'child_assessment_id' => $assessment->id,
+                    'question_id' => $answer->question_id,
+                    'answer_value' => $answer->answer_value,
+                ]);
+            }
+
             return ChildCheckIn::create([
                 'child_id' => $previousAssessment->child_id,
                 'child_assessment_id' => $assessment->id,
@@ -63,6 +74,20 @@ class MealLoggingService
                 'food_changes' => $data['food_changes'] ?? null,
             ]);
         });
+
+        $activeSubscription = DietSubscription::usable()
+            ->where('child_id', $previousAssessment->child_id)
+            ->where('payment_status', 'paid')
+            ->with('subscriptionPlan')
+            ->get()
+            ->sortByDesc(fn (DietSubscription $s) => PlanAccess::rank($s->subscriptionPlan?->slug))
+            ->first();
+
+        if ($activeSubscription) {
+            app(PostPaymentChartService::class)->generateIfReady($activeSubscription);
+        }
+
+        return $checkIn;
     }
 
     /**

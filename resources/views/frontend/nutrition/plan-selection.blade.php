@@ -211,6 +211,51 @@
 
 
 
+            @php
+                $pricingChildren = $children ?? collect();
+                $pricingChildActivePlans = $childActivePlans ?? [];
+                $firstUnsubscribedChild = $pricingChildren->first(fn ($c) => ! isset($pricingChildActivePlans[$c->id]));
+                $initialSiteChildTarget = $firstUnsubscribedChild
+                    ? (string) $firstUnsubscribedChild->id
+                    : ($pricingChildren->isNotEmpty() ? (string) $pricingChildren->first()->id : 'new');
+                $initialSiteActive = $initialSiteChildTarget !== 'new'
+                    ? ($pricingChildActivePlans[(int) $initialSiteChildTarget] ?? null)
+                    : null;
+                $initialSiteSlug = $initialSiteActive['slug'] ?? '';
+                $initialSiteRank = (int) ($initialSiteActive['rank'] ?? 0);
+                $initialSiteName = $initialSiteActive['name'] ?? '';
+            @endphp
+
+            @if($pricingChildren->isNotEmpty())
+                <div class="site-child-target-bar" id="siteChildTargetBar" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin:18px auto 12px;max-width:860px;">
+                    <span style="font-size:.82rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#64748b;">Select child:</span>
+                    @foreach($pricingChildren as $chOpt)
+                        @php $chInfo = $pricingChildActivePlans[$chOpt->id] ?? null; @endphp
+                        <button type="button"
+                                class="site-child-pill {{ (string) $initialSiteChildTarget === (string) $chOpt->id ? 'active' : '' }}"
+                                data-child-target="{{ $chOpt->id }}"
+                                data-active-slug="{{ $chInfo['slug'] ?? '' }}"
+                                data-active-rank="{{ $chInfo['rank'] ?? 0 }}"
+                                data-active-name="{{ $chInfo['name'] ?? '' }}"
+                                onclick="selectWebsiteChildTarget(this)"
+                                style="border:1.5px solid {{ (string) $initialSiteChildTarget === (string) $chOpt->id ? '#654da8' : '#dbe3ec' }};background:{{ (string) $initialSiteChildTarget === (string) $chOpt->id ? '#f3effc' : '#fff' }};color:{{ (string) $initialSiteChildTarget === (string) $chOpt->id ? '#4c358f' : '#334155' }};padding:8px 15px;border-radius:999px;font-weight:700;font-size:.86rem;cursor:pointer;">
+                            {{ $chOpt->name }}
+                            <span style="opacity:.75;font-weight:600;">({{ $chInfo ? $chInfo['name'] : 'No Plan' }})</span>
+                        </button>
+                    @endforeach
+                    <button type="button"
+                            class="site-child-pill is-new {{ $initialSiteChildTarget === 'new' ? 'active' : '' }}"
+                            data-child-target="new"
+                            data-active-slug=""
+                            data-active-rank="0"
+                            data-active-name=""
+                            onclick="selectWebsiteChildTarget(this)"
+                            style="border:1.5px dashed #654da8;background:#fff;color:#4c358f;padding:8px 15px;border-radius:999px;font-weight:700;font-size:.86rem;cursor:pointer;">
+                        + New Child
+                    </button>
+                </div>
+            @endif
+
             <div style="text-align: center; margin-bottom: 40px; margin-top: 20px;">
                 <div class="billing-toggle"
                     style="display: inline-flex; background: #f0f4f8; padding: 4px; border-radius: 30px;">
@@ -223,10 +268,19 @@
                 </div>
             </div>
 
-            <div class="plans">
+            <div class="plans" id="sitePlansGrid"
+                 data-initial-child-target="{{ $initialSiteChildTarget }}"
+                 data-initial-active-slug="{{ $initialSiteSlug }}"
+                 data-initial-active-rank="{{ $initialSiteRank }}"
+                 data-initial-active-name="{{ $initialSiteName }}">
                 <!-- Plan 1 -->
                 @if($basic)
-                    <div class="plan-card pc-1">
+                    @php
+                        $basicRank = \App\Support\PlanAccess::rank($basic->slug);
+                        $basicCurrent = $initialSiteSlug !== '' && $initialSiteSlug === strtolower($basic->slug);
+                        $basicIncluded = ! $basicCurrent && $initialSiteRank > 0 && $basicRank > 0 && $basicRank <= $initialSiteRank;
+                    @endphp
+                    <div class="plan-card pc-1" data-plan-slug="{{ $basic->slug }}" data-plan-name="{{ $basic->name }}" data-plan-rank="{{ $basicRank }}" data-btn-class="pb-1">
                         <div class="plan-icon">🥉</div>
                         <div class="plan-name">{{ $basic->name }}</div>
                         <div class="plan-price" data-monthly="{{ $basic->monthly_price }}"
@@ -237,14 +291,24 @@
                             <li><strong>12 Questions</strong> analyzed</li>
                             <li>Basic personalized diet chart</li>
                         </ul>
-                        <button class="plan-btn pb-1" onclick="startQuestionnaire('{{ $basic->slug }}')">Start
-                            {{ $basic->name }}</button>
+                        @if($basicCurrent)
+                            <button class="plan-btn pb-1" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Active Plan</button>
+                        @elseif($basicIncluded)
+                            <button class="plan-btn pb-1" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Included in {{ $initialSiteName }}</button>
+                        @else
+                            <button class="plan-btn pb-1" data-site-plan-cta onclick="startQuestionnaire('{{ $basic->slug }}')">{{ $initialSiteRank > 0 ? 'Upgrade to ' . $basic->name : 'Start ' . $basic->name }}</button>
+                        @endif
                     </div>
                 @endif
 
                 <!-- Plan 2 -->
                 @if($plus)
-                    <div class="plan-card pc-2 popular">
+                    @php
+                        $plusRank = \App\Support\PlanAccess::rank($plus->slug);
+                        $plusCurrent = $initialSiteSlug !== '' && $initialSiteSlug === strtolower($plus->slug);
+                        $plusIncluded = ! $plusCurrent && $initialSiteRank > 0 && $plusRank > 0 && $plusRank <= $initialSiteRank;
+                    @endphp
+                    <div class="plan-card pc-2 popular" data-plan-slug="{{ $plus->slug }}" data-plan-name="{{ $plus->name }}" data-plan-rank="{{ $plusRank }}" data-btn-class="pb-2">
                         <div class="popular-badge">⭐ POPULAR</div>
                         <div class="plan-icon">🥈</div>
                         <div class="plan-name">{{ $plus->name }}</div>
@@ -258,14 +322,24 @@
                             <li>Lifestyle tracking</li>
                             <li>Actual eating habits</li>
                         </ul>
-                        <button class="plan-btn pb-2" onclick="startQuestionnaire('{{ $plus->slug }}')">Start
-                            {{ $plus->name }}</button>
+                        @if($plusCurrent)
+                            <button class="plan-btn pb-2" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Active Plan</button>
+                        @elseif($plusIncluded)
+                            <button class="plan-btn pb-2" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Included in {{ $initialSiteName }}</button>
+                        @else
+                            <button class="plan-btn pb-2" data-site-plan-cta onclick="startQuestionnaire('{{ $plus->slug }}')">{{ $initialSiteRank > 0 ? 'Upgrade to ' . $plus->name : 'Start ' . $plus->name }}</button>
+                        @endif
                     </div>
                 @endif
 
                 <!-- Plan 3 -->
                 @if($pro)
-                    <div class="plan-card pc-3">
+                    @php
+                        $proRank = \App\Support\PlanAccess::rank($pro->slug);
+                        $proCurrent = $initialSiteSlug !== '' && $initialSiteSlug === strtolower($pro->slug);
+                        $proIncluded = ! $proCurrent && $initialSiteRank > 0 && $proRank > 0 && $proRank <= $initialSiteRank;
+                    @endphp
+                    <div class="plan-card pc-3" data-plan-slug="{{ $pro->slug }}" data-plan-name="{{ $pro->name }}" data-plan-rank="{{ $proRank }}" data-btn-class="pb-3">
                         <div class="plan-icon">🥇</div>
                         <div class="plan-name">{{ $pro->name }}</div>
                         <div class="plan-price" data-monthly="{{ $pro->monthly_price }}"
@@ -280,14 +354,24 @@
                             <li>Gut & digestion check</li>
                             <li>Deficiency screening</li>
                         </ul>
-                        <button class="plan-btn pb-3" onclick="startQuestionnaire('{{ $pro->slug }}')">Start
-                            {{ $pro->name }}</button>
+                        @if($proCurrent)
+                            <button class="plan-btn pb-3" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Active Plan</button>
+                        @elseif($proIncluded)
+                            <button class="plan-btn pb-3" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Included in {{ $initialSiteName }}</button>
+                        @else
+                            <button class="plan-btn pb-3" data-site-plan-cta onclick="startQuestionnaire('{{ $pro->slug }}')">{{ $initialSiteRank > 0 ? 'Upgrade to ' . $pro->name : 'Start ' . $pro->name }}</button>
+                        @endif
                     </div>
                 @endif
 
                 <!-- Plan 4 -->
                 @if($premium)
-                    <div class="plan-card pc-4">
+                    @php
+                        $premiumRank = \App\Support\PlanAccess::rank($premium->slug);
+                        $premiumCurrent = $initialSiteSlug !== '' && $initialSiteSlug === strtolower($premium->slug);
+                        $premiumIncluded = ! $premiumCurrent && $initialSiteRank > 0 && $premiumRank > 0 && $premiumRank <= $initialSiteRank;
+                    @endphp
+                    <div class="plan-card pc-4" data-plan-slug="{{ $premium->slug }}" data-plan-name="{{ $premium->name }}" data-plan-rank="{{ $premiumRank }}" data-btn-class="pb-4">
                         <div class="plan-icon">🏆</div>
                         <div class="plan-name">{{ $premium->name }}</div>
                         <div class="plan-price" data-monthly="{{ $premium->monthly_price }}"
@@ -302,8 +386,13 @@
                             <li>Budget considerations</li>
                             <li>Monthly progress tracking</li>
                         </ul>
-                        <button class="plan-btn pb-4" onclick="startQuestionnaire('{{ $premium->slug }}')">Start
-                            {{ $premium->name }}</button>
+                        @if($premiumCurrent)
+                            <button class="plan-btn pb-4" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Active Plan</button>
+                        @elseif($premiumIncluded)
+                            <button class="plan-btn pb-4" data-site-plan-cta disabled style="opacity:.6;cursor:not-allowed;">✓ Included in {{ $initialSiteName }}</button>
+                        @else
+                            <button class="plan-btn pb-4" data-site-plan-cta onclick="startQuestionnaire('{{ $premium->slug }}')">{{ $initialSiteRank > 0 ? 'Upgrade to ' . $premium->name : 'Start ' . $premium->name }}</button>
+                        @endif
                     </div>
                 @endif
             </div>

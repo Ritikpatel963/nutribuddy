@@ -22,13 +22,37 @@ Route::get('/product/{slug}', [ProductController::class, 'show'])->name('product
 Route::get('/diet-chart', function () {
     $plans = \App\Models\SubscriptionPlan::where('is_active', true)->get()->keyBy('slug');
     $hasActivePlan = false;
+    $children = collect();
+    $childActivePlans = [];
+
     if (auth()->check()) {
-        $hasActivePlan = \App\Models\DietSubscription::where('user_id', auth()->id())
-            ->whereIn('status', ['active', 'completed'])
+        $user = auth()->user();
+        $usableSubs = \App\Models\DietSubscription::query()
+            ->where('user_id', $user->id)
+            ->usable()
+            ->with('subscriptionPlan')
+            ->get();
+
+        $hasActivePlan = $usableSubs->isNotEmpty() || \App\Models\DietSubscription::where('user_id', $user->id)
+            ->where('status', 'completed')
             ->whereIn('payment_status', ['paid', 'free'])
             ->exists();
+
+        $children = $user->children()->latest('id')->get();
+        foreach ($usableSubs as $sub) {
+            if (! $sub->child_id) {
+                continue;
+            }
+            $slug = strtolower((string) ($sub->subscriptionPlan?->slug ?: $sub->model));
+            $rank = \App\Support\PlanAccess::rank($slug);
+            $name = $sub->subscriptionPlan?->name ?: ucfirst($slug);
+            if (! isset($childActivePlans[$sub->child_id]) || $rank > $childActivePlans[$sub->child_id]['rank']) {
+                $childActivePlans[$sub->child_id] = ['slug' => $slug, 'rank' => $rank, 'name' => $name];
+            }
+        }
     }
-    return view('frontend.nutrition.plan-selection', compact('plans', 'hasActivePlan'));
+
+    return view('frontend.nutrition.plan-selection', compact('plans', 'hasActivePlan', 'children', 'childActivePlans'));
 })->name('diet_chart');
 
 Route::middleware('auth')->group(function () {

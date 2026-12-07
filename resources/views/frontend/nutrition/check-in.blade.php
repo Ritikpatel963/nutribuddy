@@ -116,7 +116,10 @@
                 What happens next
             </div>
             <p class="ci-info-body">
-                Your measurements and answers will be saved to this child's progress history. Weight, height and BMI are added to the assessment timeline.
+                @if(!empty($checkInDue))
+                    <strong>Quarterly update due ({{ $daysSinceCheckIn }} days since last update):</strong>
+                @endif
+                Your measurements and answers will be saved to this child's progress history. Weight, height and BMI are added to the assessment timeline, and if you have an active paid subscription, an updated diet chart is prepared for nutritionist review.
             </p>
         </div>
 
@@ -136,8 +139,8 @@
         <div class="ci-success-title">Check-in saved</div>
         <p class="ci-success-body">{{ $child->name }}'s measurements and answers are now in the progress history.</p>
         <div class="ci-success-actions">
-            <a href="{{ route('growth-signal') }}" class="ci-goto-btn">View Health Scores →</a>
-            <a href="{{ route('nutrition.index') }}" class="ci-goto-btn ci-goto-outline">View Diet Chart →</a>
+            <a href="{{ route('growth-signal', ['child_id' => $child->id]) }}" class="ci-goto-btn">View Health Scores →</a>
+            <a href="{{ route('nutrition.child', $child->id) }}" class="ci-goto-btn ci-goto-outline">View Diet Chart →</a>
         </div>
     </div>
 

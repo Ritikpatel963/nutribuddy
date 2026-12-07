@@ -425,12 +425,51 @@ class SubscriptionApiController extends Controller
                     $paymentData = $data['payment_details'] ?? [];
                     $cfPaymentId = (string) ($paymentData['cf_payment_id'] ?? '');
                     $amount = (float) ($paymentData['payment_amount'] ?? 0);
+                    $cycleDays = $this->resolveBillingCycleDays($dietSub, $subscription);
+
+                    if ($dietSub) {
+                        if ($dietSub->payment_status !== 'paid') {
+                            $startsAt = $dietSub->starts_at ?? now();
+                            $expiresAt = $dietSub->expires_at ?? $startsAt->copy()->addDays($cycleDays);
+
+                            $dietSub->update([
+                                'status' => 'active',
+                                'payment_status' => 'paid',
+                                'razorpay_payment_id' => $cfPaymentId,
+                                'starts_at' => $startsAt,
+                                'expires_at' => $expiresAt,
+                            ]);
+                            app(\App\Services\Nutrition\DietPaymentService::class)->supersedeLowerPlans($dietSub->fresh());
+                            $this->chartService->generateIfReady($dietSub);
+                            $periodEnd = $expiresAt;
+                        } else {
+                            $baseExpiry = ($dietSub->expires_at && $dietSub->expires_at->isFuture())
+                                ? $dietSub->expires_at
+                                : now();
+                            $newExpiry = $baseExpiry->copy()->addDays($cycleDays);
+
+                            $dietSub->update([
+                                'status' => 'active',
+                                'expires_at' => $newExpiry,
+                                'razorpay_payment_id' => $cfPaymentId !== '' ? $cfPaymentId : $dietSub->razorpay_payment_id,
+                            ]);
+
+                            $this->chartService->generateNextMonthlyChartIfDue($dietSub->fresh());
+                            $periodEnd = $newExpiry;
+
+                            if ($dietSub->user?->email) {
+                                Mail::to($dietSub->user->email)->queue(new DietSubscriptionRenewalSuccessMail($dietSub, $amount));
+                            }
+                        }
+                    } else {
+                        $periodEnd = now()->addDays($cycleDays);
+                    }
 
                     if ($subscription) {
                         $subscription->update([
                             'status' => 'ACTIVE',
                             'current_period_start' => now(),
-                            'current_period_end' => now()->addDays(30),
+                            'current_period_end' => $periodEnd,
                         ]);
 
                         Payment::create([
@@ -448,21 +487,6 @@ class SubscriptionApiController extends Controller
                             'gateway_payload' => $payload,
                             'paid_at' => now(),
                         ]);
-                    }
-
-                    if ($dietSub) {
-                        if ($dietSub->payment_status !== 'paid') {
-                            $dietSub->update([
-                                'status' => 'active',
-                                'payment_status' => 'paid',
-                                'razorpay_payment_id' => $cfPaymentId,
-                            ]);
-                            $this->chartService->generateIfReady($dietSub);
-                        } else {
-                            if ($dietSub->user?->email) {
-                                Mail::to($dietSub->user->email)->queue(new DietSubscriptionRenewalSuccessMail($dietSub, $amount));
-                            }
-                        }
                     }
                     break;
 
@@ -649,5 +673,30 @@ class SubscriptionApiController extends Controller
             'diet_subscription' => $dietSub,
             'is_active' => $subscription?->isActive() ?? ($dietSub !== null),
         ]);
+    }
+
+    private function resolveBillingCycleDays(?DietSubscription $dietSub, ?Subscription $subscription): int
+    {
+        $model = strtolower((string) ($dietSub?->model ?? ''));
+        if (str_contains($model, 'annual') || str_contains($model, 'year')) {
+            return 365;
+        }
+        if (str_contains($model, 'quarter')) {
+            return 90;
+        }
+
+        $plan = $dietSub?->subscriptionPlan ?? $subscription?->plan;
+        if ($plan) {
+            $intervalType = strtoupper((string) ($plan->interval_type ?? 'MONTH'));
+            $intervals = max(1, (int) ($plan->intervals ?? 1));
+            if ($intervalType === 'YEAR') {
+                return 365 * $intervals;
+            }
+            if ($intervals === 3) {
+                return 90;
+            }
+        }
+
+        return 30;
     }
 }

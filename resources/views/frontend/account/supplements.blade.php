@@ -3,6 +3,12 @@
 @section('panel-page-class', 'panel-supplements')
 @section('panel-content')
   <div class="nbPage">
+    @include('partials.user-child-switcher', [
+      'children' => $children ?? collect(),
+      'activeChild' => $child ?? null,
+      'statuses' => $childPlanStatuses ?? [],
+      'routeBuilder' => fn ($option) => route('supplement', ['child_id' => $option->id]),
+    ])
     <div class="nbPageHead">
       <h1 class="nbPageTitle">Supplement Schedule</h1>
       <p class="nbPageMeta">{{ $child?->name ?? 'Your child' }} · Products selected for this diet plan</p>

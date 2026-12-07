@@ -81,7 +81,9 @@ class RuleBasedDietPlanEngine
 
         // Resolve plan length from the child's active subscription.
         $slug  = PlanAccess::slugForChild($assessment->child) ?? 'basic';
-        $start = now()->startOfDay();
+        $start = isset($answers['_start_date'])
+            ? Carbon::parse((string) $answers['_start_date'])->startOfDay()
+            : now()->startOfDay();
         $N     = PlanAccess::planDays($slug, $start);
 
         // Cache each food's nutrients once so the accessor is not rebuilt per call.

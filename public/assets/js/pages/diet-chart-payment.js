@@ -215,23 +215,121 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
     }
 }
 
+window.websiteSelectedChildTarget = null;
+
+document.addEventListener('DOMContentLoaded', function () {
+    const grid = document.getElementById('sitePlansGrid');
+    if (grid && grid.dataset.initialChildTarget) {
+        window.websiteSelectedChildTarget = grid.dataset.initialChildTarget;
+    }
+});
+
+window.selectWebsiteChildTarget = function (btn) {
+    document.querySelectorAll('.site-child-pill').forEach(p => {
+        p.classList.remove('active');
+        p.style.background = '#fff';
+        if (!p.classList.contains('is-new')) {
+            p.style.borderColor = '#dbe3ec';
+            p.style.color = '#334155';
+        }
+    });
+
+    if (btn) {
+        btn.classList.add('active');
+        btn.style.background = '#f3effc';
+        btn.style.borderColor = '#654da8';
+        btn.style.color = '#4c358f';
+    }
+
+    window.websiteSelectedChildTarget = btn?.dataset.childTarget || 'new';
+    const activeSlug = (btn?.dataset.activeSlug || '').toLowerCase();
+    const activeRank = parseInt(btn?.dataset.activeRank || '0', 10) || 0;
+    const activeName = btn?.dataset.activeName || '';
+
+    document.querySelectorAll('#sitePlansGrid .plan-card[data-plan-slug]').forEach(card => {
+        const slug = (card.dataset.planSlug || '').toLowerCase();
+        const name = card.dataset.planName || slug;
+        const rank = parseInt(card.dataset.planRank || '0', 10) || 0;
+        const cta = card.querySelector('[data-site-plan-cta]');
+        if (!cta) return;
+
+        const isCurrent = activeSlug !== '' && activeSlug === slug;
+        const isIncluded = !isCurrent && activeRank > 0 && rank > 0 && rank <= activeRank;
+
+        if (isCurrent) {
+            cta.disabled = true;
+            cta.style.opacity = '0.6';
+            cta.style.cursor = 'not-allowed';
+            cta.removeAttribute('onclick');
+            cta.textContent = '✓ Active Plan';
+        } else if (isIncluded) {
+            cta.disabled = true;
+            cta.style.opacity = '0.6';
+            cta.style.cursor = 'not-allowed';
+            cta.removeAttribute('onclick');
+            cta.textContent = '✓ Included in ' + (activeName || 'Current Plan');
+        } else {
+            cta.disabled = false;
+            cta.style.opacity = '';
+            cta.style.cursor = '';
+            cta.onclick = () => window.startQuestionnaire(card.dataset.planSlug);
+            cta.textContent = (activeRank > 0 ? 'Upgrade to ' : 'Start ') + name;
+        }
+    });
+};
+
 window.startQuestionnaire = function(planSlug) {
     const activeCycleBtn = document.querySelector('.billing-btn.active');
     const cycle = activeCycleBtn ? activeCycleBtn.dataset.cycle : 'monthly';
-    const payload = btoa(`plan=${planSlug}&cycle=${cycle}`);
-    const targetUrl = `/nutrition/questionnaire?payload=${payload}`;
+    let raw = `plan=${planSlug}&cycle=${cycle}`;
+    const targetChild = window.websiteSelectedChildTarget || document.getElementById('sitePlansGrid')?.dataset.initialChildTarget;
+    if (targetChild === 'new') {
+        raw += '&new_child=1';
+    } else if (targetChild) {
+        raw += `&child_id=${encodeURIComponent(targetChild)}`;
+    }
+    const payload = btoa(raw);
+    const targetUrl = `/nutrition/questionnaire?payload=${encodeURIComponent(payload)}`;
 
-    if (window.nutribuddyConfig && window.nutribuddyConfig.isLoggedIn === false && typeof window.openLoginModal === 'function') {
-        const titleEl = document.getElementById('loginModalTitle');
-        const subEl = document.getElementById('loginModalSub');
-        if (titleEl) titleEl.textContent = 'Account Required';
-        if (subEl) subEl.textContent = 'Please log in or sign up before filling out the diet chart form.';
-        window.openLoginModal(function () {
-            window.nutribuddyConfig.isLoggedIn = true;
-            window.location.href = targetUrl;
-        }, { googleRedirect: window.location.origin + targetUrl });
+    const go = () => {
+        if (window.nutribuddyConfig && window.nutribuddyConfig.isLoggedIn === false && typeof window.openLoginModal === 'function') {
+            const titleEl = document.getElementById('loginModalTitle');
+            const subEl = document.getElementById('loginModalSub');
+            if (titleEl) titleEl.textContent = 'Account Required';
+            if (subEl) subEl.textContent = 'Please log in or sign up before filling out the diet chart form.';
+            window.openLoginModal(function () {
+                window.nutribuddyConfig.isLoggedIn = true;
+                window.location.href = targetUrl;
+            }, { googleRedirect: window.location.origin + targetUrl });
+            return;
+        }
+
+        window.location.href = targetUrl;
+    };
+
+    const grid = document.getElementById('sitePlansGrid');
+    const activePill = document.querySelector('.site-child-pill.active');
+    const activeRank = parseInt(activePill?.dataset.activeRank ?? grid?.dataset.initialActiveRank ?? '0', 10) || 0;
+    const activeSlug = (activePill?.dataset.activeSlug ?? grid?.dataset.initialActiveSlug ?? '').toLowerCase();
+    const activeName = activePill?.dataset.activeName ?? grid?.dataset.initialActiveName ?? '';
+
+    if (targetChild && targetChild !== 'new' && activeRank > 0 && activeSlug !== 'basic') {
+        const card = document.querySelector(`#sitePlansGrid .plan-card[data-plan-slug="${planSlug}"]`);
+        const newPlanName = card?.dataset.planName || planSlug;
+        const curPlanName = activeName || 'Current Plan';
+        const msg = `Upgrading from ${curPlanName} to ${newPlanName} will immediately cancel your existing ${curPlanName} subscription and AutoPay once the new payment succeeds (no refund or carry-over for remaining days). Continue?`;
+
+        if (typeof nbConfirm === 'function') {
+            nbConfirm(msg, go, {
+                title: 'Confirm Plan Upgrade',
+                tone: 'primary',
+                okText: 'Continue to Upgrade',
+            });
+        } else if (window.confirm(msg)) {
+            go();
+        }
         return;
     }
 
-    window.location.href = targetUrl;
+    go();
 }

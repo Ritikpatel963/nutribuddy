@@ -4,7 +4,7 @@
 
 
 @push('styles')
-  <link rel="stylesheet" href="{{ asset('css/child-profile.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/child-profile.css') }}?v={{ filemtime(public_path('css/child-profile.css')) }}">
   <meta name="csrf-token" content="{{ csrf_token() }}">
 @endpush
 
@@ -66,25 +66,30 @@
           </div>
         @endif
 
-        @if($child)
-          <button type="button" class="cp-edit-profile-btn" onclick="openChildEditModal()">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            Edit Profile
-          </button>
-        @else
-          <a href="{{ route('personal-info') }}" class="cp-edit-profile-btn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            Edit Profile
+        <div style="margin-left:auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <a href="{{ route('subscription', ['child_id' => 'new']) }}" class="cp-outline-btn" style="padding:10px 16px; border-radius:14px; text-decoration:none;">
+            + Add Child
           </a>
-        @endif
+          @if($child)
+            <button type="button" class="cp-edit-profile-btn" style="margin-left:0;" onclick="openChildEditModal()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              Edit Profile
+            </button>
+          @else
+            <a href="{{ route('personal-info') }}" class="cp-edit-profile-btn" style="margin-left:0;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              Edit Profile
+            </a>
+          @endif
+        </div>
       </div>
 
       {{-- Main Two-Card Row: My Nutrition Plan + Today's Wellness Routine --}}
@@ -117,12 +122,16 @@
             </p>
 
             @if($child && $dietPlan)
-              <a href="{{ route('nutrition.index') }}" class="cp-primary-cta">
+              <a href="{{ route('nutrition.index', ['child_id' => $child->id]) }}" class="cp-primary-cta">
                 View diet chart <span aria-hidden="true">&rarr;</span>
               </a>
             @elseif($child && ($latestPlan ?? null))
-              <a href="{{ route('nutrition.index') }}" class="cp-primary-cta">
+              <a href="{{ route('nutrition.index', ['child_id' => $child->id]) }}" class="cp-primary-cta">
                 View nutrition status <span aria-hidden="true">&rarr;</span>
+              </a>
+            @elseif($child)
+              <a href="{{ route('subscription', ['child_id' => $child->id]) }}" class="cp-primary-cta">
+                Choose Diet Plan for {{ $child->name }} <span aria-hidden="true">&rarr;</span>
               </a>
             @else
               <a href="{{ $simplePricingUrl }}" class="cp-primary-cta">
@@ -492,7 +501,7 @@
   @endif
 
   @push('scripts')
-    <script src="{{ asset('js/child-profile.js') }}"></script>
+    <script src="{{ asset('js/child-profile.js') }}?v={{ filemtime(public_path('js/child-profile.js')) }}"></script>
     <script>
       function updateRoutineProgress() {
         const card = document.querySelector('[data-routine-total]');
@@ -524,6 +533,7 @@
       document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') {
           closeChildEditModal();
+          closeChildAddModal();
         }
       });
 

@@ -103,130 +103,150 @@
                 </div>
             @endforelse
 
+            @php
+                $children = $children ?? collect();
+                $plans = $plans ?? \App\Models\SubscriptionPlan::where('is_active', true)->get()->sortBy(fn ($p) => [\App\Support\PlanAccess::rank($p->slug), (float) $p->monthly_price, $p->id])->values();
+                $defaultPlanFeatures = [
+                    'basic' => ['12 Questions analyzed', '7-day personalized diet chart', 'Child nutrition profile'],
+                    'plus' => ['21 Questions (cumulative)', 'Everything in Basic, plus:', 'Lifestyle tracking', 'Actual eating habits'],
+                    'pro' => ['29 Questions (cumulative)', 'Everything in Plus, plus:', 'Health goals & clinical screening', 'Gut & deficiency screening'],
+                    'premium' => ['37 Questions (cumulative)', 'Everything in Pro, plus:', 'Medical history & labs', 'Puberty & monthly tracking'],
+                ];
+                $tierMeta = [
+                    'basic' => ['icon' => '🥉', 'bg' => 'var(--skl)', 'tagline' => 'Essential 7-day nutrition chart'],
+                    'plus' => ['icon' => '🥈', 'bg' => 'var(--pkl)', 'tagline' => 'Most popular for growing kids'],
+                    'pro' => ['icon' => '🥇', 'bg' => 'var(--pul)', 'tagline' => 'Clinical & deficiency focus'],
+                    'premium' => ['icon' => '🏆', 'bg' => 'var(--yel)', 'tagline' => 'Complete health & lab care'],
+                ];
+                $childActivePlans = [];
+                foreach ($manageableSubs as $ms) {
+                    $cid = $ms->child_id;
+                    if (! $cid) continue;
+                    $msSlug = strtolower((string) ($ms->subscriptionPlan?->slug ?: $ms->model));
+                    $msRank = \App\Support\PlanAccess::rank($msSlug);
+                    $msName = $ms->subscriptionPlan?->name ?: ucfirst($msSlug);
+                    if (! isset($childActivePlans[$cid]) || $msRank > $childActivePlans[$cid]['rank']) {
+                        $childActivePlans[$cid] = ['slug' => $msSlug, 'rank' => $msRank, 'name' => $msName];
+                    }
+                }
+                $requestedChildId = $selectedChildId ?? null;
+                if ($requestedChildId === 'new') {
+                    $initialChildTarget = 'new';
+                } elseif ($requestedChildId && $children->contains('id', $requestedChildId)) {
+                    $initialChildTarget = (string) $requestedChildId;
+                } else {
+                    $unsubscribedChild = $children->first(fn ($c) => ! isset($childActivePlans[$c->id]));
+                    $initialChildTarget = $unsubscribedChild
+                        ? (string) $unsubscribedChild->id
+                        : ($children->isNotEmpty() ? (string) $children->first()->id : 'new');
+                }
+                $initialActiveInfo = $initialChildTarget !== 'new' ? ($childActivePlans[(int) $initialChildTarget] ?? null) : null;
+                $initialActiveSlug = $initialActiveInfo['slug'] ?? '';
+                $initialActiveRank = (int) ($initialActiveInfo['rank'] ?? 0);
+                $initialActiveName = $initialActiveInfo['name'] ?? '';
+            @endphp
+
+            @if ($children->isNotEmpty())
+                <div class="child-target-bar" id="childTargetBar">
+                    <span class="child-target-label">Select child:</span>
+                    @foreach ($children as $chOpt)
+                        @php $chInfo = $childActivePlans[$chOpt->id] ?? null; @endphp
+                        <button type="button"
+                                class="child-target-pill {{ (string) $initialChildTarget === (string) $chOpt->id ? 'active' : '' }}"
+                                data-child-target="{{ $chOpt->id }}"
+                                data-active-slug="{{ $chInfo['slug'] ?? '' }}"
+                                data-active-rank="{{ $chInfo['rank'] ?? 0 }}"
+                                data-active-name="{{ $chInfo['name'] ?? '' }}"
+                                onclick="selectChildTarget(this)">
+                            {{ $chOpt->name }}
+                            <span class="child-plan-mini">({{ $chInfo ? $chInfo['name'] : 'No Plan' }})</span>
+                        </button>
+                    @endforeach
+                    <button type="button"
+                            class="child-target-pill is-new {{ $initialChildTarget === 'new' ? 'active' : '' }}"
+                            data-child-target="new"
+                            data-active-slug=""
+                            data-active-rank="0"
+                            data-active-name=""
+                            onclick="selectChildTarget(this)">
+                        + New Child
+                    </button>
+                </div>
+            @endif
+
             <!-- BILLING TOGGLE -->
             <div class="billing-toggle">
-                <span class="toggle-label active" id="lbl-monthly">Monthly</span>
-                <button class="toggle-pill" id="toggleBtn" onclick="switchBilling()">
-                    <div class="knob"></div>
-                </button>
-                <span class="toggle-label" id="lbl-yearly">Yearly</span>
-                <span class="save-badge">Save 30%</span>
+                <div class="cycle-switch" role="group" aria-label="Billing cycle">
+                    <button type="button" class="cycle-btn active" data-cycle="monthly" onclick="switchBilling('monthly', this)">Monthly</button>
+                    <button type="button" class="cycle-btn" data-cycle="quarterly" onclick="switchBilling('quarterly', this)">Quarterly</button>
+                    <button type="button" class="cycle-btn" data-cycle="annually" onclick="switchBilling('annually', this)">Annually</button>
+                </div>
             </div>
 
-            <!-- PLANS GRID -->
+            <!-- PLANS GRID (synced with main website Diet Chart plans) -->
             <div class="plans-grid">
-
-                <!-- Starter -->
-                <div class="plan-card">
-                    <div class="plan-icon" style="background:var(--skl)">🌱</div>
-                    <div class="plan-name">Starter</div>
-                    <div class="plan-tagline">Perfect for trying it out</div>
-                    <div class="plan-price">
-                        <span class="currency">₹</span>
-                        <span class="amount" id="p1">0</span>
-                        <span class="period">/mo</span>
+                @forelse ($plans as $plan)
+                    @php
+                        $slug = strtolower((string) $plan->slug);
+                        $planRank = \App\Support\PlanAccess::rank($slug);
+                        $meta = $tierMeta[$slug] ?? ['icon' => '🥗', 'bg' => 'var(--skl)', 'tagline' => 'Personalized child diet chart'];
+                        $isCurrent = $initialActiveSlug !== '' && $initialActiveSlug === $slug;
+                        $isIncluded = ! $isCurrent && $initialActiveRank > 0 && $planRank > 0 && $planRank <= $initialActiveRank;
+                        $isPopular = $slug === 'plus' && ! $isCurrent && ! $isIncluded;
+                        $rawFeatures = is_array($plan->features) && count($plan->features) > 0
+                            ? $plan->features
+                            : ($defaultPlanFeatures[$slug] ?? []);
+                        $monthlyPrice = (float) ($plan->monthly_price ?? $plan->price ?? 0);
+                        $quarterlyPrice = $plan->quarterly_price !== null ? (float) $plan->quarterly_price : null;
+                        $annualPrice = $plan->annual_price !== null ? (float) $plan->annual_price : null;
+                    @endphp
+                    <div class="plan-card {{ $isPopular ? 'popular' : '' }} {{ $isCurrent ? 'current-active' : '' }}"
+                         data-plan-slug="{{ $plan->slug }}"
+                         data-plan-name="{{ $plan->name }}"
+                         data-plan-rank="{{ $planRank }}"
+                         data-monthly="{{ $monthlyPrice }}"
+                         data-quarterly="{{ $quarterlyPrice ?? '' }}"
+                         data-annually="{{ $annualPrice ?? '' }}">
+                        <div class="current-tag" data-current-tag style="{{ $isCurrent ? '' : 'display:none;' }}">✓ Current</div>
+                        <div class="popular-tag" data-popular-tag style="{{ $isPopular ? '' : 'display:none;' }}">⭐ Popular</div>
+                        <div class="plan-icon" style="background:{{ $meta['bg'] }}">{{ $meta['icon'] }}</div>
+                        <div class="plan-name">{{ $plan->name }}</div>
+                        <div class="plan-tagline">{{ $meta['tagline'] }}</div>
+                        <div class="plan-price">
+                            <span class="currency" data-plan-currency>{{ $monthlyPrice > 0 ? '₹' : '' }}</span>
+                            <span class="amount" data-plan-amount>{{ $monthlyPrice > 0 ? number_format($monthlyPrice, 0) : 'Free' }}</span>
+                            <span class="period" data-plan-period>{{ $monthlyPrice > 0 ? '/month' : '' }}</span>
+                        </div>
+                        <div class="plan-yearly-note" data-plan-note></div>
+                        <div class="plan-divider"></div>
+                        <div class="feature-list" style="flex:1;">
+                            @foreach ($rawFeatures as $feat)
+                                @php $featText = is_array($feat) ? ($feat['name'] ?? $feat['title'] ?? '') : (string) $feat; @endphp
+                                @if (trim($featText) !== '')
+                                    <div class="feature-item">
+                                        <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> {{ $featText }}
+                                    </div>
+                                @endif
+                            @endforeach
+                        </div>
+                        @if ($isCurrent)
+                            <button type="button" class="plan-btn ghost" data-plan-cta disabled>✓ Active Plan</button>
+                        @elseif ($isIncluded)
+                            <button type="button" class="plan-btn ghost" data-plan-cta disabled>✓ Included in {{ $initialActiveName }}</button>
+                        @else
+                            <button type="button"
+                                    class="plan-btn {{ ($slug === 'plus' || $slug === 'premium') ? 'solid' : 'outline' }}"
+                                    data-plan-cta
+                                    onclick="startDietPlanFlow('{{ $plan->slug }}')">
+                                {{ $initialActiveRank > 0 ? 'Upgrade to ' . $plan->name : 'Start ' . $plan->name }}
+                            </button>
+                        @endif
                     </div>
-                    <div class="plan-yearly-note" id="n1"></div>
-                    <div class="plan-divider"></div>
-                    <div class="feature-list">
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> 1 Child profile
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Basic meal plans
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Nutrition tracker
-                        </div>
-                        <div class="feature-item off">
-                            <div class="fi-dot">—</div> Expert consultations
-                        </div>
-                        <div class="feature-item off">
-                            <div class="fi-dot">—</div> Priority delivery
-                        </div>
-                        <div class="feature-item off">
-                            <div class="fi-dot">—</div> Custom diet plans
-                        </div>
+                @empty
+                    <div style="grid-column: 1 / -1; text-align:center; padding: 28px; color: var(--muted);">
+                        Diet chart plans are currently unavailable.
                     </div>
-                    <button class="plan-btn outline" onclick="showToast('Downgrading to Starter...')">Get Started</button>
-                </div>
-
-                <!-- Growth (Current) -->
-                <div class="plan-card popular current-active">
-                    <div class="current-tag">✓ Current</div>
-                    <div class="plan-icon" style="background:var(--pkl)">🚀</div>
-                    <div class="plan-name">Growth</div>
-                    <div class="plan-tagline">Most popular for families</div>
-                    <div class="plan-price">
-                        <span class="currency">₹</span>
-                        <span class="amount" id="p2">299</span>
-                        <span class="period">/mo</span>
-                    </div>
-                    <div class="plan-yearly-note" id="n2"></div>
-                    <div class="plan-divider"></div>
-                    <div class="feature-list">
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> 3 Child profiles
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Advanced meal plans
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Nutrition tracker
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> 2 Expert
-                            consultations/mo
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Priority delivery
-                        </div>
-                        <div class="feature-item off">
-                            <div class="fi-dot">—</div> Custom diet plans
-                        </div>
-                    </div>
-                    <button class="plan-btn ghost">✓ Active Plan</button>
-                </div>
-
-                <!-- Premium -->
-                <div class="plan-card popular">
-                    <div class="popular-tag">⭐ Best Value</div>
-                    <div class="plan-icon" style="background:var(--pul)">👑</div>
-                    <div class="plan-name">Premium</div>
-                    <div class="plan-tagline">Everything for power families</div>
-                    <div class="plan-price">
-                        <span class="currency">₹</span>
-                        <span class="amount" id="p3">599</span>
-                        <span class="period">/mo</span>
-                    </div>
-                    <div class="plan-yearly-note" id="n3"></div>
-                    <div class="plan-divider"></div>
-                    <div class="feature-list">
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Unlimited Child
-                            profiles
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Custom meal plans
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Advanced tracker +
-                            insights
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Unlimited
-                            consultations
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Priority delivery
-                        </div>
-                        <div class="feature-item">
-                            <div class="fi-dot" style="background:var(--mnl);color:#059669">✓</div> Custom diet plans
-                        </div>
-                    </div>
-                    <button class="plan-btn solid" onclick="showToast('Upgrading to Premium! 🎉')">Upgrade Now</button>
-                </div>
-
+                @endforelse
             </div>
 
             <!-- BENEFITS ROW -->
@@ -272,42 +292,56 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr>
-                                <td style="font-weight:700">#INV-0004</td>
-                                <td>Growth Plan</td>
-                                <td style="color:var(--muted)">Apr 3, 2026</td>
-                                <td style="font-weight:700">₹299</td>
-                                <td><span class="status-chip s-paid">✓ Paid</span></td>
-                                <td><button class="inv-btn"
-                                        onclick="showToast('Downloading invoice...')">Download</button></td>
-                            </tr>
-                            <tr>
-                                <td style="font-weight:700">#INV-0003</td>
-                                <td>Growth Plan</td>
-                                <td style="color:var(--muted)">Mar 3, 2026</td>
-                                <td style="font-weight:700">₹299</td>
-                                <td><span class="status-chip s-paid">✓ Paid</span></td>
-                                <td><button class="inv-btn"
-                                        onclick="showToast('Downloading invoice...')">Download</button></td>
-                            </tr>
-                            <tr>
-                                <td style="font-weight:700">#INV-0002</td>
-                                <td>Starter Plan</td>
-                                <td style="color:var(--muted)">Feb 3, 2026</td>
-                                <td style="font-weight:700">₹0</td>
-                                <td><span class="status-chip s-paid">✓ Free</span></td>
-                                <td><button class="inv-btn"
-                                        onclick="showToast('Downloading invoice...')">Download</button></td>
-                            </tr>
-                            <tr>
-                                <td style="font-weight:700">#INV-0001</td>
-                                <td>Starter Plan</td>
-                                <td style="color:var(--muted)">Jan 3, 2026</td>
-                                <td style="font-weight:700">₹0</td>
-                                <td><span class="status-chip s-paid">✓ Free</span></td>
-                                <td><button class="inv-btn"
-                                        onclick="showToast('Downloading invoice...')">Download</button></td>
-                            </tr>
+                            @forelse ($subscriptions as $histSub)
+                                @php
+                                    $invoiceNo = \App\Services\Ecommerce\InvoiceNumberService::formatDietSubscriptionNumber($histSub->id);
+                                    $histPlanName = $histSub->subscriptionPlan?->name ?? ucfirst((string) ($histSub->model ?: 'Diet Plan'));
+                                    $histDate = ($histSub->starts_at ?? $histSub->created_at)?->format('M d, Y') ?? '—';
+                                    $isFreePlan = $histSub->payment_status === 'free' || (float) $histSub->amount_paid <= 0;
+                                    $hasDownloadableInvoice = in_array($histSub->payment_status, ['paid', 'free'], true);
+                                    if ($histSub->status === 'cancelled' || $histSub->payment_status === 'failed') {
+                                        $chipClass = 's-failed';
+                                        $chipLabel = $histSub->status === 'cancelled' ? '✖ Cancelled' : '✖ Failed';
+                                    } elseif ($histSub->status === 'paused') {
+                                        $chipClass = 's-pending';
+                                        $chipLabel = '⏸ Paused';
+                                    } elseif ($hasDownloadableInvoice && $histSub->status === 'active') {
+                                        $chipClass = 's-paid';
+                                        $chipLabel = $isFreePlan ? '✓ Free' : '✓ Paid';
+                                    } elseif ($histSub->status === 'expired') {
+                                        $chipClass = 's-pending';
+                                        $chipLabel = 'Expired';
+                                    } else {
+                                        $chipClass = 's-pending';
+                                        $chipLabel = ucfirst((string) ($histSub->payment_status ?: $histSub->status ?: 'Pending'));
+                                    }
+                                @endphp
+                                <tr>
+                                    <td style="font-weight:700">#{{ $invoiceNo }}</td>
+                                    <td>
+                                        {{ $histPlanName }}
+                                        @if ($histSub->child)
+                                            <div style="font-size:0.74rem; color:var(--muted);">{{ $histSub->child->name }}</div>
+                                        @endif
+                                    </td>
+                                    <td style="color:var(--muted)">{{ $histDate }}</td>
+                                    <td style="font-weight:700">{{ $isFreePlan ? 'Free' : '₹' . number_format((float) $histSub->amount_paid, 0) }}</td>
+                                    <td><span class="status-chip {{ $chipClass }}">{{ $chipLabel }}</span></td>
+                                    <td>
+                                        @if ($hasDownloadableInvoice)
+                                            <a class="inv-btn" href="{{ route('diet-subscriptions.invoice-download', $histSub->id) }}">Download</a>
+                                        @else
+                                            <span style="color:var(--muted); font-size:0.75rem;">—</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" style="text-align:center; color:var(--muted); padding:24px;">
+                                        No diet chart billing history yet.
+                                    </td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
@@ -334,27 +368,128 @@
 
     @push('scripts')
         <script>
-            /* Billing toggle */
-            let yearly = false;
-            const prices = {
-                monthly: [0, 299, 599],
-                yearly: [0, 209, 419]
+            let activeBillingCycle = 'monthly';
+            const cycleSuffix = {
+                monthly: '/month',
+                quarterly: '/quarter',
+                annually: '/year'
             };
-            const ids = ['p1', 'p2', 'p3'];
-            const notes = ['n1', 'n2', 'n3'];
-            const yearlyTotal = [0, 2508, 5028];
 
-            function switchBilling() {
-                yearly = !yearly;
-                const btn = document.getElementById('toggleBtn');
-                btn.classList.toggle('yearly', yearly);
-                document.getElementById('lbl-monthly').classList.toggle('active', !yearly);
-                document.getElementById('lbl-yearly').classList.toggle('active', yearly);
-                ids.forEach((id, i) => {
-                    document.getElementById(id).textContent = yearly ? prices.yearly[i] : prices.monthly[i];
-                    document.getElementById(notes[i]).textContent = yearly && prices.yearly[i] > 0 ?
-                        `₹${yearlyTotal[i]}/year — save ₹${(prices.monthly[i]-prices.yearly[i])*12}` : '';
+            function switchBilling(cycle, btn) {
+                activeBillingCycle = cycle || 'monthly';
+                document.querySelectorAll('.cycle-btn').forEach(b => b.classList.remove('active'));
+                if (btn) btn.classList.add('active');
+
+                document.querySelectorAll('.plan-card[data-plan-slug]').forEach(card => {
+                    const raw = card.dataset[activeBillingCycle];
+                    const currencyEl = card.querySelector('[data-plan-currency]');
+                    const amountEl = card.querySelector('[data-plan-amount]');
+                    const periodEl = card.querySelector('[data-plan-period]');
+                    const noteEl = card.querySelector('[data-plan-note]');
+                    const priceNum = raw !== '' && raw !== undefined ? parseFloat(raw) : null;
+
+                    if (priceNum === null || Number.isNaN(priceNum)) {
+                        if (currencyEl) currencyEl.textContent = '';
+                        if (amountEl) amountEl.textContent = 'N/A';
+                        if (periodEl) periodEl.textContent = '';
+                        if (noteEl) noteEl.textContent = '';
+                    } else if (priceNum <= 0) {
+                        if (currencyEl) currencyEl.textContent = '';
+                        if (amountEl) amountEl.textContent = 'Free';
+                        if (periodEl) periodEl.textContent = '';
+                        if (noteEl) noteEl.textContent = '';
+                    } else {
+                        if (currencyEl) currencyEl.textContent = '₹';
+                        if (amountEl) amountEl.textContent = Math.round(priceNum).toLocaleString('en-IN');
+                        if (periodEl) periodEl.textContent = cycleSuffix[activeBillingCycle] || '/cycle';
+                        if (noteEl) noteEl.textContent = '';
+                    }
                 });
+            }
+
+            let selectedChildTarget = @json($initialChildTarget ?? 'new');
+            let selectedChildActiveSlug = @json($initialActiveSlug ?? '');
+            let selectedChildActiveRank = @json($initialActiveRank ?? 0);
+            let selectedChildActiveName = @json($initialActiveName ?? '');
+
+            function selectChildTarget(btn) {
+                document.querySelectorAll('.child-target-pill').forEach(p => p.classList.remove('active'));
+                if (btn) btn.classList.add('active');
+
+                selectedChildTarget = btn?.dataset.childTarget || 'new';
+                selectedChildActiveSlug = (btn?.dataset.activeSlug || '').toLowerCase();
+                selectedChildActiveRank = parseInt(btn?.dataset.activeRank || '0', 10) || 0;
+                selectedChildActiveName = btn?.dataset.activeName || '';
+
+                document.querySelectorAll('.plan-card[data-plan-slug]').forEach(card => {
+                    const slug = (card.dataset.planSlug || '').toLowerCase();
+                    const name = card.dataset.planName || slug;
+                    const rank = parseInt(card.dataset.planRank || '0', 10) || 0;
+                    const isCurrent = selectedChildActiveSlug !== '' && selectedChildActiveSlug === slug;
+                    const isIncluded = !isCurrent && selectedChildActiveRank > 0 && rank > 0 && rank <= selectedChildActiveRank;
+                    const isPopular = slug === 'plus' && !isCurrent && !isIncluded;
+
+                    card.classList.toggle('current-active', isCurrent);
+                    card.classList.toggle('popular', isPopular);
+
+                    const curTag = card.querySelector('[data-current-tag]');
+                    const popTag = card.querySelector('[data-popular-tag]');
+                    if (curTag) curTag.style.display = isCurrent ? '' : 'none';
+                    if (popTag) popTag.style.display = isPopular ? '' : 'none';
+
+                    const cta = card.querySelector('[data-plan-cta]');
+                    if (!cta) return;
+
+                    if (isCurrent) {
+                        cta.className = 'plan-btn ghost';
+                        cta.disabled = true;
+                        cta.removeAttribute('onclick');
+                        cta.textContent = '✓ Active Plan';
+                    } else if (isIncluded) {
+                        cta.className = 'plan-btn ghost';
+                        cta.disabled = true;
+                        cta.removeAttribute('onclick');
+                        cta.textContent = '✓ Included in ' + (selectedChildActiveName || 'Current Plan');
+                    } else {
+                        cta.className = 'plan-btn ' + ((slug === 'plus' || slug === 'premium') ? 'solid' : 'outline');
+                        cta.disabled = false;
+                        cta.onclick = () => startDietPlanFlow(card.dataset.planSlug);
+                        cta.textContent = (selectedChildActiveRank > 0 ? 'Upgrade to ' : 'Start ') + name;
+                    }
+                });
+            }
+
+            function startDietPlanFlow(planSlug) {
+                let raw = `plan=${planSlug}&cycle=${activeBillingCycle}`;
+                if (selectedChildTarget === 'new') {
+                    raw += '&new_child=1';
+                } else if (selectedChildTarget) {
+                    raw += `&child_id=${encodeURIComponent(selectedChildTarget)}`;
+                }
+                const payload = btoa(raw);
+                const targetUrl = `{{ route('frontend.nutrition.questionnaire') }}?payload=${encodeURIComponent(payload)}`;
+
+                if (selectedChildTarget && selectedChildTarget !== 'new' && selectedChildActiveRank > 0 && selectedChildActiveSlug !== 'basic') {
+                    const card = document.querySelector(`.plan-card[data-plan-slug="${planSlug}"]`);
+                    const newPlanName = card?.dataset.planName || planSlug;
+                    const curPlanName = selectedChildActiveName || 'Current Plan';
+                    const msg = `Upgrading from ${curPlanName} to ${newPlanName} will immediately cancel your existing ${curPlanName} subscription and AutoPay once the new payment succeeds (no refund or carry-over for remaining days). Continue?`;
+
+                    if (typeof nbConfirm === 'function') {
+                        nbConfirm(msg, () => {
+                            window.location.href = targetUrl;
+                        }, {
+                            title: 'Confirm Plan Upgrade',
+                            tone: 'primary',
+                            okText: 'Continue to Upgrade',
+                        });
+                    } else if (window.confirm(msg)) {
+                        window.location.href = targetUrl;
+                    }
+                    return;
+                }
+
+                window.location.href = targetUrl;
             }
 
             /* Subscriptions Actions (Pause, Resume, Cancel) */
