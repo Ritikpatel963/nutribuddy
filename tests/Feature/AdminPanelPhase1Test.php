@@ -209,8 +209,8 @@ class AdminPanelPhase1Test extends TestCase
             ->assertDontSee('Module not connected')
             ->assertSee('1 Product')
             ->assertSee('1 Diet')
-            ->assertSee('Batches expiring (&lt;= 30d)', false)
-            ->assertSee('Low stock SKUs (&lt;= 10)', false);
+            ->assertSee('Batches expiring (Alert Window)')
+            ->assertSee('Low stock SKUs (Threshold)');
 
         $viewStats = $response->viewData('stats');
         $viewSnapshot = $response->viewData('snapshot');

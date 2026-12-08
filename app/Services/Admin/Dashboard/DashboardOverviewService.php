@@ -2,8 +2,8 @@
 
 namespace App\Services\Admin\Dashboard;
 
+use App\Models\Cart;
 use App\Models\DietSubscription;
-use App\Models\Inventory;
 use App\Models\InventoryBatch;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -11,12 +11,24 @@ use App\Models\OrderReturn;
 use App\Models\Product;
 use App\Models\ProductReview;
 use App\Models\ProductSubscription;
+use App\Models\StorefrontTrafficDaily;
 use App\Models\User;
+use App\Services\InventoryBatchService;
+use App\Services\Shipping\ShipmentService;
+use App\Support\OrderFlow;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardOverviewService
 {
+    private const DELAYED_SHIPMENT_HOURS = 72;
+
+    private const ABANDONED_CART_MINUTES = 60;
+
+    private const RENEWAL_LOOKAHEAD_DAYS = 7;
+
     public function dateRange(): array
     {
         $request = request();
@@ -137,20 +149,13 @@ class DashboardOverviewService
         $inTransit = Order::whereIn('status', ['shipped', 'out_for_delivery'])->count();
         $reviewsAwaitingReply = ProductReview::where('is_active', false)->count();
         $returnsToProcess = OrderReturn::where('status', 'pending')->count();
-        $expiringBatches = InventoryBatch::active()->expiringSoon(30)->where('qty_available', '>', 0)->count();
+
+        $batchService = app(InventoryBatchService::class);
+        $expiringBatchIds = $batchService->expiringBatchIds(true);
+        $lowStockSkus = $batchService->lowStockSkus();
+        $expiringBatches = count($expiringBatchIds);
         $expiredBlockedUnits = (int) InventoryBatch::expired()->where('qty_available', '>', 0)->sum('qty_available');
-        $lowStockItems = Inventory::query()
-            ->where('track_stock', true)
-            ->where('stock_qty', '<=', 10)
-            ->whereHas('product', fn ($pq) => $pq->where('is_active', true)->where(fn ($c) => $c->where('is_combo', false)->orWhereNull('is_combo')))
-            ->where(function ($q) {
-                $q->whereHas('productVariant', fn ($vq) => $vq->where('is_active', true))
-                    ->orWhere(function ($standalone) {
-                        $standalone->whereNull('product_variant_id')
-                            ->whereDoesntHave('product.inventories', fn ($iq) => $iq->whereNotNull('product_variant_id'));
-                    });
-            })
-            ->count();
+        $lowStockItems = $lowStockSkus->count();
 
         $activeProductSubscriptions = ProductSubscription::where('status', 'ACTIVE')->count();
         $activeDietSubscriptions = DietSubscription::usable()->count();
@@ -178,6 +183,10 @@ class DashboardOverviewService
         $zoneSales = $this->zoneSales($startDate, $endDate);
         $recentOrders = Order::with(['items', 'user'])->latest()->take(8)->get();
 
+        $commercial = $this->buildCommercialMetrics($startDate, $endDate, $lowStockSkus);
+        $needsAttention = $this->buildNeedsAttention($lowStockSkus, $expiringBatchIds);
+        $retention = $this->buildRetention();
+
         return [
             'stats' => [
                 'total_products' => $totalProducts,
@@ -202,6 +211,9 @@ class DashboardOverviewService
                 'subscriptions_in_period' => $subscriptionsInPeriod,
                 'subscriptions_this_week' => $subscriptionsThisWeek,
             ],
+            'commercial' => $commercial,
+            'needsAttention' => $needsAttention,
+            'retention' => $retention,
             'deltas' => [
                 'sales' => $this->percentChange($salesInPeriod, $previousSales),
                 'orders' => $this->percentChange($ordersInPeriod, $previousOrders),
@@ -302,5 +314,399 @@ class DashboardOverviewService
             'total' => $value,
             'percent' => $grandTotal > 0 ? round(($value / $grandTotal) * 100, 1) : 0,
         ])->values()->all();
+    }
+
+    /** Builds period commercial metrics: Prepaid/COD split, RTO%, Repeat Customer%, Conversion & Abandoned Carts, Low Stock. */
+    private function buildCommercialMetrics(Carbon $startDate, Carbon $endDate, Collection $lowStockSkus): array
+    {
+        $split = Order::query()
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->where('status', '!=', 'cancelled')
+            ->selectRaw("
+                SUM(CASE WHEN LOWER(COALESCE(payment_method, '')) = 'cod' THEN 1 ELSE 0 END) as cod_orders,
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(payment_method, '')) = 'cod' THEN grand_total ELSE 0 END), 0) as cod_revenue,
+                SUM(CASE WHEN LOWER(COALESCE(payment_method, '')) != 'cod' THEN 1 ELSE 0 END) as prepaid_orders,
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(payment_method, '')) != 'cod' THEN grand_total ELSE 0 END), 0) as prepaid_revenue
+            ")
+            ->first();
+
+        $prepaidOrders = (int) ($split->prepaid_orders ?? 0);
+        $codOrders = (int) ($split->cod_orders ?? 0);
+        $prepaidRevenue = (float) ($split->prepaid_revenue ?? 0);
+        $codRevenue = (float) ($split->cod_revenue ?? 0);
+        $totalActiveOrders = $prepaidOrders + $codOrders;
+        $totalSplitRevenue = $prepaidRevenue + $codRevenue;
+
+        $dispatchedOrders = Order::query()
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->where(function ($q) {
+                $q->whereIn('status', ['shipped', 'delivered', 'returned'])
+                    ->orWhereNotNull('awb_code');
+            })
+            ->get(['id', 'status', 'shiprocket_status']);
+
+        $rtoCount = $dispatchedOrders->filter(function (Order $order) {
+            return $order->status === 'returned'
+                || ShipmentService::classify($order->shiprocket_status) === 'rto';
+        })->count();
+        $dispatchedCount = $dispatchedOrders->count();
+        $rtoRate = $dispatchedCount > 0 ? round(($rtoCount / $dispatchedCount) * 100, 1) : 0.0;
+
+        $periodCustomerIds = Order::query()
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->where('status', '!=', 'cancelled')
+            ->whereNotNull('user_id')
+            ->distinct()
+            ->pluck('user_id');
+
+        $activeCustomerCount = $periodCustomerIds->count();
+        $repeatCustomerCount = $activeCustomerCount > 0
+            ? Order::query()
+                ->whereIn('user_id', $periodCustomerIds)
+                ->where('status', '!=', 'cancelled')
+                ->select('user_id')
+                ->groupBy('user_id')
+                ->havingRaw('COUNT(*) >= 2')
+                ->pluck('user_id')
+                ->count()
+            : 0;
+        $repeatCustomerRate = $activeCustomerCount > 0
+            ? round(($repeatCustomerCount / $activeCustomerCount) * 100, 1)
+            : 0.0;
+
+        $abandonedCutoff = now()->subMinutes(self::ABANDONED_CART_MINUTES);
+        $abandonedCarts = Cart::query()
+            ->has('items')
+            ->where('updated_at', '<=', $abandonedCutoff)
+            ->with([
+                'user:id,name,email',
+                'items.product:id,name,base_price',
+                'items.productVariant:id,price',
+            ])
+            ->latest('updated_at')
+            ->get();
+
+        $abandonedCartsCount = $abandonedCarts->count();
+        $abandonedCartsValue = (float) $abandonedCarts->sum(function (Cart $cart) {
+            return $cart->items->sum(function ($item) {
+                $unit = (float) ($item->productVariant?->price ?? $item->product?->base_price ?? 0);
+
+                return $unit * (int) $item->quantity;
+            });
+        });
+
+        $periodAbandonedCount = Cart::query()
+            ->has('items')
+            ->whereBetween('updated_at', [$startDate, $endDate])
+            ->where('updated_at', '<=', $abandonedCutoff)
+            ->count();
+
+        $sessionsCount = Schema::hasTable('storefront_traffic_daily')
+            ? (int) StorefrontTrafficDaily::query()
+                ->whereBetween('traffic_date', [$startDate->toDateString(), $endDate->toDateString()])
+                ->sum('sessions_count')
+            : 0;
+
+        $cartConversionRate = ($totalActiveOrders + $periodAbandonedCount) > 0
+            ? round(($totalActiveOrders / ($totalActiveOrders + $periodAbandonedCount)) * 100, 1)
+            : 0.0;
+        $sessionConversionRate = $sessionsCount > 0
+            ? round(($totalActiveOrders / $sessionsCount) * 100, 2)
+            : null;
+
+        return [
+            'prepaid_orders' => $prepaidOrders,
+            'cod_orders' => $codOrders,
+            'prepaid_revenue' => $prepaidRevenue,
+            'cod_revenue' => $codRevenue,
+            'prepaid_order_pct' => $totalActiveOrders > 0 ? round(($prepaidOrders / $totalActiveOrders) * 100, 1) : 0.0,
+            'cod_order_pct' => $totalActiveOrders > 0 ? round(($codOrders / $totalActiveOrders) * 100, 1) : 0.0,
+            'prepaid_revenue_pct' => $totalSplitRevenue > 0 ? round(($prepaidRevenue / $totalSplitRevenue) * 100, 1) : 0.0,
+            'cod_revenue_pct' => $totalSplitRevenue > 0 ? round(($codRevenue / $totalSplitRevenue) * 100, 1) : 0.0,
+            'dispatched_orders' => $dispatchedCount,
+            'rto_orders' => $rtoCount,
+            'rto_rate' => $rtoRate,
+            'active_customers' => $activeCustomerCount,
+            'repeat_customers' => $repeatCustomerCount,
+            'repeat_customer_rate' => $repeatCustomerRate,
+            'abandoned_carts_count' => $abandonedCartsCount,
+            'abandoned_carts_value' => $abandonedCartsValue,
+            'abandoned_carts_in_period' => $periodAbandonedCount,
+            'storefront_sessions' => $sessionsCount,
+            'conversion_rate' => $sessionConversionRate ?? $cartConversionRate,
+            'conversion_basis' => $sessionConversionRate !== null ? 'sessions' : 'cart_checkout',
+            'cart_conversion_rate' => $cartConversionRate,
+            'low_stock_count' => $lowStockSkus->count(),
+            'out_of_stock_count' => $lowStockSkus->where('stock', 0)->count(),
+        ];
+    }
+
+    /** Builds Needs Immediate Attention actionable queues. */
+    private function buildNeedsAttention(Collection $lowStockSkus, array $expiringBatchIds): array
+    {
+        $paidAwaitingBase = Order::query()
+            ->where('payment_status', 'paid')
+            ->whereIn('status', ['pending', 'confirmed', 'processing', 'packed']);
+        $paidAwaitingCount = (clone $paidAwaitingBase)->count();
+        $paidAwaitingItems = (clone $paidAwaitingBase)
+            ->orderBy('created_at')
+            ->take(6)
+            ->get(['id', 'order_number', 'customer_name', 'status', 'grand_total', 'created_at']);
+
+        $failedPaymentsBase = Order::query()->where('payment_status', 'failed');
+        $failedPaymentsCount = (clone $failedPaymentsBase)->count();
+        $failedPaymentsItems = (clone $failedPaymentsBase)
+            ->with('latestPayment')
+            ->latest('id')
+            ->take(6)
+            ->get(['id', 'order_number', 'customer_name', 'payment_method', 'grand_total', 'created_at']);
+
+        $delayCutoff = now()->subHours(self::DELAYED_SHIPMENT_HOURS);
+        $inFlightOrders = Order::query()
+            ->whereNotIn('status', ['delivered', 'cancelled', 'returned'])
+            ->where(function ($q) {
+                $q->where('status', 'shipped')->orWhereNotNull('awb_code');
+            })
+            ->orderByRaw('COALESCE(shiprocket_status_at, placed_at, created_at) ASC')
+            ->get(['id', 'order_number', 'customer_name', 'awb_code', 'courier_name', 'shiprocket_status', 'shiprocket_status_at', 'placed_at', 'created_at', 'updated_at']);
+
+        $delayedCollection = $inFlightOrders->filter(function (Order $order) use ($delayCutoff) {
+            $bucket = ShipmentService::classify($order->shiprocket_status);
+            if (in_array($bucket, ['delivered', 'cancelled', 'rto', 'ndr'], true)) {
+                return false;
+            }
+            $lastTouch = $order->shiprocket_status_at ?? $order->updated_at ?? $order->placed_at ?? $order->created_at;
+
+            return $lastTouch && Carbon::parse($lastTouch)->lte($delayCutoff);
+        })->values();
+
+        $deliveryFailuresCollection = Order::query()
+            ->whereNotIn('status', ['cancelled', 'delivered'])
+            ->whereNotNull('shiprocket_status')
+            ->latest('shiprocket_status_at')
+            ->get(['id', 'order_number', 'customer_name', 'awb_code', 'courier_name', 'shiprocket_status', 'shiprocket_status_at'])
+            ->filter(fn (Order $order) => in_array(ShipmentService::classify($order->shiprocket_status), ['ndr', 'rto'], true))
+            ->values();
+
+        $openReturnStatuses = array_values(array_diff(OrderFlow::ACTIVE_RETURN_STATUSES, ['completed']));
+        $openReturnsBase = OrderReturn::query()->whereIn('status', $openReturnStatuses);
+        $openReturnsCount = (clone $openReturnsBase)->count();
+        $openReturnItems = (clone $openReturnsBase)
+            ->with('order:id,order_number,customer_name')
+            ->latest('id')
+            ->take(6)
+            ->get();
+
+        $cancelledPaidOrdersBase = Order::query()
+            ->where('status', 'cancelled')
+            ->where('payment_status', 'paid');
+        $cancelledPaidCount = (clone $cancelledPaidOrdersBase)->count();
+        $cancelledPaidItems = (clone $cancelledPaidOrdersBase)
+            ->latest('id')
+            ->take(6)
+            ->get(['id', 'order_number', 'customer_name', 'grand_total', 'updated_at']);
+
+        $pendingRefundItems = collect();
+        foreach ($openReturnItems as $return) {
+            $pendingRefundItems->push([
+                'type' => 'return',
+                'ref' => '#'.$return->return_number,
+                'customer' => $return->order?->customer_name ?? 'Customer',
+                'amount' => (float) $return->refund_amount,
+                'status_label' => OrderFlow::returnStatusLabel($return->status),
+                'url' => route('admin.ecommerce.order-returns.show', $return),
+            ]);
+        }
+        foreach ($cancelledPaidItems as $order) {
+            $pendingRefundItems->push([
+                'type' => 'cancelled_order',
+                'ref' => '#'.$order->order_number,
+                'customer' => $order->customer_name ?? 'Customer',
+                'amount' => (float) $order->grand_total,
+                'status_label' => 'Cancelled · Paid',
+                'url' => route('admin.ecommerce.orders.show', $order),
+            ]);
+        }
+
+        $expiringBatchRows = InventoryBatch::query()
+            ->with(['product:id,name,expiry_alert_days', 'productVariant:id,name'])
+            ->whereIn('id', $expiringBatchIds === [] ? [0] : $expiringBatchIds)
+            ->orderBy('expiry_date')
+            ->take(6)
+            ->get();
+
+        return [
+            'counts' => [
+                'paid_awaiting_dispatch' => $paidAwaitingCount,
+                'failed_payments' => $failedPaymentsCount,
+                'delayed_shipments' => $delayedCollection->count(),
+                'delivery_failures' => $deliveryFailuresCollection->count(),
+                'pending_refunds' => $openReturnsCount + $cancelledPaidCount,
+                'low_stock' => $lowStockSkus->count(),
+                'expiring_batches' => count($expiringBatchIds),
+            ],
+            'total_issues' => $paidAwaitingCount
+                + $failedPaymentsCount
+                + $delayedCollection->count()
+                + $deliveryFailuresCollection->count()
+                + ($openReturnsCount + $cancelledPaidCount)
+                + $lowStockSkus->count()
+                + count($expiringBatchIds),
+            'items' => [
+                'paid_awaiting_dispatch' => $paidAwaitingItems,
+                'failed_payments' => $failedPaymentsItems,
+                'delayed_shipments' => $delayedCollection->take(6),
+                'delivery_failures' => $deliveryFailuresCollection->take(6),
+                'pending_refunds' => $pendingRefundItems->take(6),
+                'low_stock' => $lowStockSkus->take(6),
+                'expiring_batches' => $expiringBatchRows,
+            ],
+        ];
+    }
+
+    /** Builds Retention queues: reorder due customers, renewals due, and failed autopay collections. */
+    private function buildRetention(): array
+    {
+        $now = now();
+        $renewalUntil = $now->copy()->addDays(self::RENEWAL_LOOKAHEAD_DAYS)->endOfDay();
+
+        $recentDeliveredOrders = Order::query()
+            ->where('status', 'delivered')
+            ->whereNotNull('user_id')
+            ->whereBetween('created_at', [$now->copy()->subDays(180), $now])
+            ->with([
+                'user:id,name,email,phone',
+                'items.product:id,name,reorder_cycle_days',
+            ])
+            ->orderByDesc('created_at')
+            ->get(['id', 'order_number', 'user_id', 'customer_name', 'customer_email', 'placed_at', 'created_at']);
+
+        $deliveredUserIds = $recentDeliveredOrders->pluck('user_id')->unique()->values();
+        $latestNonCancelledByUser = $deliveredUserIds->isNotEmpty()
+            ? Order::query()
+                ->whereIn('user_id', $deliveredUserIds)
+                ->where('status', '!=', 'cancelled')
+                ->selectRaw('user_id, MAX(created_at) as last_ordered_at')
+                ->groupBy('user_id')
+                ->pluck('last_ordered_at', 'user_id')
+            : collect();
+
+        $activeSubPairs = $deliveredUserIds->isNotEmpty()
+            ? ProductSubscription::query()
+                ->whereIn('user_id', $deliveredUserIds)
+                ->whereIn('status', ['ACTIVE', 'INITIALIZED', 'PAUSED', 'CUSTOMER_PAUSED'])
+                ->get(['user_id', 'product_id'])
+                ->map(fn ($sub) => $sub->user_id.':'.$sub->product_id)
+                ->flip()
+            : collect();
+
+        $reorderDue = collect();
+        $seenUsers = [];
+        foreach ($recentDeliveredOrders as $order) {
+            if (isset($seenUsers[$order->user_id])) {
+                continue;
+            }
+            $seenUsers[$order->user_id] = true;
+
+            $latestOrderAt = $latestNonCancelledByUser->get($order->user_id);
+            if ($latestOrderAt && Carbon::parse($latestOrderAt)->gt($order->created_at)) {
+                continue;
+            }
+
+            $deliveredAt = $order->placed_at ?? $order->created_at;
+            if (! $deliveredAt) {
+                continue;
+            }
+            $daysElapsed = (int) Carbon::parse($deliveredAt)->diffInDays($now);
+
+            foreach ($order->items as $item) {
+                $cycleDays = (int) ($item->product?->reorder_cycle_days ?? 0);
+                if ($cycleDays <= 0 || $daysElapsed < $cycleDays) {
+                    continue;
+                }
+                if ($item->product_id && $activeSubPairs->has($order->user_id.':'.$item->product_id)) {
+                    continue;
+                }
+
+                $reorderDue->push([
+                    'user_id' => $order->user_id,
+                    'customer_name' => $order->user?->name ?? $order->customer_name ?? 'Customer',
+                    'customer_email' => $order->user?->email ?? $order->customer_email,
+                    'product_name' => $item->product?->name ?? $item->product_name,
+                    'order_number' => $order->order_number,
+                    'days_since' => $daysElapsed,
+                    'cycle_days' => $cycleDays,
+                    'overdue_days' => $daysElapsed - $cycleDays,
+                ]);
+                break;
+            }
+        }
+        $reorderDue = $reorderDue->sortByDesc('overdue_days')->values();
+
+        $productRenewals = ProductSubscription::query()
+            ->with(['user:id,name,email', 'product:id,name', 'plan:id,duration_months'])
+            ->where('status', 'ACTIVE')
+            ->whereColumn('cycles_completed', '<', 'max_cycles')
+            ->whereNotNull('next_billing_at')
+            ->whereBetween('next_billing_at', [$now->copy()->startOfDay(), $renewalUntil])
+            ->orderBy('next_billing_at')
+            ->get();
+
+        $dietRenewals = DietSubscription::query()
+            ->with(['user:id,name,email', 'subscriptionPlan:id,name'])
+            ->where('status', 'active')
+            ->whereIn('payment_status', ['paid', 'free'])
+            ->whereNotNull('expires_at')
+            ->whereBetween('expires_at', [$now->copy()->startOfDay(), $renewalUntil])
+            ->orderBy('expires_at')
+            ->get();
+
+        $renewalsDue = collect();
+        foreach ($productRenewals as $sub) {
+            $renewalsDue->push([
+                'kind' => 'Product',
+                'customer_name' => $sub->user?->name ?? 'Customer',
+                'customer_email' => $sub->user?->email,
+                'title' => ($sub->product?->name ?? 'Subscription').' · Cycle '.($sub->cycles_completed + 1).'/'.$sub->max_cycles,
+                'amount' => (float) $sub->nextCycleAmount(),
+                'due_at' => $sub->next_billing_at,
+                'url' => route('admin.ecommerce.product-subscriptions.show', $sub),
+            ]);
+        }
+        foreach ($dietRenewals as $diet) {
+            $renewalsDue->push([
+                'kind' => 'Diet',
+                'customer_name' => $diet->user?->name ?? 'Customer',
+                'customer_email' => $diet->user?->email,
+                'title' => $diet->subscriptionPlan?->name ?? 'Diet Plan',
+                'amount' => null,
+                'due_at' => $diet->expires_at,
+                'url' => route('admin.nutrition.diet-subscriptions.index'),
+            ]);
+        }
+        $renewalsDue = $renewalsDue->sortBy(fn ($r) => optional($r['due_at'])->timestamp ?? PHP_INT_MAX)->values();
+
+        $failedAutopayBase = ProductSubscription::query()
+            ->with(['user:id,name,email,phone', 'product:id,name'])
+            ->where(function ($q) {
+                $q->where('last_payment_status', 'FAILED')
+                    ->orWhereIn('status', ['ON_HOLD', 'FAILED']);
+            })
+            ->latest('updated_at');
+        $failedAutopayCount = (clone $failedAutopayBase)->count();
+        $failedAutopayItems = (clone $failedAutopayBase)->take(6)->get();
+
+        return [
+            'counts' => [
+                'due_reorder' => $reorderDue->count(),
+                'renewals_due' => $renewalsDue->count(),
+                'failed_autopay' => $failedAutopayCount,
+            ],
+            'items' => [
+                'due_reorder' => $reorderDue->take(6),
+                'renewals_due' => $renewalsDue->take(6),
+                'failed_autopay' => $failedAutopayItems,
+            ],
+        ];
     }
 }

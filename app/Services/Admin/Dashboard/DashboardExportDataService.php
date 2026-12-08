@@ -9,12 +9,13 @@ class DashboardExportDataService
 {
     public function buildSheets(array $stats, Carbon $startDate, Carbon $endDate, int $period, string $compare, bool $hasCustomRange): array
     {
-        $rangeLabel = $startDate->toDateString() . ' to ' . $endDate->toDateString();
-        $filterType = $hasCustomRange ? 'Custom date range' : $period . ' days';
+        $rangeLabel = $startDate->toDateString().' to '.$endDate->toDateString();
+        $filterType = $hasCustomRange ? 'Custom date range' : $period.' days';
         $compareLabel = $compare === 'last_year' ? 'Last year' : 'Previous period';
         $chart = $stats['revenueChart'];
         $deltas = $stats['deltas'];
         $data = $stats['stats'];
+        $commercial = $stats['commercial'] ?? [];
 
         $overview = [
             ['NutriBuddy Dashboard Export'],
@@ -24,11 +25,17 @@ class DashboardExportDataService
             ['Generated At', now()->format('Y-m-d H:i:s')],
             [],
             ['Dashboard Card', 'Main Value', 'Change / Detail'],
-            ['Revenue', (float) $data['sales_in_period'], number_format((float) $deltas['sales'], 1) . '%'],
-            ['Orders', (int) $data['orders_in_period'], number_format((float) $deltas['orders'], 1) . '%'],
-            ['Average Order Value', (float) $data['average_order_value'], number_format((float) $deltas['average_order_value'], 1) . '%'],
-            ['Active Subscriptions', (int) $data['active_subscriptions'], 'Product: ' . (int) ($data['active_product_subscriptions'] ?? 0) . ' | Diet: ' . (int) ($data['active_diet_subscriptions'] ?? 0)],
-            ['Returns', (int) $data['return_count'], number_format((float) $data['return_rate'], 2) . '% return rate'],
+            ['Revenue', (float) $data['sales_in_period'], number_format((float) $deltas['sales'], 1).'%'],
+            ['Orders', (int) $data['orders_in_period'], number_format((float) $deltas['orders'], 1).'%'],
+            ['Average Order Value', (float) $data['average_order_value'], number_format((float) $deltas['average_order_value'], 1).'%'],
+            ['Active Subscriptions', (int) $data['active_subscriptions'], 'Product: '.(int) ($data['active_product_subscriptions'] ?? 0).' | Diet: '.(int) ($data['active_diet_subscriptions'] ?? 0)],
+            ['Prepaid vs COD Split', number_format((float) ($commercial['prepaid_order_pct'] ?? 0), 1).'% Prepaid', 'Prepaid Orders: '.(int) ($commercial['prepaid_orders'] ?? 0).' | COD Orders: '.(int) ($commercial['cod_orders'] ?? 0)],
+            ['RTO Rate', number_format((float) ($commercial['rto_rate'] ?? 0), 1).'%', (int) ($commercial['rto_orders'] ?? 0).' RTO / '.(int) ($commercial['dispatched_orders'] ?? 0).' dispatched'],
+            ['Repeat Customer Rate', number_format((float) ($commercial['repeat_customer_rate'] ?? 0), 1).'%', (int) ($commercial['repeat_customers'] ?? 0).' repeat / '.(int) ($commercial['active_customers'] ?? 0).' customers'],
+            ['Conversion Rate', number_format((float) ($commercial['conversion_rate'] ?? 0), 2).'%', ($commercial['conversion_basis'] ?? 'cart_checkout') === 'sessions' ? (int) ($commercial['storefront_sessions'] ?? 0).' sessions' : 'Cart-to-Order'],
+            ['Abandoned Carts', (int) ($commercial['abandoned_carts_count'] ?? 0), 'Value: INR '.number_format((float) ($commercial['abandoned_carts_value'] ?? 0), 0)],
+            ['Low Stock Warnings', (int) ($commercial['low_stock_count'] ?? 0), (int) ($commercial['out_of_stock_count'] ?? 0).' out of stock'],
+            ['Returns', (int) $data['return_count'], number_format((float) $data['return_rate'], 2).'% return rate'],
             ['Refund Expense', (float) $data['expense_in_period'], 'Approved and completed returns'],
         ];
 
@@ -65,7 +72,7 @@ class DashboardExportDataService
             ->chunk(200, function ($orders) use (&$orderDetailRows) {
                 foreach ($orders as $order) {
                     $items = $order->items
-                        ->map(fn ($item) => $item->product_name . ' x ' . $item->quantity)
+                        ->map(fn ($item) => $item->product_name.' x '.$item->quantity)
                         ->implode('; ');
 
                     $orderDetailRows[] = [
@@ -95,7 +102,7 @@ class DashboardExportDataService
                 ['Revenue Card'],
                 ['Date Range', $rangeLabel],
                 ['Total Revenue', (float) $data['sales_in_period']],
-                ['Revenue Change', number_format((float) $deltas['sales'], 1) . '%'],
+                ['Revenue Change', number_format((float) $deltas['sales'], 1).'%'],
                 ['Total Paid Sales All Time', (float) $data['total_sales']],
                 [],
                 ['Period', 'Revenue', 'Orders', 'Average Order Value', 'Refund Expense'],
@@ -104,7 +111,7 @@ class DashboardExportDataService
                 ['Orders Card'],
                 ['Date Range', $rangeLabel],
                 ['Orders In Period', (int) $data['orders_in_period']],
-                ['Orders Change', number_format((float) $deltas['orders'], 1) . '%'],
+                ['Orders Change', number_format((float) $deltas['orders'], 1).'%'],
                 ['Total Orders All Time', (int) $data['total_orders']],
                 [],
                 ['Status', 'Orders', 'Grand Total'],
@@ -116,7 +123,7 @@ class DashboardExportDataService
                 ['Average Order Value Card'],
                 ['Date Range', $rangeLabel],
                 ['Average Order Value', (float) $data['average_order_value']],
-                ['AOV Change', number_format((float) $deltas['average_order_value'], 1) . '%'],
+                ['AOV Change', number_format((float) $deltas['average_order_value'], 1).'%'],
                 [],
                 ['Period', 'Revenue', 'Orders', 'Average Order Value', 'Refund Expense'],
             ], $periodRows),
@@ -176,5 +183,4 @@ class DashboardExportDataService
             ], $orderDetailRows),
         ];
     }
-
 }
