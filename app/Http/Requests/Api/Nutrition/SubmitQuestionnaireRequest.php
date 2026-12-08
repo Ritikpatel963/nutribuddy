@@ -104,6 +104,11 @@ class SubmitQuestionnaireRequest extends FormRequest
             'child_id' => ['nullable', 'integer', 'exists:children,id'],
             'plan_slug' => ['nullable', 'string', 'max:255'],
             'cycle' => ['nullable', 'string', 'in:monthly,quarterly,annually'],
+            'consent_form_rendered' => ['nullable', 'boolean'],
+            'parental_consent' => ($this->boolean('consent_form_rendered') || $this->has('parental_consent'))
+                ? ['required', 'accepted']
+                : ['nullable'],
+            'consent_version' => ['nullable', 'string', 'max:32'],
         ];
 
         // Q31 blood report — optional file upload, validated by real MIME type.

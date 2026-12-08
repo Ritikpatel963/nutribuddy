@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', function () {
         pageLength: 10,
         lengthChange: false,
         searchDelay: 350,
-        order: [[6, 'desc']],
+        order: [[7, 'desc']],
         ajax: {
             url: $table.data('source'),
             data: function (request) {
@@ -50,8 +50,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         },
         columns: [
-            { data: 'user', render: escapeText },
-            { data: 'email', render: escapeText },
+            { data: 'user', render: (v, t, r) => '<strong>' + escapeText(v) + '</strong>' + (r.email ? '<br><small class="text-secondary-light">' + escapeText(r.email) + '</small>' : '') },
+            { data: 'child', render: escapeText },
             { data: 'plan', render: escapeText },
             { data: 'amount_paid', render: value => '₹' + Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
             { data: 'status', render: badge },
@@ -83,11 +83,23 @@ SCRIPT;
 @endphp
 
 @section('content')
-<div class="card basic-data-table">
-    <div class="card-header d-flex align-items-center justify-content-between">
-        <h5 class="card-title mb-0">Diet Subscriptions</h5>
+@include('admin.nutrition.partials.subnav')
+
+<div class="card basic-data-table border-0 radius-16 shadow-sm">
+    <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h5 class="card-title mb-1">Diet Subscriptions</h5>
+            <small class="text-secondary-light">Track child diet chart enrollments, AutoPay renewals &amp; payment statuses.</small>
+        </div>
+        <div class="d-flex flex-wrap gap-1">
+            @foreach (['' => 'All', 'active' => 'Active', 'paused' => 'Paused', 'pending' => 'Pending', 'cancelled' => 'Cancelled'] as $stVal => $stLabel)
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" onclick="document.getElementById('filterStatus').value='{{ $stVal }}';document.getElementById('filterStatus').dispatchEvent(new Event('change'));">
+                    {{ $stLabel }}
+                </button>
+            @endforeach
+        </div>
     </div>
-    <div class="card-body">
+    <div class="card-body p-24">
         <form id="subscriptionFilters" class="row g-3 align-items-end mb-20">
             <div class="col-xl-2 col-md-4">
                 <label for="filterStatus" class="form-label">Subscription status</label>
@@ -133,8 +145,8 @@ SCRIPT;
             <table id="dietSubscriptionsTable" data-source="{{ route('admin.nutrition.diet-subscriptions.data') }}" class="table bordered-table mb-0 w-100">
                 <thead>
                     <tr>
-                        <th>User</th>
-                        <th>Email</th>
+                        <th>Parent &amp; Email</th>
+                        <th>Child</th>
                         <th>Plan</th>
                         <th>Amount Paid</th>
                         <th>Status</th>

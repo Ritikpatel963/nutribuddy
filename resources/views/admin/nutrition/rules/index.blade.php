@@ -9,6 +9,8 @@
 
 @section('content')
     <main class="diet-rules-page">
+        @include('admin.nutrition.partials.subnav')
+
         <header class="diet-rules-hero">
             <div class="diet-rules-hero-copy">
                 <span class="diet-rules-eyebrow"><i class="ri-shield-star-line" aria-hidden="true"></i> Nutrition engine guide</span>

@@ -173,6 +173,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::get('products/{product}/problem-solution', [AdminProductController::class, 'problemSolution'])->name('products.problem-solution.edit');
         Route::post('products/{product}/problem-solution', [AdminProductController::class, 'updateProblemSolution'])->name('products.problem-solution.update');
         Route::resource('products', AdminProductController::class)->except(['index', 'show']);
+        Route::post('products/{product}/subscription-plans/sync', [AdminProductController::class, 'syncSubscriptionPlans'])->name('products.subscription-plans.sync');
         Route::patch('products/{product}/inventory', [AdminProductController::class, 'updateInventory'])->name('products.inventory.update');
         Route::delete('products/images/{image}', [AdminProductController::class, 'deleteImage'])->name('products.images.destroy');
 
@@ -360,6 +361,7 @@ Route::prefix('admin/nutrition')->name('admin.nutrition.')->middleware('auth:adm
     Route::middleware('permission:view diet chart|manage diet chart,admin')->group(function () {
         Route::resource('questions', QuestionnaireAdminController::class)->only(['index', 'show']);
         Route::get('diet-subscriptions/data', [DietSubscriptionController::class, 'data'])->name('diet-subscriptions.data');
+        Route::get('diet-subscriptions/{subscription}/export-child', [DietSubscriptionController::class, 'exportChildData'])->name('diet-subscriptions.export-child');
         Route::resource('diet-subscriptions', DietSubscriptionController::class)->only(['index', 'show']);
         Route::get('foods/data', [FoodController::class, 'data'])->name('foods.data');
         Route::get('foods', [FoodController::class, 'index'])->name('foods.index');
@@ -372,6 +374,7 @@ Route::prefix('admin/nutrition')->name('admin.nutrition.')->middleware('auth:adm
         Route::post('diet-subscriptions/{subscription}/resume', [DietSubscriptionController::class, 'resume'])->name('diet-subscriptions.resume');
         Route::post('diet-subscriptions/{subscription}/cancel', [DietSubscriptionController::class, 'cancel'])->name('diet-subscriptions.cancel');
         Route::post('diet-subscriptions/{subscription}/sync', [DietSubscriptionController::class, 'syncStatus'])->name('diet-subscriptions.sync');
+        Route::post('diet-subscriptions/{subscription}/delete-child', [DietSubscriptionController::class, 'destroyChildData'])->name('diet-subscriptions.delete-child');
         Route::resource('diet-subscriptions', DietSubscriptionController::class)->except(['index', 'show']);
         Route::get('leads', [NutritionLeadController::class, 'index'])->name('leads.index');
         Route::get('leads/data', [NutritionLeadController::class, 'data'])->name('leads.data');
@@ -382,6 +385,7 @@ Route::prefix('admin/nutrition')->name('admin.nutrition.')->middleware('auth:adm
 
         Route::get('my-leads', [NutritionistQueueController::class, 'index'])->name('lead-queue.index');
         Route::get('my-leads/data', [NutritionistQueueController::class, 'data'])->name('lead-queue.data');
+        Route::get('my-leads/products-search', [NutritionistQueueController::class, 'searchProducts'])->name('lead-queue.products-search');
         Route::get('my-leads/{lead}', [NutritionistQueueController::class, 'show'])->name('lead-queue.show');
         Route::post('my-leads/{lead}/generate', [NutritionistQueueController::class, 'generate'])->name('lead-queue.generate');
         Route::patch('my-leads/{lead}/diet-plans/{dietPlan}', [NutritionistQueueController::class, 'update'])->name('lead-queue.update');
@@ -401,6 +405,7 @@ Route::middleware(['auth:admin', 'permission:view audit log,admin'])
     ->name('admin.system.')
     ->group(function () {
         Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
+        Route::get('audit-log/diet-access', [AuditLogController::class, 'dietAccessLogs'])->name('audit-log.diet-access');
     });
 
 // -- Admin 2FA: setup and login challenge (point 28) ---------------------------

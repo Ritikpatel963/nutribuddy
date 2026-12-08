@@ -232,6 +232,20 @@ function initHomeDietQuestionnaire() {
             if (!valid && !firstInvalid) firstInvalid = field;
         });
 
+        const consentBox = document.getElementById('homeDietParentalConsent');
+        const consentErr = document.getElementById('homeDietConsentError');
+        if (consentBox) {
+            const consentField = consentBox.closest('.home-diet-question');
+            if (!consentBox.checked) {
+                consentField?.classList.add('has-error');
+                if (consentErr) consentErr.textContent = 'Please confirm parental consent to continue.';
+                if (!firstInvalid) firstInvalid = consentField || consentBox;
+            } else {
+                consentField?.classList.remove('has-error');
+                if (consentErr) consentErr.textContent = '';
+            }
+        }
+
         message.hidden = true;
         if (firstInvalid) {
             firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -338,6 +352,14 @@ function initHomeDietQuestionnaire() {
                         answers[name] = value;
                     }
                 }
+                const consentBox = document.getElementById('homeDietParentalConsent');
+                const consentPayload = consentBox
+                    ? {
+                        consent_form_rendered: 1,
+                        parental_consent: consentBox.checked ? 1 : 0,
+                        consent_version: consentBox.dataset.consentVersion || '1.0',
+                    }
+                    : {};
                 const response = await fetch('/api/nutrition/questionnaire/submit', {
                     method: 'POST',
                     credentials: 'same-origin',
@@ -346,7 +368,7 @@ function initHomeDietQuestionnaire() {
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': window.nutribuddyConfig.csrfToken,
                     },
-                    body: JSON.stringify({ ...answers, plan_slug: 'basic', cycle }),
+                    body: JSON.stringify({ ...answers, ...consentPayload, plan_slug: 'basic', cycle }),
                 });
                 const result = await response.json().catch(() => ({}));
                 if (!response.ok || !result.success || !result.child_id) {

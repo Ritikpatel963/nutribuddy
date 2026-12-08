@@ -61,6 +61,11 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
     const cycle = selectedCycle || (activeCycleBtn ? activeCycleBtn.dataset.cycle : 'monthly');
 
     try {
+        const consentEl = document.getElementById('homeDietParentalConsent') || document.getElementById('qzParentalConsent');
+        const consentFields = (consentEl && consentEl.checked)
+            ? { consent_form_rendered: 1, parental_consent: 1, consent_version: consentEl.dataset.consentVersion || '1.0' }
+            : {};
+
         // 1. Create Order
         const createResponse = await fetch(window.nutribuddyConfig.paymentCreateRoute, {
             method: 'POST',
@@ -68,7 +73,7 @@ window.startDietCheckout = async function (planSlug, btn, childId = null, select
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': window.nutribuddyConfig.csrfToken
             },
-            body: JSON.stringify({ plan_slug: planSlug, gateway: gateway, cycle: cycle, ...(childId ? { child_id: childId } : {}) })
+            body: JSON.stringify({ plan_slug: planSlug, gateway: gateway, cycle: cycle, ...(childId ? { child_id: childId } : {}), ...consentFields })
         });
 
         const createData = await createResponse.json();

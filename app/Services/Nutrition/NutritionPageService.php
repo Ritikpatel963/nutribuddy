@@ -70,6 +70,17 @@ class NutritionPageService
             return compact('reviewPending', 'mealChild');
         }
 
+        app(NutritionAccessService::class)->logAccess(
+            'viewed_meal_plan',
+            'DietPlan',
+            $dietPlan->id,
+            $child->id,
+            $userId,
+            ['assessment_id' => $dietPlan->assessment?->id ?? $assessment->id],
+            null,
+            auth('web')->check() ? 'web' : 'system'
+        );
+
         $mealPlan = $this->buildMealPlanDays($dietPlan, $dietPlan->assessment ?? $assessment);
 
         return compact('mealPlan', 'mealChild');

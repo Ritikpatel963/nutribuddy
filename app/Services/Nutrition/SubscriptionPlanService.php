@@ -33,14 +33,26 @@ class SubscriptionPlanService
     /** @return array<string, mixed> */
     public function listingData(): array
     {
+        $plans = SubscriptionPlan::query()
+            ->withCount('dietSubscriptions')
+            ->orderBy('id')
+            ->get();
+
+        $summary = DietSubscription::query()
+            ->selectRaw("
+                COUNT(*) as total_purchases,
+                COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN amount_paid ELSE 0 END), 0) as total_revenue,
+                SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_subscriptions
+            ")
+            ->first();
+
         return [
-            'plans' => SubscriptionPlan::all(),
-            'totalPlans' => SubscriptionPlan::count(),
-            'totalPurchases' => DietSubscription::count(),
-            'totalRevenue' => DietSubscription::where('payment_status', 'paid')->sum('amount_paid'),
-            'activeSubscriptions' => DietSubscription::where('status', 'active')->count(),
-            'planPurchasesData' => SubscriptionPlan::withCount('dietSubscriptions')
-                ->get()->pluck('diet_subscriptions_count', 'name')->toArray(),
+            'plans' => $plans,
+            'totalPlans' => $plans->count(),
+            'totalPurchases' => (int) ($summary->total_purchases ?? 0),
+            'totalRevenue' => (float) ($summary->total_revenue ?? 0),
+            'activeSubscriptions' => (int) ($summary->active_subscriptions ?? 0),
+            'planPurchasesData' => $plans->pluck('diet_subscriptions_count', 'name')->toArray(),
         ];
     }
 

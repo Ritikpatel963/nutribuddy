@@ -20,6 +20,8 @@
 @endphp
 
 @section('content')
+@include('admin.nutrition.partials.subnav')
+
 <style>
     .nb-subscription-detail { color: #34423a; }
     .nb-subscription-detail .nb-detail-header { align-items: center; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; margin-bottom: 20px; }
@@ -189,9 +191,36 @@
                             <div class="col-md-4"><div class="nb-child-stat"><span>Name</span><strong>{{ $child->name ?: 'N/A' }}</strong></div></div>
                             <div class="col-md-4"><div class="nb-child-stat"><span>Age / date of birth</span><strong>{{ $child->dob?->age ? $child->dob->age . ' years' : ($child->dob?->format('d M Y') ?? 'N/A') }}</strong></div></div>
                             <div class="col-md-4"><div class="nb-child-stat"><span>Sex</span><strong>{{ $child->sex ? ucfirst($child->sex) : 'N/A' }}</strong></div></div>
+                            <div class="col-12">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                                    <div class="small text-secondary-light">
+                                        <strong>Parental Consent:</strong>
+                                        @if (!empty($parentalConsent))
+                                            <span class="badge bg-success-focus text-success-main">v{{ $parentalConsent->consent_version }}</span>
+                                            <span>{{ $parentalConsent->consented_at?->format('d M Y, h:i A') }} ({{ $parentalConsent->scope }})</span>
+                                        @else
+                                            <span class="badge bg-warning-focus text-warning-main">Not recorded</span>
+                                        @endif
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <a href="{{ route('admin.nutrition.diet-subscriptions.export-child', $subscription->id) }}" class="btn btn-sm btn-outline-primary">
+                                            <iconify-icon icon="solar:download-minimalistic-linear"></iconify-icon> Export Child Data
+                                        </a>
+                                        @if (auth('admin')->user()?->hasRole('Super Admin', 'admin'))
+                                            <form action="{{ route('admin.nutrition.diet-subscriptions.delete-child', $subscription->id) }}" method="POST" onsubmit="return confirm('Permanently delete child health records, questionnaires & lab files on parent request? GST invoice billing records will remain preserved.');">
+                                                @csrf
+                                                <input type="hidden" name="reason" value="Parent deletion request executed from Admin">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                    <iconify-icon icon="solar:trash-bin-trash-linear"></iconify-icon> Delete Child Data (On Request)
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     @else
-                        <div class="alert alert-light border mb-0">No child profile is linked to this subscription.</div>
+                        <div class="alert alert-light border mb-0">No child profile is linked to this subscription (or child data was erased on request while retaining this billing record).</div>
                     @endif
                 </div>
             </section>

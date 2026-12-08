@@ -807,7 +807,24 @@ async function qzSubmit(btn) {
     if (!qzValidateAllPanels()) return;
 
     const defaultLabel = btn.dataset.defaultLabel || (window.qzSkipPayment ? 'Submit' : 'Submit & Pay');
+    const consentEl = document.getElementById('qzParentalConsent');
+    const consentErrEl = document.getElementById('qzParentalConsentErr');
+    if (consentEl) {
+        if (!consentEl.checked) {
+            if (consentErrEl) consentErrEl.classList.add('show');
+            consentEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            qzNotify('Please confirm parental consent before submitting.', 'warning', 'Consent Required');
+            return;
+        }
+        if (consentErrEl) consentErrEl.classList.remove('show');
+    }
+
     const data = qzCollect();
+    if (consentEl) {
+        data.consent_form_rendered = 1;
+        data.parental_consent = consentEl.checked ? 1 : 0;
+        data.consent_version = consentEl.dataset.consentVersion || '1.0';
+    }
 
     if (window.isUserLoggedIn === false) {
         // C7-FIX-B: File cannot survive localStorage. Save text answers only
@@ -867,10 +884,17 @@ async function qzSubmit(btn) {
 async function qzInitiatePayment(planSlug, cycle, childId, btn) {
     btn.textContent = 'Initializing Payment...';
     try {
+        const consentEl = document.getElementById('qzParentalConsent');
+        const payload = { plan_slug: planSlug, gateway: 'cashfree', cycle: cycle, child_id: childId };
+        if (consentEl && consentEl.checked) {
+            payload.consent_form_rendered = 1;
+            payload.parental_consent = 1;
+            payload.consent_version = consentEl.dataset.consentVersion || '1.0';
+        }
         const cr = await fetch('/diet-chart/payment/create', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value },
-            body: JSON.stringify({ plan_slug: planSlug, gateway: 'cashfree', cycle: cycle, child_id: childId })
+            body: JSON.stringify(payload)
         });
         const cd = await cr.json();
         if (!cr.ok || !cd.success) {

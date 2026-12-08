@@ -34,6 +34,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/summary', [FrontendCheckoutController::class, 'summary'])->name('summary');
         Route::post('/cod/send-otp', [FrontendCheckoutController::class, 'sendCodOtp'])->name('cod.send-otp');
         Route::post('/place-order', [FrontendCheckoutController::class, 'placeOrder'])->middleware('throttle:order-submit')->name('place-order');
+        Route::post('/payment-failed', [FrontendCheckoutController::class, 'markPaymentFailed'])->name('payment-failed');
     });
 
     Route::prefix('/user/addresses')->name('user.addresses.')->group(function () {
@@ -99,6 +100,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/child-profile', [ChildProfileController::class, 'userPanelShow'])->name('child-profile');
         Route::get('/child-profile/create', [ChildProfileController::class, 'create'])->name('child-profile.create');
         Route::patch('/child-profile/{child}', [ChildProfileController::class, 'update'])->whereNumber('child')->name('child-profile.update');
+        Route::get('/child-profile/{child}/export', [ChildProfileController::class, 'exportData'])->whereNumber('child')->name('child-profile.export');
+        Route::post('/child-profile/{child}/delete', [ChildProfileController::class, 'destroyData'])->whereNumber('child')->name('child-profile.delete');
         Route::get('/growth-signal', function (\Illuminate\Http\Request $request, \App\Services\Nutrition\NutritionPageService $nutritionPages) {
             $selection = $nutritionPages->resolveChildSelection((int) auth()->id(), $request->query('child_id'));
             $children = $selection['children'];
@@ -134,6 +137,7 @@ Route::middleware('auth')->group(function () {
 
     // Keep existing write, JSON, and download endpoints stable.
     Route::post('/personal-info', [UserProfileController::class, 'update'])->name('personal-info.update');
+    Route::post('/personal-info/refund-payout', [UserProfileController::class, 'updateRefundPayout'])->name('personal-info.refund-payout.update');
     Route::post('/child-profile', [ChildProfileController::class, 'store'])->name('child-profile.store');
     Route::get('/diet-subscriptions/{subscription}/invoice-download', [DietSubscriptionInvoiceController::class, 'download'])->name('diet-subscriptions.invoice-download');
     Route::get('/user/orders/returns', fn () => redirect()->route('user.orders.returns.index'))->name('legacy.user.orders.returns');

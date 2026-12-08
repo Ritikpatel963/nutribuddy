@@ -91,6 +91,17 @@ class DietChartDownloadController extends Controller
                 }
             }
 
+            app(\App\Services\Nutrition\NutritionAccessService::class)->logAccess(
+                'downloaded_diet_chart_pdf',
+                'DietPlan',
+                $dietPlan->id,
+                $child->id,
+                $child->user_id,
+                ['day_index' => $dayIndexParam, 'week' => $weekParam],
+                $request->user(),
+                'web'
+            );
+
             $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.diet-chart', [
                 'child'         => $child,
                 'assessment'    => $assessment,

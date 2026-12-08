@@ -8,7 +8,9 @@ use App\Http\Requests\Admin\Nutrition\UpdateLeadDietPlanRequest;
 use App\Http\Requests\Admin\Nutrition\UpdateLeadProductsRequest;
 use App\Models\Nutrition\DietPlan;
 use App\Models\NutritionLead;
+use App\Models\Product;
 use App\Models\User;
+use App\Services\Nutrition\NutritionAccessService;
 use App\Services\Nutrition\NutritionistLeadQueueTableService;
 use App\Services\Nutrition\NutritionLeadReviewService;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +26,7 @@ class NutritionistQueueController extends Controller
     {
         $isSuperAdmin = auth('admin')->user()->hasRole('Super Admin', 'admin');
         $nutritionists = $isSuperAdmin
-            ? User::query()->where('role', 'admin')->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+            ? app(NutritionAccessService::class)->assignableNutritionists()
             : collect();
 
         return view('admin.nutrition.leads.queue', compact('isSuperAdmin', 'nutritionists'));
@@ -35,10 +37,44 @@ class NutritionistQueueController extends Controller
         return response()->json($table->paginate($request, auth('admin')->user()));
     }
 
-    public function show(NutritionLead $lead): View
+    public function show(Request $request, NutritionLead $lead): View
     {
         abort_unless($this->canReview($lead), 403);
-        return view('admin.nutrition.leads.show', $this->leadReview->buildReviewData($lead));
+        app(NutritionAccessService::class)->logAccess(
+            'viewed_lead_review',
+            'NutritionLead',
+            $lead->id,
+            $lead->child_id,
+            $lead->user_id,
+            ['assessment_id' => $lead->child?->assessments()->latest('id')->value('id')],
+            auth('admin')->user(),
+            'admin'
+        );
+
+        return view('admin.nutrition.leads.show', $this->leadReview->buildReviewData($lead, $request->integer('week', 1)));
+    }
+
+    public function searchProducts(Request $request): JsonResponse
+    {
+        $term = trim($request->string('q')->toString());
+        $products = Product::query()
+            ->select(['id', 'name', 'dosage', 'routine'])
+            ->with('variants:id,product_id,name,attributes')
+            ->where('is_active', true)
+            ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+            ->orderBy('name')
+            ->limit(30)
+            ->get()
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'dosage' => $p->dosage ?? '',
+                'routine' => $p->routine ?? '',
+                'flavours' => $p->availableFlavours(),
+            ])
+            ->values();
+
+        return response()->json(['data' => $products]);
     }
 
     public function update(UpdateLeadDietPlanRequest $request, NutritionLead $lead, DietPlan $dietPlan): RedirectResponse

@@ -24,8 +24,8 @@ class NutritionLeadReviewService
         private readonly DietLifecycleNotificationService $notifications,
     ) {}
 
-    /** @return array{lead: NutritionLead, assessment: ?\App\Models\Nutrition\ChildAssessment, dietPlan: ?DietPlan, foodsByMeal: \Illuminate\Support\Collection, mealsByDay: \Illuminate\Support\Collection, products: \Illuminate\Support\Collection} */
-    public function buildReviewData(NutritionLead $lead): array
+    /** @return array{lead: NutritionLead, assessment: ?\App\Models\Nutrition\ChildAssessment, dietPlan: ?DietPlan, foodsByMeal: \Illuminate\Support\Collection, mealsByDay: \Illuminate\Support\Collection, weekMealsByDay: \Illuminate\Support\Collection, slotFoodOptions: array<string, list<array{id:int,name:string}>>, currentWeek: int, totalWeeks: int, totalDays: int, products: \Illuminate\Support\Collection, totalActiveProducts: int} */
+    public function buildReviewData(NutritionLead $lead, ?int $requestedWeek = null): array
     {
         $lead->load(['customer', 'child', 'subscription.subscriptionPlan']);
         $assessment = $lead->child?->assessments()
@@ -34,26 +34,38 @@ class NutritionLeadReviewService
             ->latest('id')
             ->first();
         $dietPlan = $assessment?->dietPlans()
-            ->with(['meals.items.food'])
+            ->with(['meals.items.food:id,dish_name'])
             ->latest('created_at')
             ->latest('id')
             ->first();
         if (! $dietPlan && $lead->child_id) {
             $dietPlan = DietPlan::whereHas('assessment', fn ($q) => $q->where('child_id', $lead->child_id))
-                ->with(['assessment.answers.question', 'assessment.clinicalFlags', 'meals.items.food'])
+                ->with(['assessment.answers.question', 'assessment.clinicalFlags', 'meals.items.food:id,dish_name'])
                 ->latest('created_at')
                 ->latest('id')
                 ->first();
         }
         $latestCheckIn = $lead->child?->checkIns()->latest('created_at')->latest('id')->first();
         $foodsByMeal = collect();
+        $foodsBySlot = collect();
+        $slotFoodOptions = [];
         $mealsByDay = collect();
 
         if ($dietPlan) {
             $assessment = $dietPlan->assessment;
-            $eligibleFoods = $this->foodFilters->getEligibleFoods($assessment);
+            $eligibleFoods = $this->foodFilters->getEligibleFoodOptions($assessment);
+            $uniqueSlots = $dietPlan->meals->pluck('meal_slot')->unique()->values();
+            $foodsBySlot = $uniqueSlots->mapWithKeys(
+                fn ($slot) => [$slot => $this->foodFilters->forSlot($eligibleFoods, (string) $slot)]
+            );
+            $slotFoodOptions = $foodsBySlot->map(
+                fn ($slotFoods) => $slotFoods->map(fn ($food) => [
+                    'id' => (int) $food->id,
+                    'name' => (string) $food->dish_name,
+                ])->values()->all()
+            )->all();
             $foodsByMeal = $dietPlan->meals->mapWithKeys(
-                fn ($meal) => [$meal->id => $this->foodFilters->forSlot($eligibleFoods, $meal->meal_slot)]
+                fn ($meal) => [$meal->id => $foodsBySlot->get($meal->meal_slot, collect())]
             );
             $slotsPerDay = match ($assessment->meal_pattern) {
                 '3 meals' => 3,
@@ -63,10 +75,43 @@ class NutritionLeadReviewService
             $mealsByDay = $this->groupMealsByDay($dietPlan, $slotsPerDay);
         }
 
+        $totalDays = $mealsByDay->count();
+        $totalWeeks = max(1, (int) ceil($totalDays / 7));
+        $currentWeek = max(1, min($totalWeeks, (int) ($requestedWeek ?: 1)));
+        $weekMealsByDay = $mealsByDay->slice(($currentWeek - 1) * 7, 7);
+
         $profile = $dietPlan?->plan_data['child_profile'] ?? [];
         $allergies = $profile['allergies'] ?? $assessment?->allergies ?? [];
         $allergies = is_array($allergies) ? $allergies : [$allergies];
         $clinicalFlags = $assessment?->clinicalFlags ?? collect();
+
+        $selectedProductIds = array_values(array_unique(array_filter(array_map(
+            'intval',
+            $dietPlan?->plan_data['supplement_product_ids'] ?? []
+        ))));
+        $totalActiveProducts = $dietPlan ? Product::where('is_active', true)->count() : 0;
+        $products = collect();
+        if ($dietPlan) {
+            $selectedProducts = $selectedProductIds !== []
+                ? Product::select(['id', 'name', 'dosage', 'routine'])
+                    ->with('variants:id,product_id,name,attributes')
+                    ->where('is_active', true)
+                    ->whereIn('id', $selectedProductIds)
+                    ->orderBy('name')
+                    ->get()
+                : collect();
+            $remainingLimit = max(0, 24 - $selectedProducts->count());
+            $otherProducts = $remainingLimit > 0
+                ? Product::select(['id', 'name', 'dosage', 'routine'])
+                    ->with('variants:id,product_id,name,attributes')
+                    ->where('is_active', true)
+                    ->when($selectedProductIds !== [], fn ($q) => $q->whereNotIn('id', $selectedProductIds))
+                    ->orderBy('name')
+                    ->limit($remainingLimit)
+                    ->get()
+                : collect();
+            $products = $selectedProducts->concat($otherProducts)->values();
+        }
 
         return [
             'lead' => $lead,
@@ -74,6 +119,11 @@ class NutritionLeadReviewService
             'dietPlan' => $dietPlan,
             'foodsByMeal' => $foodsByMeal,
             'mealsByDay' => $mealsByDay,
+            'weekMealsByDay' => $weekMealsByDay,
+            'slotFoodOptions' => $slotFoodOptions,
+            'currentWeek' => $currentWeek,
+            'totalWeeks' => $totalWeeks,
+            'totalDays' => $totalDays,
             'dietType' => $profile['diet_type'] ?? $assessment?->diet_type ?? 'Not provided',
             'allergies' => $allergies,
             'mealPattern' => $profile['meal_pattern'] ?? $assessment?->meal_pattern ?? 'Not provided',
@@ -85,12 +135,8 @@ class NutritionLeadReviewService
             'clinicalFlags' => $clinicalFlags,
             'latestCheckIn' => $latestCheckIn,
             'hasUnavailableMeals' => $foodsByMeal->contains(fn ($eligibleFoods) => $eligibleFoods->isEmpty()),
-            'products' => $dietPlan
-                ? Product::with('variants')
-                    ->where('is_active', true)
-                    ->orderBy('name')
-                    ->get()
-                : collect(),
+            'products' => $products,
+            'totalActiveProducts' => $totalActiveProducts,
         ];
     }
 
@@ -166,21 +212,34 @@ class NutritionLeadReviewService
      */
     public function updateDietPlan(DietPlan $dietPlan, array $data): bool
     {
-        $eligibleFoods = $this->foodFilters->getEligibleFoods($dietPlan->assessment);
-        $meals = $dietPlan->meals;
+        $submittedFoods = is_array($data['foods'] ?? null) ? $data['foods'] : [];
+        if ($submittedFoods === [] && ! array_key_exists('supplement_product_ids', $data)) {
+            return false;
+        }
+
+        $eligibleFoods = $this->foodFilters->getEligibleFoodOptions($dietPlan->assessment);
+        $meals = $dietPlan->meals->keyBy('id');
         $selectedFoods = [];
 
-        foreach ($meals as $meal) {
-            $foodId = $data['foods'][$meal->id] ?? null;
-            if (! $foodId || ! $this->foodFilters->forSlot($eligibleFoods, $meal->meal_slot)->contains('id', $foodId)) {
+        foreach ($submittedFoods as $mealId => $foodId) {
+            $meal = $meals->get((int) $mealId);
+            if (! $meal) {
+                continue;
+            }
+
+            if (! $foodId || ! $this->foodFilters->forSlot($eligibleFoods, $meal->meal_slot)->contains('id', (int) $foodId)) {
                 return false;
             }
-            $selectedFoods[$meal->id] = $foodId;
+            $selectedFoods[(int) $mealId] = (int) $foodId;
+        }
+
+        if ($submittedFoods !== [] && $selectedFoods === []) {
+            return false;
         }
 
         DB::transaction(function () use ($dietPlan, $data, $meals, $selectedFoods): void {
-            foreach ($meals as $meal) {
-                $meal->items()->update(['food_id' => $selectedFoods[$meal->id]]);
+            foreach ($selectedFoods as $mealId => $foodId) {
+                $meals->get($mealId)?->items()->update(['food_id' => $foodId]);
             }
 
             $planData = $dietPlan->plan_data ?? [];

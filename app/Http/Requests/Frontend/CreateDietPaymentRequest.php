@@ -20,6 +20,11 @@ class CreateDietPaymentRequest extends FormRequest
             'gateway' => ['required', 'string', 'in:razorpay,cashfree'],
             'cycle' => ['required', 'string', 'in:monthly,quarterly,annually'],
             'child_id' => ['required', 'exists:children,id'],
+            'consent_form_rendered' => ['nullable', 'boolean'],
+            'parental_consent' => ($this->boolean('consent_form_rendered') || $this->has('parental_consent'))
+                ? ['required', 'accepted']
+                : ['nullable'],
+            'consent_version' => ['nullable', 'string', 'max:32'],
         ];
     }
 }

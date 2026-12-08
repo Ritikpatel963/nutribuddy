@@ -44,4 +44,14 @@ class Child extends Model
     {
         return $this->hasMany(ChildCheckIn::class);
     }
+
+    public function nutritionLeads()
+    {
+        return $this->hasMany(\App\Models\NutritionLead::class);
+    }
+
+    public function parentalConsents()
+    {
+        return $this->hasMany(ParentalConsent::class);
+    }
 }

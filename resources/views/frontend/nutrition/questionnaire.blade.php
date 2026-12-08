@@ -1407,6 +1407,27 @@
                 </div>
                 @endforeach
 
+                @if($step === $stepCount)
+                    @php
+                        $qzConsentSvc = app(\App\Services\Nutrition\ParentalConsentService::class);
+                        $qzConsentVersion = $qzConsentSvc->currentVersion();
+                    @endphp
+                    <div class="qz-question-block" style="margin-top: 16px; padding: 16px; border: 1.5px solid #d1fae5; border-radius: 12px; background: #f0fdf4;">
+                        <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; font-size:0.9rem; color:#1f2937;">
+                            <input type="checkbox"
+                                   id="qzParentalConsent"
+                                   data-consent-version="{{ $qzConsentVersion }}"
+                                   style="margin-top:3px; width:18px; height:18px; accent-color:#059669;"
+                                   @checked(old('parental_consent'))>
+                            <span>
+                                <strong>Parental / Legal Guardian Consent (v{{ $qzConsentVersion }}) <span style="color:#e84040">*</span></strong><br>
+                                <span style="color:#4b5563; font-size:0.84rem;">{{ $qzConsentSvc->currentText() }}</span>
+                            </span>
+                        </label>
+                        <div class="qz-error" id="qzParentalConsentErr" style="margin-top:8px;">&#9888;&#xFE0F; Please confirm parental consent before submitting.</div>
+                    </div>
+                @endif
+
                 <div class="qz-step-nav">
                     @if($step > 1)
                         <button class="qz-btn-back" type="button" onclick="qzGo({{ $step }}, {{ $step - 1 }})">&#8592; Back</button>

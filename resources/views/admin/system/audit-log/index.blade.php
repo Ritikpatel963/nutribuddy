@@ -39,9 +39,10 @@
                     <label class="form-label">To</label>
                     <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-3 d-flex flex-wrap gap-2">
                     <button class="btn btn-primary" type="submit">Filter</button>
-                    <a href="{{ route('admin.system.audit-log.index') }}" class="btn btn-outline-secondary ms-2">Reset</a>
+                    <a href="{{ route('admin.system.audit-log.index') }}" class="btn btn-outline-secondary">Reset</a>
+                    <a href="{{ route('admin.system.audit-log.diet-access') }}" class="btn btn-outline-primary">Diet Access &amp; Deletions</a>
                 </div>
             </form>
         </div>
@@ -98,20 +99,25 @@
                                     @endif
                                 </td>
                                 <td style="max-width:380px;">
-                                    @if ($log->old_values || $log->new_values)
+                                    @php
+                                        $oldValues = is_array($log->old_values) ? $log->old_values : [];
+                                        $newValues = is_array($log->new_values) ? $log->new_values : [];
+                                        $changedFields = array_keys(array_merge($oldValues, $newValues));
+                                    @endphp
+                                    @if ($changedFields !== [])
                                         <details>
                                             <summary class="text-xs text-primary-600 cursor-pointer">
-                                                {{ count(array_keys((array)$log->new_values ?: $log->old_values)) }} field(s)
+                                                {{ count($changedFields) }} field(s)
                                             </summary>
                                             <div class="mt-1">
-                                                @foreach (array_keys(array_merge((array)$log->old_values, (array)$log->new_values)) as $field)
+                                                @foreach ($changedFields as $field)
                                                     <div class="text-xs mb-1">
                                                         <span class="fw-semibold text-dark">{{ $field }}:</span>
-                                                        @if (isset($log->old_values[$field]))
-                                                            <span class="text-danger-600 text-decoration-line-through">{{ Str::limit((string) $log->old_values[$field], 60) }}</span>
+                                                        @if (array_key_exists($field, $oldValues))
+                                                            <span class="text-danger-600 text-decoration-line-through">{{ Str::limit(\App\Models\AuditLog::formatValueForDisplay($oldValues[$field]), 60) }}</span>
                                                             →
                                                         @endif
-                                                        <span class="text-success-600">{{ Str::limit((string) ($log->new_values[$field] ?? '—'), 60) }}</span>
+                                                        <span class="text-success-600">{{ Str::limit(\App\Models\AuditLog::formatValueForDisplay($newValues[$field] ?? null), 60) }}</span>
                                                     </div>
                                                 @endforeach
                                             </div>
@@ -122,7 +128,7 @@
                                 </td>
                                 <td class="text-xs text-secondary-light">{{ $log->ip_address ?? '—' }}</td>
                                 <td class="text-xs text-secondary-light text-nowrap">
-                                    {{ $log->created_at->format('d M Y, H:i') }}
+                                    {{ optional($log->created_at)->format('d M Y, H:i') ?? '—' }}
                                 </td>
                             </tr>
                         @empty

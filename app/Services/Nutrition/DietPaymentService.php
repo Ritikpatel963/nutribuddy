@@ -22,6 +22,16 @@ class DietPaymentService
             ->where('is_active', true)
             ->firstOrFail();
 
+        if (! empty($data['parental_consent'])) {
+            app(ParentalConsentService::class)->record(
+                $user,
+                ! empty($data['child_id']) ? (int) $data['child_id'] : null,
+                'subscription_payment',
+                null,
+                isset($data['consent_version']) ? (string) $data['consent_version'] : null
+            );
+        }
+
         // What does this child already hold (active or paused)? (skipped when no child is attached yet)
         $existing = ! empty($data['child_id'])
             ? DietSubscription::query()

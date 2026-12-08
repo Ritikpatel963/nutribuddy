@@ -24,6 +24,11 @@ class CreateChildProfileRequest extends FormRequest
             'picky' => ['required', 'string'],
             'allergies' => ['nullable', 'string'],
             'activity' => ['nullable', 'string'],
+            'consent_form_rendered' => ['nullable', 'boolean'],
+            'parental_consent' => ($this->boolean('consent_form_rendered') || $this->has('parental_consent'))
+                ? ['required', 'accepted']
+                : ['nullable'],
+            'consent_version' => ['nullable', 'string', 'max:32'],
         ];
     }
 }

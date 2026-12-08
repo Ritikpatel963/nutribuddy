@@ -79,6 +79,17 @@ class DietChartDisplayController extends Controller
             $shoppingListsData = $this->chartDisplay->getShoppingListsData($dietPlan, $formattedPlan, $maxUnlockedWeek);
             $healthScore  = $this->chartDisplay->calculateHealthScore($assessment, $nutrientGaps);
 
+            app(\App\Services\Nutrition\NutritionAccessService::class)->logAccess(
+                'viewed_diet_chart',
+                'DietPlan',
+                $dietPlan->id,
+                $child->id,
+                $child->user_id,
+                ['assessment_id' => $planAssessment->id],
+                $request->user(),
+                'web'
+            );
+
             return view('child-profile.diet-chart-display', [
                 'child'             => $child,
                 'assessment'        => $assessment,
