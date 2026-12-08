@@ -17,7 +17,23 @@
                     <form id="homeDietQuestionnaire" method="post" onsubmit="event.preventDefault(); return false;" novalidate>
                         @csrf
                         @foreach ($basicDietQuestions->groupBy('section') as $section => $questions)
-                            <fieldset class="home-diet-question-section">
+                            @php
+                                $isFoodFrame = str_contains(strtolower((string) $section), 'food frame');
+                            @endphp
+                            @if ($isFoodFrame)
+                                <button
+                                    type="button"
+                                    id="homeDietDetailsToggle"
+                                    class="btn-next home-diet-details-toggle"
+                                    aria-expanded="false"
+                                    aria-controls="homeDietFoodFrame"
+                                    data-home-diet-details-toggle
+                                >Show more details</button>
+                            @endif
+                            <fieldset
+                                @if ($isFoodFrame) id="homeDietFoodFrame" hidden @endif
+                                class="home-diet-question-section"
+                            >
                                 <legend>{{ $section ?: 'About your child' }}</legend>
                                 <div class="home-diet-question-grid">
                                     @foreach ($questions as $question)

@@ -472,4 +472,19 @@ class NutritionBackupRenderedViewTest extends TestCase
         $this->assertStringNotContainsString('of 0', $html,
             'A zero calorie target must never be displayed as "of 0".');
     }
+
+    public function test_nutrition_mobile_css_keeps_meal_cards_compact_and_unwrapped(): void
+    {
+        $css = file_get_contents(public_path('assets/css/nutrition.css'));
+        $this->assertNotFalse($css);
+
+        $this->assertStringContainsString('.meal-item.food-item', $css);
+        $this->assertStringContainsString('.meal-item .cook-time-badge', $css);
+        $this->assertStringContainsString('.meal-item .btn-recipe-action', $css);
+        $this->assertStringContainsString('.meal-item .food-cal', $css);
+        $this->assertStringContainsString('.food-list .meal-item:last-child', $css);
+        $this->assertStringContainsString('.food-list .meal-item.meal-taken:last-child', $css);
+        $this->assertStringNotContainsString('background: var(--cr);', $css);
+        $this->assertStringNotContainsString(".meal-taken .food-cal {\n    text-decoration: line-through;", str_replace("\r\n", "\n", $css));
+    }
 }

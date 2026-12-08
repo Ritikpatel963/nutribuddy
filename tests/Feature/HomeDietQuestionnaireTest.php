@@ -99,6 +99,45 @@ class HomeDietQuestionnaireTest extends TestCase
             ->assertViewHas('dietPlans', fn ($plans) => $plans->count() === 1);
     }
 
+    public function test_homepage_renders_food_frame_hidden_below_show_more_details_toggle(): void
+    {
+        QuestionnaireQuestion::create([
+            'model' => '1 Basic',
+            'section' => 'A · Child & Growth',
+            'question' => "Child's name",
+            'answer_type' => 'Text',
+            'options_scale' => '—',
+            'only_ask_if' => 'always',
+            'is_optional' => false,
+            'sort_order' => 1,
+        ]);
+        QuestionnaireQuestion::create([
+            'model' => '1 Basic',
+            'section' => 'B · Food Frame',
+            'question' => 'Diet type',
+            'answer_type' => 'Choice',
+            'options_scale' => 'Veg / Vegan',
+            'only_ask_if' => 'always',
+            'is_optional' => false,
+            'sort_order' => 6,
+        ]);
+
+        $response = $this->get(route('home'));
+
+        $response->assertOk()
+            ->assertSee('Show more details')
+            ->assertSee('aria-controls="homeDietFoodFrame"', false)
+            ->assertSee('id="homeDietFoodFrame" hidden', false)
+            ->assertSee('Diet type');
+
+        $content = $response->getContent();
+        $this->assertLessThan(
+            strpos($content, 'id="homeDietFoodFrame"'),
+            strpos($content, 'id="homeDietDetailsToggle"'),
+            'The detail toggle appears before the collapsed Food Frame section.'
+        );
+    }
+
     public function test_homepage_basic_answers_use_the_existing_assessment_submission_flow(): void
     {
         $questions = collect([
