@@ -88,7 +88,7 @@ class ProductManagementService
         unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
         $this->content->unsetTransformSectionFields($validated);
 
-        DB::transaction(function () use ($validated, $request, $hasVariations, $variations) {
+        $createdProduct = DB::transaction(function () use ($validated, $request, $hasVariations, $variations) {
             $product = Product::create($validated);
             $trackStock = ! $product->is_combo && (bool) ($request->track_stock ?? true);
             $this->syncProductIngredients($product, $request);
@@ -143,8 +143,11 @@ class ProductManagementService
                     ]);
                 }
             }
+
+            return $product;
         });
 
+        $this->syncGatewaySubscriptionPlansWithFlash($createdProduct);
         $this->forgetStorefrontCatalogCache();
 
         return redirect()->route('admin.ecommerce.products.index')->with('success', 'Product created successfully.');
@@ -368,6 +371,7 @@ class ProductManagementService
             }
         });
 
+        $this->syncGatewaySubscriptionPlansWithFlash($product->fresh());
         $this->forgetStorefrontCatalogCache();
 
         return redirect()->route('admin.ecommerce.products.index')->with('success', 'Product updated successfully.');
@@ -573,7 +577,7 @@ class ProductManagementService
                 ->delete();
 
             foreach ($defaultPlans as $defaultPlan) {
-                $cashfree->syncDefaultPlanForProduct($defaultPlan, $product, $taxRateChanged);
+                $cashfree->prepareDefaultPlanMapping($defaultPlan, $product, $taxRateChanged);
             }
 
             return;
@@ -617,17 +621,15 @@ class ProductManagementService
                     }
 
                     $plan->update($planAttributes);
-                    if ($plan->is_active && (empty($plan->cashfree_plan_id) || empty($plan->cashfree_plan_synced_at))) {
-                        $cashfree->syncProductPlan($plan->fresh(), $product);
+                    if (empty($plan->cashfree_plan_id)) {
+                        $plan->forceFill(['cashfree_plan_id' => $plan->expectedCashfreePlanId($product)])->save();
                     }
                     $keptPlanIds[] = $plan->id;
                 }
             } else {
                 $planAttributes['cashfree_plan_version'] = 1;
                 $created = ProductSubscriptionPlan::create($planAttributes);
-                if ($created->is_active) {
-                    $cashfree->syncProductPlan($created, $product);
-                }
+                $created->forceFill(['cashfree_plan_id' => $created->expectedCashfreePlanId($product)])->save();
                 $keptPlanIds[] = $created->id;
             }
         }
@@ -635,6 +637,17 @@ class ProductManagementService
         $toDelete = array_diff($existingPlanIds, $keptPlanIds);
         if (! empty($toDelete)) {
             ProductSubscriptionPlan::whereIn('id', $toDelete)->delete();
+        }
+    }
+
+    private function syncGatewaySubscriptionPlansWithFlash(Product $product): void
+    {
+        $syncSummary = app(CashfreeSubscriptionService::class)->syncAllPlansForProduct($product);
+        if ($syncSummary['failed'] > 0 && ! empty($syncSummary['errors'])) {
+            session()->flash(
+                'warning',
+                'Cashfree plan sync deferred: '.implode(' | ', array_unique($syncSummary['errors']))
+            );
         }
     }
 

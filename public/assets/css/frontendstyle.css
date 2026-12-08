@@ -20424,19 +20424,86 @@ textarea.contact-form-control {
 
 .panel-order-invoice .inv-wrap .inv-table th {
     background: #f9fafb !important;
-    padding: 14px !important;
-    text-align: left !important;
-    font-size: 0.75rem !important;
+    padding: 13px 14px !important;
+    text-align: left;
+    font-size: 0.74rem !important;
     font-weight: 700 !important;
     color: var(--muted) !important;
     text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
     border-bottom: 1px solid #e5e7eb !important;
+    white-space: nowrap !important;
 }
 
 .panel-order-invoice .inv-wrap .inv-table td {
-    padding: 16px 14px !important;
+    padding: 14px !important;
     border-bottom: 1px solid #f3f4f6 !important;
     vertical-align: top !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-table th.c,
+.panel-order-invoice .inv-wrap .inv-table td.c {
+    text-align: center !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-table th.r,
+.panel-order-invoice .inv-wrap .inv-table td.r {
+    text-align: right !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-tax-wrap {
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 14px !important;
+    overflow-x: auto !important;
+    margin-bottom: 28px !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-tax-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    margin: 0 !important;
+    min-width: 580px !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-tax-table th {
+    background: #fdf2f8 !important;
+    color: #9d174d !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+    padding: 10px 12px !important;
+    border-bottom: 1px solid #fbcfe8 !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-tax-table th:first-child {
+    text-align: left !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-tax-table td {
+    padding: 10px 12px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    font-size: 0.84rem !important;
+    color: #334155 !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-tax-table td:first-child {
+    text-align: left !important;
+    font-weight: 700 !important;
+    color: #111827 !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-tax-table tr.total-row td {
+    background: #f8fafc !important;
+    font-weight: 700 !important;
+    border-bottom: none !important;
+    border-top: 2px solid #e2e8f0 !important;
 }
 
 .panel-order-invoice .inv-wrap .inv-prod-name {
@@ -20464,18 +20531,28 @@ textarea.contact-form-control {
 
 .panel-order-invoice .inv-wrap .inv-totals-box {
     display: inline-block !important;
-    width: 320px !important;
+    width: 370px !important;
+    max-width: 100% !important;
     border: 1px solid #e5e7eb !important;
     border-radius: 16px !important;
     overflow: hidden !important;
+    text-align: left !important;
 }
 
 .panel-order-invoice .inv-wrap .inv-total-line {
     display: flex !important;
+    align-items: center !important;
     justify-content: space-between !important;
-    padding: 12px 20px !important;
-    font-size: 0.95rem !important;
+    gap: 16px !important;
+    padding: 12px 18px !important;
+    font-size: 0.92rem !important;
     border-bottom: 1px solid #f3f4f6 !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+.panel-order-invoice .inv-wrap .inv-total-line strong {
+    white-space: nowrap !important;
+    text-align: right !important;
 }
 
 .panel-order-invoice .inv-wrap .inv-total-line:last-child {

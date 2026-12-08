@@ -13,26 +13,68 @@ class InitiateProductSubscriptionRequest extends FormRequest
 
     public function rules(): array
     {
+        $shippingSameAsBilling = $this->boolean('shipping_same_as_billing', true);
+
         return [
             'plan_id' => ['required', 'integer', 'exists:product_subscription_plans,id'],
             'variant_id' => ['required', 'integer', 'exists:product_variants,id'],
+            'customer_email' => ['nullable', 'email', 'max:255'],
+
+            // Billing address (primary when using UI; auto-mirrored for legacy callers passing shipping/address_id only)
+            'billing_address_id' => ['nullable', 'integer', 'exists:customer_addresses,id'],
+            'use_new_billing_address' => ['nullable', 'boolean'],
+            'billing_name' => ['required_without:billing_address_id', 'nullable', 'string', 'max:120'],
+            'billing_phone' => ['required_without:billing_address_id', 'nullable', 'string', 'max:20'],
+            'billing_address_line_1' => ['required_without:billing_address_id', 'nullable', 'string', 'max:255'],
+            'billing_address_line_2' => ['nullable', 'string', 'max:255'],
+            'billing_city' => ['required_without:billing_address_id', 'nullable', 'string', 'max:100'],
+            'billing_state' => ['required_without:billing_address_id', 'nullable', 'string', 'max:100'],
+            'billing_postal_code' => ['required_without:billing_address_id', 'nullable', 'string', 'regex:/^[0-9]{6}$/'],
+
+            // Shipping address (optional if same as billing)
+            'shipping_same_as_billing' => ['nullable', 'boolean'],
             'address_id' => ['nullable', 'integer', 'exists:customer_addresses,id'],
             'use_new_address' => ['nullable', 'boolean'],
-            'customer_email' => ['nullable', 'email', 'max:255'],
-            'shipping_name' => ['required_without:address_id', 'nullable', 'string', 'max:120'],
-            'shipping_phone' => ['required_without:address_id', 'nullable', 'string', 'max:20'],
-            'shipping_address_line_1' => ['required_without:address_id', 'nullable', 'string', 'max:255'],
+            'shipping_name' => [$shippingSameAsBilling ? 'nullable' : 'required_without:address_id', 'nullable', 'string', 'max:120'],
+            'shipping_phone' => [$shippingSameAsBilling ? 'nullable' : 'required_without:address_id', 'nullable', 'string', 'max:20'],
+            'shipping_address_line_1' => [$shippingSameAsBilling ? 'nullable' : 'required_without:address_id', 'nullable', 'string', 'max:255'],
             'shipping_address_line_2' => ['nullable', 'string', 'max:255'],
-            'shipping_city' => ['required_without:address_id', 'nullable', 'string', 'max:100'],
-            'shipping_state' => ['required_without:address_id', 'nullable', 'string', 'max:100'],
-            'shipping_postal_code' => ['required_without:address_id', 'nullable', 'string', 'regex:/^[0-9]{6}$/'],
+            'shipping_city' => [$shippingSameAsBilling ? 'nullable' : 'required_without:address_id', 'nullable', 'string', 'max:100'],
+            'shipping_state' => [$shippingSameAsBilling ? 'nullable' : 'required_without:address_id', 'nullable', 'string', 'max:100'],
+            'shipping_postal_code' => [$shippingSameAsBilling ? 'nullable' : 'required_without:address_id', 'nullable', 'string', 'regex:/^[0-9]{6}$/'],
         ];
     }
 
     protected function prepareForValidation(): void
     {
+        if ($this->boolean('use_new_billing_address')) {
+            $this->merge(['billing_address_id' => null]);
+        }
+
         if ($this->boolean('use_new_address')) {
             $this->merge(['address_id' => null]);
+        }
+
+        $hasExplicitBillingInput = $this->filled('billing_address_id')
+            || $this->boolean('use_new_billing_address')
+            || $this->filled('billing_address_line_1')
+            || $this->filled('billing_name');
+
+        if (! $hasExplicitBillingInput && ($this->filled('address_id') || $this->filled('shipping_address_line_1'))) {
+            $this->merge([
+                'shipping_same_as_billing' => true,
+                'billing_address_id' => $this->input('address_id'),
+                'use_new_billing_address' => $this->boolean('use_new_address'),
+                'billing_name' => $this->input('shipping_name'),
+                'billing_phone' => $this->input('shipping_phone'),
+                'billing_address_line_1' => $this->input('shipping_address_line_1'),
+                'billing_address_line_2' => $this->input('shipping_address_line_2'),
+                'billing_city' => $this->input('shipping_city'),
+                'billing_state' => $this->input('shipping_state'),
+                'billing_postal_code' => $this->input('shipping_postal_code'),
+            ]);
+        } elseif (! $this->has('shipping_same_as_billing')) {
+            $this->merge(['shipping_same_as_billing' => true]);
         }
     }
 }

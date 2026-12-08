@@ -15,9 +15,14 @@ use RuntimeException;
 class CashfreeSubscriptionService
 {
     protected string $appId;
+
     protected string $secretKey;
+
     protected string $apiVersion;
+
     protected string $env;
+
+    protected ?string $lastPlanSyncError = null;
 
     public function __construct()
     {
@@ -58,6 +63,11 @@ class CashfreeSubscriptionService
             ]);
     }
 
+    public function lastPlanSyncError(): ?string
+    {
+        return $this->lastPlanSyncError;
+    }
+
     /**
      * Ensures a plan exists on Cashfree (fetch first or create), handling race conflicts idempotently.
      */
@@ -69,19 +79,102 @@ class CashfreeSubscriptionService
         }
 
         try {
-            return $this->getPlan($planId);
+            return $this->getPlan($planId, logError: false);
         } catch (\Throwable) {
             try {
                 return $this->createPlan($planPayload);
             } catch (\Throwable $createException) {
                 // Retry GET once in case concurrent save registered the same plan_id first.
                 try {
-                    return $this->getPlan($planId);
+                    return $this->getPlan($planId, logError: false);
                 } catch (\Throwable) {
                     throw $createException;
                 }
             }
         }
+    }
+
+    /**
+     * Syncs all active custom plans (or storewide defaults when no custom plans exist) for one product.
+     *
+     * @return array{synced: int, failed: int, errors: array<int, string>}
+     */
+    public function syncAllPlansForProduct(Product $product): array
+    {
+        $synced = 0;
+        $failed = 0;
+        $errors = [];
+
+        $product->loadMissing('taxRate');
+        $customPlans = $product->subscriptionPlans()->where('is_active', true)->orderBy('sort_order')->get();
+
+        if ($customPlans->isNotEmpty()) {
+            foreach ($customPlans as $plan) {
+                if (! empty($plan->cashfree_plan_id) && $plan->cashfree_plan_synced_at !== null) {
+                    $synced++;
+
+                    continue;
+                }
+
+                $updated = $this->syncProductPlan($plan, $product);
+                if ($updated->cashfree_plan_synced_at) {
+                    $synced++;
+                } else {
+                    $failed++;
+                    if ($this->lastPlanSyncError) {
+                        $errors[] = "{$updated->duration_months}M: {$this->lastPlanSyncError}";
+                    }
+                }
+            }
+
+            return compact('synced', 'failed', 'errors');
+        }
+
+        $defaultPlans = ProductSubscriptionPlan::whereNull('product_id')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('duration_months')
+            ->get();
+
+        foreach ($defaultPlans as $defaultPlan) {
+            $mapping = $this->syncDefaultPlanForProduct($defaultPlan, $product);
+            if ($mapping->cashfree_plan_synced_at) {
+                $synced++;
+            } else {
+                $failed++;
+                if ($this->lastPlanSyncError) {
+                    $errors[] = "{$defaultPlan->duration_months}M: {$this->lastPlanSyncError}";
+                }
+            }
+        }
+
+        return compact('synced', 'failed', 'errors');
+    }
+
+    /**
+     * Ensures the local ProductCashfreeSubscriptionPlan mapping row & version exist without network calls.
+     */
+    public function prepareDefaultPlanMapping(
+        ProductSubscriptionPlan $defaultPlan,
+        Product $product,
+        bool $bumpVersion = false
+    ): ProductCashfreeSubscriptionPlan {
+        $mapping = ProductCashfreeSubscriptionPlan::firstOrNew([
+            'product_id' => $product->id,
+            'plan_id' => $defaultPlan->id,
+        ]);
+
+        $version = max(1, (int) ($mapping->exists ? $mapping->cashfree_plan_version : ($defaultPlan->cashfree_plan_version ?: 1)));
+        if ($mapping->exists && $bumpVersion) {
+            $version++;
+            $mapping->cashfree_plan_synced_at = null;
+        }
+
+        $mapping->cashfree_plan_version = $version;
+        $mapping->cashfree_plan_id = $defaultPlan->expectedCashfreePlanId($product, $version);
+        $mapping->save();
+
+        return $mapping;
     }
 
     /**
@@ -152,7 +245,13 @@ class CashfreeSubscriptionService
      */
     private function registerPlanOnGateway(ProductSubscriptionPlan $plan, Product $product, string $planId): bool
     {
+        $this->lastPlanSyncError = null;
+
         if (! $this->hasCredentials() || config('services.cashfree.env') === 'testing') {
+            $this->lastPlanSyncError = ! $this->hasCredentials()
+                ? 'Cashfree credentials are not configured.'
+                : null;
+
             return false;
         }
 
@@ -161,6 +260,7 @@ class CashfreeSubscriptionService
 
             return true;
         } catch (\Throwable $e) {
+            $this->lastPlanSyncError = $e->getMessage();
             Log::warning('Cashfree product plan pre-sync deferred.', [
                 'product_subscription_plan_id' => $plan->id,
                 'product_id' => $product->id,
@@ -178,7 +278,7 @@ class CashfreeSubscriptionService
      */
     public function createPlan(array $data): array
     {
-        $response = $this->client()->post($this->baseUrl() . '/plans', $data);
+        $response = $this->client()->post($this->baseUrl().'/plans', $data);
 
         if (! $response->successful()) {
             Log::error('Cashfree createPlan failed', [
@@ -196,16 +296,18 @@ class CashfreeSubscriptionService
      * C2: Fetch Subscription Plan by ID
      * GET /pg/plans/{plan_id}
      */
-    public function getPlan(string $planId): array
+    public function getPlan(string $planId, bool $logError = true): array
     {
-        $response = $this->client()->get($this->baseUrl() . '/plans/' . urlencode($planId));
+        $response = $this->client()->get($this->baseUrl().'/plans/'.urlencode($planId));
 
         if (! $response->successful()) {
-            Log::error('Cashfree getPlan failed', [
-                'plan_id' => $planId,
-                'status' => $response->status(),
-                'response' => $response->json() ?: $response->body(),
-            ]);
+            if ($logError) {
+                Log::error('Cashfree getPlan failed', [
+                    'plan_id' => $planId,
+                    'status' => $response->status(),
+                    'response' => $response->json() ?: $response->body(),
+                ]);
+            }
             throw new RuntimeException($response->json('message') ?? 'Failed to fetch plan from Cashfree.');
         }
 
@@ -218,7 +320,7 @@ class CashfreeSubscriptionService
      */
     public function createSubscription(array $data): array
     {
-        $response = $this->client()->post($this->baseUrl() . '/subscriptions', $data);
+        $response = $this->client()->post($this->baseUrl().'/subscriptions', $data);
 
         if (! $response->successful()) {
             Log::error('Cashfree createSubscription failed', [
@@ -239,7 +341,7 @@ class CashfreeSubscriptionService
      */
     public function getSubscription(string $subscriptionId): array
     {
-        $response = $this->client()->get($this->baseUrl() . '/subscriptions/' . urlencode($subscriptionId));
+        $response = $this->client()->get($this->baseUrl().'/subscriptions/'.urlencode($subscriptionId));
 
         if (! $response->successful()) {
             Log::error('Cashfree getSubscription failed', [
@@ -269,7 +371,7 @@ class CashfreeSubscriptionService
         }
 
         $response = $this->client()->post(
-            $this->baseUrl() . '/subscriptions/' . urlencode($subscriptionId) . '/manage',
+            $this->baseUrl().'/subscriptions/'.urlencode($subscriptionId).'/manage',
             $payload
         );
 
@@ -292,7 +394,7 @@ class CashfreeSubscriptionService
      */
     public function getSubscriptionPayments(string $subscriptionId): array
     {
-        $response = $this->client()->get($this->baseUrl() . '/subscriptions/' . urlencode($subscriptionId) . '/payments');
+        $response = $this->client()->get($this->baseUrl().'/subscriptions/'.urlencode($subscriptionId).'/payments');
 
         if (! $response->successful()) {
             Log::error('Cashfree getSubscriptionPayments failed', [
@@ -312,7 +414,7 @@ class CashfreeSubscriptionService
      */
     public function getPayment(string $subscriptionId, string $cfPaymentId): array
     {
-        $url = $this->baseUrl() . '/subscriptions/' . urlencode($subscriptionId) . '/payments/' . urlencode($cfPaymentId);
+        $url = $this->baseUrl().'/subscriptions/'.urlencode($subscriptionId).'/payments/'.urlencode($cfPaymentId);
         $response = $this->client()->get($url);
 
         if (! $response->successful()) {
@@ -340,10 +442,10 @@ class CashfreeSubscriptionService
     ): void {
         $action = strtolower($action);
         [$cfAction, $dietStatus, $gwStatus] = match ($action) {
-            'pause'  => ['PAUSE', 'paused', 'PAUSED'],
+            'pause' => ['PAUSE', 'paused', 'PAUSED'],
             'resume' => ['ACTIVATE', 'active', 'ACTIVE'],
             'cancel' => ['CANCEL', 'cancelled', 'CANCELLED'],
-            default  => throw new RuntimeException("Unsupported subscription action: {$action}."),
+            default => throw new RuntimeException("Unsupported subscription action: {$action}."),
         };
 
         $currentGwStatus = strtoupper(str_replace(' ', '_', (string) $subscription?->status));
@@ -383,11 +485,11 @@ class CashfreeSubscriptionService
             $now = now();
             $subscription?->update([
                 'cancel_at_period_end' => true,
-                'cancelled_at'         => $now,
-                'status'               => $gwStatus,
+                'cancelled_at' => $now,
+                'status' => $gwStatus,
             ]);
             $dietUpdate = [
-                'status'       => $dietStatus,
+                'status' => $dietStatus,
                 'cancelled_at' => $now,
             ];
             if ($trackPausedBy) {
@@ -427,7 +529,7 @@ class CashfreeSubscriptionService
             return false;
         }
 
-        $expectedSignature = base64_encode(hash_hmac('sha256', $timestamp . $rawPayload, $this->secretKey, true));
+        $expectedSignature = base64_encode(hash_hmac('sha256', $timestamp.$rawPayload, $this->secretKey, true));
 
         return hash_equals($expectedSignature, $signature);
     }

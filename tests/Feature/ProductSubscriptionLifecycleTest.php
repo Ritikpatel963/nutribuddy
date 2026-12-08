@@ -8,19 +8,21 @@ use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductSubscription;
 use App\Models\ProductSubscriptionPlan;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\TaxRate;
 use App\Models\User;
+use App\Services\InventoryBatchService;
 use App\Services\PricingService;
 use App\Services\ProductSubscriptionFulfillmentService;
 use App\Services\Subscriptions\ProductSubscriptionService;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -398,7 +400,7 @@ class ProductSubscriptionLifecycleTest extends TestCase
 
         // Stale timestamp (> 300s) with valid signature MUST also be rejected.
         $staleTs = (string) (time() - 600);
-        $staleSig = base64_encode(hash_hmac('sha256', $staleTs . $raw, 'test-webhook-secret', true));
+        $staleSig = base64_encode(hash_hmac('sha256', $staleTs.$raw, 'test-webhook-secret', true));
         $this->call(
             'POST',
             route('webhooks.cashfree.product-subscription'),
@@ -415,7 +417,7 @@ class ProductSubscriptionLifecycleTest extends TestCase
 
         // Valid signature + fresh timestamp records payment failure cleanly.
         $ts = (string) time();
-        $sig = base64_encode(hash_hmac('sha256', $ts . $raw, 'test-webhook-secret', true));
+        $sig = base64_encode(hash_hmac('sha256', $ts.$raw, 'test-webhook-secret', true));
         $this->call(
             'POST',
             route('webhooks.cashfree.product-subscription'),
@@ -732,7 +734,7 @@ class ProductSubscriptionLifecycleTest extends TestCase
             ->assertOk()
             ->assertJsonPath('subscription_session_id', 'sub_sess_global_1');
 
-        $created = \App\Models\ProductSubscription::latest('id')->firstOrFail();
+        $created = ProductSubscription::latest('id')->firstOrFail();
         $this->assertSame($globalPlan->expectedCashfreePlanId($product), $created->cashfree_plan_id);
         $this->assertNull($globalPlan->fresh()->cashfree_plan_id);
         $this->assertDatabaseHas('product_cashfree_subscription_plans', [
@@ -794,7 +796,7 @@ class ProductSubscriptionLifecycleTest extends TestCase
         $variant = $product->variants()->firstOrFail();
 
         // Inward stock via Inventory Batch (since manual stock_qty on product creation is disabled).
-        app(\App\Services\InventoryBatchService::class)->createBatch([
+        app(InventoryBatchService::class)->createBatch([
             'product_id' => $product->id,
             'product_variant_id' => $variant->id,
             'batch_no' => 'SUB-BATCH-01',
@@ -804,7 +806,7 @@ class ProductSubscriptionLifecycleTest extends TestCase
             'qty_received' => 12,
         ], $admin->id);
 
-        $mapping = \App\Models\ProductCashfreeSubscriptionPlan::where('product_id', $product->id)
+        $mapping = ProductCashfreeSubscriptionPlan::where('product_id', $product->id)
             ->where('plan_id', $defaultPlan->id)
             ->firstOrFail();
 
@@ -813,7 +815,7 @@ class ProductSubscriptionLifecycleTest extends TestCase
         $this->assertNotNull($mapping->cashfree_plan_synced_at);
 
         // 2. Customer checkout with storewide default plan reuses cached cashfree_plan_id without calling POST /pg/plans again.
-        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::swap(new Factory);
         Http::fake([
             'https://sandbox.cashfree.com/pg/subscriptions' => Http::response([
                 'cf_subscription_id' => 'CF_DEFAULT_REUSE_1',
@@ -841,7 +843,7 @@ class ProductSubscriptionLifecycleTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/pg/plans'));
 
         // 3. Updating product tax rate bumps cashfree_plan_version for cached default plans cleanly.
-        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::swap(new Factory);
         Http::fake([
             'https://sandbox.cashfree.com/pg/plans/*' => Http::response(['message' => 'Not found'], 404),
             'https://sandbox.cashfree.com/pg/plans' => Http::response(['plan_id' => 'SYNCED_V2', 'plan_status' => 'ACTIVE'], 200),
@@ -876,5 +878,85 @@ class ProductSubscriptionLifecycleTest extends TestCase
             ->assertOk()
             ->assertDontSee('id="hasCustomSubToggle" checked', false)
             ->assertSee($mapping->cashfree_plan_id);
+    }
+
+    public function test_plan_name_sanitizes_special_characters_and_manual_sync_recovers_pending_plans(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->app[PermissionRegistrar::class]->forgetCachedPermissions();
+        $managePerm = Permission::findOrCreate('manage products', 'admin');
+        $role = Role::findOrCreate('Catalog Manager', 'admin');
+        $role->givePermissionTo($managePerm);
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $admin->assignRole($role);
+
+        $category = Category::factory()->create(['is_active' => true]);
+
+        config([
+            'services.cashfree.subscription_app_id' => 'cf-sub-app',
+            'services.cashfree.subscription_secret_key' => 'cf-sub-secret',
+            'services.cashfree.env' => 'sandbox',
+        ]);
+
+        // First attempt fails on gateway -> plan saved with cashfree_plan_synced_at = null & warning flashed;
+        // second attempt succeeds cleanly via the manual Sync Pending Plans route.
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/plans/*' => Http::response(['message' => 'Plan does not exist.'], 400),
+            'https://sandbox.cashfree.com/pg/plans' => Http::sequence()
+                ->push(['message' => 'Temporary gateway error'], 400)
+                ->push(['plan_id' => 'NB_PROD_SYNCED', 'plan_status' => 'ACTIVE'], 200),
+        ]);
+
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.ecommerce.products.store'), [
+                'name' => 'Brain & Immunity Gummies (Kids 30+)',
+                'product_type' => 'simple',
+                'category_id' => $category->id,
+                'base_price' => 599,
+                'sku' => 'SUB-SPECIAL-1',
+                'is_active' => 1,
+                'has_custom_subscriptions' => 1,
+                'subscription_plans' => [
+                    [
+                        'duration_months' => 3,
+                        'month_1_price' => 549,
+                        'recurring_price' => 499,
+                        'is_active' => 1,
+                    ],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('warning');
+
+        $product = Product::where('sku', 'SUB-SPECIAL-1')->firstOrFail();
+        $plan = $product->subscriptionPlans()->firstOrFail();
+        $this->assertNotNull($plan->cashfree_plan_id);
+        $this->assertNull($plan->cashfree_plan_synced_at);
+
+        // Edit page shows the manual Sync Pending Plans button.
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.edit', $product))
+            ->assertOk()
+            ->assertSee('Sync Pending Plans');
+
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.ecommerce.products.subscription-plans.sync', $product))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $plan->refresh();
+        $this->assertNotNull($plan->cashfree_plan_synced_at);
+
+        Http::assertSent(function ($request) {
+            if ($request->method() !== 'POST' || $request->url() !== 'https://sandbox.cashfree.com/pg/plans') {
+                return false;
+            }
+            $planName = (string) ($request['plan_name'] ?? '');
+
+            return $planName !== ''
+                && mb_strlen($planName) <= 40
+                && preg_match('/^[A-Za-z0-9 \-]+$/', $planName) === 1
+                && str_ends_with($planName, '3 Months');
+        });
     }
 }

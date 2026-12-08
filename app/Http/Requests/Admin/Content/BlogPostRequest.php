@@ -24,6 +24,7 @@ class BlogPostRequest extends FormRequest
             'author_name' => ['nullable', 'string', 'max:255'],
             'author_bio' => ['nullable', 'string', 'max:1000'],
             'author_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'inherited_author_image' => ['nullable', 'string', 'max:255'],
             'remove_author_image' => ['nullable', 'boolean'],
             'title' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255', Rule::unique('blog_posts', 'slug')->ignore($postId)],

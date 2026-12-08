@@ -91,9 +91,9 @@
                         <span class="icon">
                             <iconify-icon icon="lucide:user"></iconify-icon>
                         </span>
-                        <input type="text" name="author_name" id="author_name" class="form-control" placeholder="e.g. Dr. Ananya Sharma or NutriBuddy Team" value="{{ old('author_name') }}">
+                        <input type="text" name="author_name" id="author_name" class="form-control" placeholder="e.g. Dr. Ananya Sharma or NutriBuddy Team" value="{{ old('author_name', $previousAuthor?->author_name) }}">
                     </div>
-                    <small class="text-secondary-light text-xs">Enter doctor, nutritionist, or author name.</small>
+                    <small class="text-secondary-light text-xs">Auto-filled from previous post when available; edit to override.</small>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Status <span class="text-danger">*</span></label>
@@ -109,10 +109,23 @@
                     <label class="form-label fw-semibold">Author Profile Picture</label>
                     <input type="file" name="author_image" id="author_image_input" class="form-control" accept="image/*">
                     <small class="text-secondary-light text-xs">Square headshot (JPG/PNG/WEBP, max 2MB).</small>
+                    @if ($previousAuthor?->author_image)
+                        <input type="hidden" name="inherited_author_image" value="{{ $previousAuthor->author_image }}">
+                        <div class="mt-2 d-flex align-items-center gap-2 p-2 rounded border bg-neutral-50" id="inherited_author_preview_wrap">
+                            <img src="{{ route('storage.public', ['path' => $previousAuthor->author_image]) }}" alt="Previous author photo" class="rounded-circle object-fit-cover" style="width:42px;height:42px;">
+                            <div class="flex-grow-1">
+                                <div class="text-xs fw-semibold text-dark">Reusing previous post photo</div>
+                                <label class="text-xs text-danger d-inline-flex align-items-center gap-1 mt-1" style="cursor:pointer;">
+                                    <input type="checkbox" name="remove_author_image" value="1" id="remove_author_image_checkbox" {{ old('remove_author_image') ? 'checked' : '' }}>
+                                    Don't reuse photo
+                                </label>
+                            </div>
+                        </div>
+                    @endif
                 </div>
                 <div class="col-md-7">
                     <label class="form-label fw-semibold">Author Bio</label>
-                    <textarea name="author_bio" rows="2" class="form-control" placeholder="Short credentials or bio of the author (e.g. Pediatric Nutritionist, 10+ yrs experience)...">{{ old('author_bio') }}</textarea>
+                    <textarea name="author_bio" rows="2" class="form-control" placeholder="Short credentials or bio of the author (e.g. Pediatric Nutritionist, 10+ yrs experience)...">{{ old('author_bio', $previousAuthor?->author_bio) }}</textarea>
                 </div>
 
                 {{-- Blog Tags --}}
@@ -408,6 +421,25 @@
                     imgPreviewContainer.style.setProperty('display', 'none', 'important');
                 }
             });
+
+            const authorImgInput = document.getElementById('author_image_input');
+            const inheritedAuthorWrap = document.getElementById('inherited_author_preview_wrap');
+            const removeAuthorCb = document.getElementById('remove_author_image_checkbox');
+            if (authorImgInput && inheritedAuthorWrap) {
+                authorImgInput.addEventListener('change', function () {
+                    if (this.files && this.files.length > 0) {
+                        inheritedAuthorWrap.style.display = 'none';
+                        if (removeAuthorCb) removeAuthorCb.checked = false;
+                    } else {
+                        inheritedAuthorWrap.style.display = 'flex';
+                    }
+                });
+            }
+            if (removeAuthorCb && inheritedAuthorWrap) {
+                removeAuthorCb.addEventListener('change', function () {
+                    inheritedAuthorWrap.style.opacity = this.checked ? '0.45' : '1';
+                });
+            }
 
             // Initial trigger
             updateSlug();

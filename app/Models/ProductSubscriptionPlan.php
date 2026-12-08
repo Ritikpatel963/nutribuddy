@@ -80,10 +80,18 @@ class ProductSubscriptionPlan extends Model
             : round((float) $this->month_1_price, 2);
 
         $capAmount = round(max($recurringGross, $month1TotalWithTax, $recurringTotalWithTax), 2);
+        $rawName = trim((string) preg_replace('/[^A-Za-z0-9 \-]+/', ' ', (string) $product->name));
+        $cleanName = trim((string) preg_replace('/\s+/', ' ', $rawName));
+        if ($cleanName === '') {
+            $cleanName = 'Product '.($product->id ?? 'Plan');
+        }
+        $suffix = " {$this->duration_months} Months";
+        $maxBaseLen = max(8, 40 - strlen($suffix));
+        $planName = trim(mb_substr($cleanName, 0, $maxBaseLen)).$suffix;
 
         return [
             'plan_id' => $planId,
-            'plan_name' => mb_substr("{$product->name} ({$this->duration_months} Months)", 0, 80),
+            'plan_name' => $planName,
             'plan_type' => 'PERIODIC',
             'plan_currency' => 'INR',
             'plan_recurring_amount' => $recurringTotalWithTax,
@@ -91,7 +99,7 @@ class ProductSubscriptionPlan extends Model
             'plan_max_cycles' => (int) $this->duration_months,
             'plan_intervals' => 1,
             'plan_interval_type' => 'MONTH',
-            'plan_note' => "NutriBuddy {$this->duration_months}-month product AutoPay subscription",
+            'plan_note' => "NutriBuddy {$this->duration_months} month AutoPay subscription",
         ];
     }
 

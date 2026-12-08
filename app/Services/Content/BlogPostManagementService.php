@@ -15,15 +15,32 @@ class BlogPostManagementService
     /** @param array<string, mixed> $data */
     public function create(array $data, ?UploadedFile $featuredImage = null, ?UploadedFile $authorImage = null): BlogPost
     {
+        $removeAuthorImage = ! empty($data['remove_author_image']);
+        $inheritedAuthorImage = trim((string) ($data['inherited_author_image'] ?? ''));
         $data = $this->prepareAttributes($data);
         $imagePath = $featuredImage?->store('blog-posts', 'public');
         $authorImagePath = $authorImage?->store('blog-authors', 'public');
+
+        if (! $authorImagePath && ! $removeAuthorImage && $inheritedAuthorImage !== '') {
+            $normalizedInherited = ltrim(str_replace('\\', '/', $inheritedAuthorImage), '/');
+            if (Str::startsWith($normalizedInherited, 'blog-authors/')
+                && ! str_contains($normalizedInherited, '..')
+                && Storage::disk('public')->exists($normalizedInherited)) {
+                $ext = pathinfo($normalizedInherited, PATHINFO_EXTENSION) ?: 'jpg';
+                $copiedPath = 'blog-authors/'.Str::random(40).'.'.$ext;
+                if (Storage::disk('public')->copy($normalizedInherited, $copiedPath)) {
+                    $authorImagePath = $copiedPath;
+                }
+            }
+        }
+
         if ($imagePath) {
             $data['featured_image'] = $imagePath;
         }
         if ($authorImagePath) {
             $data['author_image'] = $authorImagePath;
         }
+        unset($data['inherited_author_image'], $data['remove_author_image']);
 
         try {
             return DB::transaction(fn (): BlogPost => BlogPost::create($data));

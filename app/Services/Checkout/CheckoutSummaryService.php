@@ -15,8 +15,11 @@ use Illuminate\Support\Str;
 
 class CheckoutSummaryService
 {
-    /** R10: set when the logged-in customer actively picks COD; cleared when an order is placed. */
+    /** R10: set when the logged-in customer actively picks COD; cleared when an order is placed or reset. */
     public const COD_SELECTED_SESSION_KEY = 'checkout_cod_selected';
+
+    /** Explicit flag indicating the user chose to switch to Prepaid from the COD prompt. */
+    public const PREPAID_SWITCH_CONFIRMED_SESSION_KEY = 'checkout_prepaid_switch_confirmed';
 
     public function __construct(private readonly PricingService $pricingService)
     {
@@ -35,11 +38,21 @@ class CheckoutSummaryService
         $coinsToRedeem = (int) $user->coins_balance;
 
         $shippingState = null;
-        if (!empty($validated['address_id'])) {
+        $sameAsBilling = array_key_exists('shipping_same_as_billing', $validated)
+            ? (bool) $validated['shipping_same_as_billing']
+            : true;
+
+        $resolvedAddressId = (! $sameAsBilling && ! empty($validated['address_id']))
+            ? (int) $validated['address_id']
+            : (! empty($validated['billing_address_id']) && $sameAsBilling
+                ? (int) $validated['billing_address_id']
+                : (! empty($validated['address_id']) ? (int) $validated['address_id'] : null));
+
+        if ($resolvedAddressId) {
             $shippingState = \App\Models\CustomerAddress::where('user_id', $user->id)
-                ->where('id', $validated['address_id'])
+                ->where('id', $resolvedAddressId)
                 ->value('state');
-        } elseif (!empty($validated['shipping_state'])) {
+        } elseif (! empty($validated['shipping_state'])) {
             $shippingState = (string) $validated['shipping_state'];
         } else {
             $shippingState = \App\Models\CustomerAddress::where('user_id', $user->id)
@@ -55,11 +68,28 @@ class CheckoutSummaryService
         if ($paymentMethod === 'cod' && (string) Setting::get('cod_enabled', '1') === '1') {
             // The customer actively selected COD (the page-load summary sends no payment_method).
             session()->put(self::COD_SELECTED_SESSION_KEY, true);
+            session()->forget(self::PREPAID_SWITCH_CONFIRMED_SESSION_KEY);
+        } elseif (in_array($paymentMethod, ['cashfree', 'razorpay'], true)
+            && array_key_exists('switched_from_cod', $validated)) {
+            if ((bool) $validated['switched_from_cod'] && (bool) session()->get(self::COD_SELECTED_SESSION_KEY, false)) {
+                session()->put(self::PREPAID_SWITCH_CONFIRMED_SESSION_KEY, true);
+            } else {
+                // Direct online selection without accepting the switch prompt: never show switch discount.
+                session()->forget([
+                    self::COD_SELECTED_SESSION_KEY,
+                    self::PREPAID_SWITCH_CONFIRMED_SESSION_KEY,
+                ]);
+            }
         }
+
+        $codWasSelected = array_key_exists('switched_from_cod', $validated)
+            ? (bool) session()->get(self::PREPAID_SWITCH_CONFIRMED_SESSION_KEY, false)
+            : (bool) session()->get(self::COD_SELECTED_SESSION_KEY, false);
+
         $pricing = $this->pricingService->applyPaymentMethodAdjustments(
             $pricing,
             $paymentMethod,
-            (bool) session()->get(self::COD_SELECTED_SESSION_KEY, false)
+            $codWasSelected
         );
 
         return [

@@ -153,7 +153,13 @@ class ProductSubscriptionService
                 ]);
             }
 
-            $address = $this->resolveOrCreateAddress($user, $validated);
+            $billingAddress = $this->resolveOrCreateScopedAddress($user, $validated, 'billing', 'billing_address_id', true);
+            $sameAsBilling = (bool) ($validated['shipping_same_as_billing'] ?? true);
+            $address = $sameAsBilling
+                ? $billingAddress
+                : $this->resolveOrCreateScopedAddress($user, $validated, 'shipping', 'address_id', false);
+
+            $user->syncNameFromInput($billingAddress->full_name ?: $address->full_name);
 
             // Persist optional real email if customer has none yet and provided a unique address.
             $suppliedEmail = trim((string) ($validated['customer_email'] ?? ''));
@@ -164,16 +170,19 @@ class ProductSubscriptionService
                 }
             }
 
-            $addressSnapshot = [
-                'name' => $address->full_name ?: $user->name,
-                'phone' => $address->phone ?: $user->phone,
-                'address_line_1' => $address->address_line_1,
-                'address_line_2' => $address->address_line_2,
-                'city' => $address->city,
-                'state' => $address->state,
-                'postal_code' => $address->postal_code,
-                'country' => $address->country ?? 'India',
+            $toSnapshot = static fn (CustomerAddress $addr): array => [
+                'name' => $addr->full_name ?: $user->name,
+                'phone' => $addr->phone ?: $user->phone,
+                'address_line_1' => $addr->address_line_1,
+                'address_line_2' => $addr->address_line_2,
+                'city' => $addr->city,
+                'state' => $addr->state,
+                'postal_code' => $addr->postal_code,
+                'country' => $addr->country ?? 'India',
             ];
+
+            $addressSnapshot = $toSnapshot($address);
+            $billingSnapshot = $toSnapshot($billingAddress);
 
             $subRef = 'PSUB_'.strtoupper(Str::random(12));
             $month1Pricing = $this->pricingService->calculateSubscriptionCharge(
@@ -189,7 +198,10 @@ class ProductSubscriptionService
                 'product_id' => $variant->product_id,
                 'variant_id' => $variant->id,
                 'address_id' => $address->id,
+                'billing_address_id' => $billingAddress->id,
                 'shipping_address' => $addressSnapshot,
+                'billing_same_as_shipping' => $sameAsBilling && (int) $billingAddress->id === (int) $address->id,
+                'billing_address' => $billingSnapshot,
                 'cf_sub_reference' => $subRef,
                 'cashfree_plan_id' => $plan->cashfree_plan_id ?: $plan->expectedCashfreePlanId(),
                 'status' => 'PENDING',
@@ -511,25 +523,37 @@ class ProductSubscriptionService
         };
     }
 
-    /** @param array<string, mixed> $validated */
-    private function resolveOrCreateAddress(User $user, array $validated): CustomerAddress
-    {
-        if (! empty($validated['address_id'])) {
+    /**
+     * Resolves an existing CustomerAddress or persists a new scoped billing/shipping address.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function resolveOrCreateScopedAddress(
+        User $user,
+        array $validated,
+        string $prefix,
+        string $idKey,
+        bool $isBilling
+    ): CustomerAddress {
+        if (! empty($validated[$idKey])) {
             return CustomerAddress::where('user_id', $user->id)
-                ->findOrFail((int) $validated['address_id']);
+                ->findOrFail((int) $validated[$idKey]);
         }
+
+        $hasAnyExisting = $user->customerAddresses()->exists();
 
         return CustomerAddress::create([
             'user_id' => $user->id,
-            'full_name' => $validated['shipping_name'],
-            'phone' => $validated['shipping_phone'],
-            'address_line_1' => $validated['shipping_address_line_1'],
-            'address_line_2' => $validated['shipping_address_line_2'] ?? null,
-            'city' => $validated['shipping_city'],
-            'state' => $validated['shipping_state'],
-            'postal_code' => $validated['shipping_postal_code'],
+            'full_name' => $validated[$prefix.'_name'],
+            'phone' => $validated[$prefix.'_phone'],
+            'address_line_1' => $validated[$prefix.'_address_line_1'],
+            'address_line_2' => $validated[$prefix.'_address_line_2'] ?? null,
+            'city' => $validated[$prefix.'_city'],
+            'state' => $validated[$prefix.'_state'],
+            'postal_code' => $validated[$prefix.'_postal_code'],
             'country' => 'India',
-            'is_default_shipping' => ! $user->customerAddresses()->exists(),
+            'is_default_shipping' => ! $isBilling && ! $hasAnyExisting,
+            'is_default_billing' => $isBilling && ! $hasAnyExisting,
         ]);
     }
 

@@ -46,9 +46,13 @@ class PricingServiceTest extends TestCase
 
         $result = app(PricingService::class)->calculate(collect([$cartItem]), $coupon);
 
+        // Pre-discount: 200 base + 36 GST = 236 product payable.
+        // SAVE10 coupon subtracts 20 -> 216 final product payable + 20 shipping = 236 grand total.
+        // GST on 216 final product payable @ 18% = 32.95 (taxable = 183.05).
         $this->assertSame(200.0, $result['subtotal']);
         $this->assertSame(20.0, $result['discount_total']);
-        $this->assertSame(36.0, $result['tax_total']);
+        $this->assertSame(183.05, $result['net_taxable_total']);
+        $this->assertSame(32.95, $result['tax_total']);
         $this->assertSame(20.0, $result['shipping_total']);
         $this->assertSame(236.0, $result['grand_total']);
     }

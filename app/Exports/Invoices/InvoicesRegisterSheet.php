@@ -74,8 +74,9 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
                 $taxAmt = (float) $order->tax_total;
                 $igstAmt = $isInterState ? $taxAmt : 0.0;
                 $cgstAmt = $isInterState ? 0.0 : round($taxAmt / 2, 2);
-                $sgstAmt = $isInterState ? 0.0 : round($taxAmt / 2, 2);
+                $sgstAmt = $isInterState ? 0.0 : round($taxAmt - $cgstAmt, 2);
                 $taxableAmt = max(0.0, (float) $order->grand_total - $taxAmt);
+                $inferredRate = ($taxAmt > 0 && $taxableAmt > 0) ? round(($taxAmt / $taxableAmt) * 100, 2) : 0.0;
 
                 $rows[] = [
                     $invoiceNumber,
@@ -86,7 +87,7 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
                     'NOS',
                     1,
                     $invoiceValue,
-                    '18%',
+                    ((float) $inferredRate).'%',
                     number_format($taxableAmt, 2, '.', ''),
                     number_format($igstAmt, 2, '.', ''),
                     number_format($cgstAmt, 2, '.', ''),
@@ -111,14 +112,18 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
                 $unitPrice = (float) $item->unit_price;
                 $lineTotal = (float) $item->line_total;
                 $itemTax = (float) $item->tax_amount;
+                $snapshotNetTaxable = data_get($item->item_snapshot, 'net_taxable_value');
 
-                if ($unitPrice > 0 && $quantity > 0) {
+                if ($snapshotNetTaxable !== null) {
+                    $taxableValue = (float) $snapshotNetTaxable;
+                    $totalValue = $taxableValue + $itemTax;
+                } elseif ($unitPrice > 0 && $quantity > 0) {
                     $taxableValue = $unitPrice * $quantity;
+                    $totalValue = $lineTotal > 0 ? $lineTotal : ($taxableValue + $itemTax);
                 } else {
                     $taxableValue = max(0.0, $lineTotal - $itemTax);
+                    $totalValue = $lineTotal > 0 ? $lineTotal : ($taxableValue + $itemTax);
                 }
-
-                $totalValue = $lineTotal > 0 ? $lineTotal : ($taxableValue + $itemTax);
 
                 $rate = (float) $item->tax_percent;
                 if ($rate <= 0 && isset($item->item_snapshot['tax_rate'])) {
@@ -126,9 +131,6 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
                 }
                 if ($rate <= 0 && $taxableValue > 0 && $itemTax > 0) {
                     $rate = round(($itemTax / $taxableValue) * 100, 2);
-                }
-                if ($rate <= 0) {
-                    $rate = 18.0;
                 }
                 $gstRate = ((float) $rate).'%';
 
@@ -139,7 +141,7 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
                 } else {
                     $igst = 0.0;
                     $cgst = round($itemTax / 2, 2);
-                    $sgst = round($itemTax / 2, 2);
+                    $sgst = round($itemTax - $cgst, 2);
                 }
 
                 $rows[] = [

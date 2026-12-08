@@ -21,11 +21,15 @@
     $isIntraState = \App\Services\PricingService::isSameState($customerState, $sellerState);
     $resolvedInvoiceNo = \App\Services\Ecommerce\InvoiceNumberService::formatForDisplay($invoiceNumber ?? $order->invoice_number, (string) $order->order_number);
 
+    $isPostDiscountTaxed = (bool) data_get($order->pricing_snapshot, 'post_discount_tax_engine', false);
     $taxSummary = [];
     foreach($order->items as $item) {
         $rate = (float) $item->tax_percent;
         $hsn = $item->item_snapshot['hsn_code'] ?? ($item->product?->hsn_code ?? '210690');
-        $taxableValue = (float) $item->unit_price * (int) $item->quantity;
+        $snapshotNetTaxable = data_get($item->item_snapshot, 'net_taxable_value');
+        $taxableValue = $snapshotNetTaxable !== null
+            ? (float) $snapshotNetTaxable
+            : ((float) $item->unit_price * (int) $item->quantity);
         $taxAmt = (float) $item->tax_amount;
 
         $key = $hsn . '_' . $rate;
@@ -47,6 +51,20 @@
 
     <div class="page">
         <div class="inv-wrap fade-in">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
+                <a href="{{ route('user.orders.detail-page', $order) }}" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;background:#fff;border:1px solid #e5e7eb;color:#374151;font-size:0.86rem;font-weight:700;text-decoration:none;">
+                    &larr; Back to Order
+                </a>
+                <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <a href="{{ route('user.orders.invoice-download', $order) }}?print=1" target="_blank" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;background:#fff;border:1px solid #e5e7eb;color:#374151;font-size:0.86rem;font-weight:700;text-decoration:none;">
+                        Print
+                    </a>
+                    <a href="{{ route('user.orders.invoice-download', $order) }}" style="display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:10px;background:linear-gradient(135deg, var(--pk), var(--pu));color:#fff;font-size:0.86rem;font-weight:700;text-decoration:none;box-shadow:0 6px 16px rgba(124,58,237,0.22);">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Download PDF
+                    </a>
+                </div>
+            </div>
             <div class="inv-card">
                 <div class="inv-card-topbar"></div>
 
@@ -115,10 +133,23 @@
                         <tr>
                             <td>
                                 <span class="col-label">Billed To</span>
-                                <p><strong>{{ $order->customer_name }}</strong></p>
-                                <p style="color: var(--muted); font-size: 0.85rem;">{{ $order->customer_email }}</p>
-                                <p style="color: var(--muted); font-size: 0.85rem;">{{ $order->customer_phone }}</p>
-                                <p style="color: var(--muted); font-size: 0.85rem;">State: {{ $customerState }}</p>
+                                @php
+                                    $billName = $order->billing_name ?: $order->customer_name;
+                                    $billPhone = $order->billing_phone ?: $order->customer_phone;
+                                    $billLine1 = $order->billing_address_line_1 ?: $order->shipping_address_line_1;
+                                    $billLine2 = $order->billing_address_line_1 ? $order->billing_address_line_2 : $order->shipping_address_line_2;
+                                    $billCity = $order->billing_city ?: $order->shipping_city;
+                                    $billState = $order->billing_state ?: ($order->shipping_state ?: $customerState);
+                                    $billPostal = $order->billing_postal_code ?: $order->shipping_postal_code;
+                                @endphp
+                                <p><strong>{{ $billName }}</strong></p>
+                                @if($billLine1)<p style="color: var(--muted); font-size: 0.85rem;">{{ $billLine1 }}</p>@endif
+                                @if($billLine2)<p style="color: var(--muted); font-size: 0.85rem;">{{ $billLine2 }}</p>@endif
+                                @if($billCity || $billState || $billPostal)
+                                    <p style="color: var(--muted); font-size: 0.85rem;">{{ $billCity }}{{ $billCity && $billState ? ', ' : '' }}{{ $billState }} {{ $billPostal }}</p>
+                                @endif
+                                @if($order->customer_email)<p style="color: var(--muted); font-size: 0.85rem;">{{ $order->customer_email }}</p>@endif
+                                <p style="color: var(--muted); font-size: 0.85rem;">{{ $billPhone }}</p>
                                 <p style="color: var(--muted); font-size: 0.85rem;">Customer GSTIN: <strong>{{ $order->customer_gstin ?: 'URP (Unregistered)' }}</strong></p>
                             </td>
                             <td>
@@ -148,13 +179,13 @@
                         <table class="inv-table">
                             <thead>
                                 <tr>
-                                    <th style="width: 5%; text-align: center;">#</th>
+                                    <th style="width: 5%;" class="c">#</th>
                                     <th style="width: 38%;">Product Description</th>
-                                    <th style="width: 12%; text-align: center;">HSN/SAC</th>
-                                    <th style="text-align: center; width: 8%;">Qty</th>
-                                    <th style="text-align: right; width: 12%;">Price (₹)</th>
-                                    <th style="text-align: right; width: 10%;">GST</th>
-                                    <th style="text-align: right; width: 15%;">Total (₹)</th>
+                                    <th style="width: 12%;" class="c">HSN/SAC</th>
+                                    <th style="width: 8%;" class="c">Qty</th>
+                                    <th style="width: 12%;" class="r">Price (₹)</th>
+                                    <th style="width: 10%;" class="r">GST</th>
+                                    <th style="width: 15%;" class="r">Total (₹)</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -166,7 +197,11 @@
                                     
                                     $taxRate = (float) ($item->tax_percent ?? ($product?->taxRate?->rate ?? 0));
                                     $gstAmt = (float) ($item->tax_amount ?: (($item->unit_price * $item->quantity * $taxRate) / 100));
-                                    $lineTotalWithFullTax = ((float) $item->unit_price * (int) $item->quantity) + $gstAmt;
+                                    $snapshotNetTaxable = data_get($item->item_snapshot, 'net_taxable_value');
+                                    $baseLineTaxable = $snapshotNetTaxable !== null
+                                        ? (float) $snapshotNetTaxable
+                                        : ((float) $item->unit_price * (int) $item->quantity);
+                                    $lineTotalWithFullTax = $baseLineTaxable + $gstAmt;
 
                                     $specs = [];
                                     if ($product) {
@@ -176,24 +211,24 @@
                                     }
                                 @endphp
                                 <tr>
-                                    <td style="text-align: center; color: var(--muted); font-size: 0.85rem;">{{ $idx + 1 }}</td>
+                                    <td class="c" style="color: var(--muted); font-size: 0.85rem;">{{ $idx + 1 }}</td>
                                     <td>
                                         <div class="inv-prod-name">{{ $item->product_name }}</div>
                                         @if($vName) <div style="font-size: 0.8rem; color: var(--muted);">{{ $vName }}</div> @endif
+                                        @if((float) $item->discount_amount > 0.01)
+                                            <div style="font-size: 0.78rem; color: #059669; font-weight: 700;">Discount applied: -₹{{ number_format((float) $item->discount_amount, 2) }}</div>
+                                        @endif
                                         @foreach($specs as $spec)
                                             <span class="inv-spec-pill">{{ $spec }}</span>
                                         @endforeach
                                     </td>
-                                    <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #4b5563;">
+                                    <td class="c" style="font-family: monospace; font-size: 0.85rem; color: #4b5563;">
                                         {{ $hsn }}
                                     </td>
-                                    <td style="text-align: center; font-weight: 700;">{{ $item->quantity }}</td>
-                                    <td style="text-align: right;">₹{{ number_format($item->unit_price, 2) }}</td>
-                                    <td style="text-align: right;">
-                                        <div style="font-weight: 600;">{{ number_format($taxRate, 0) }}%</div>
-                                        <div style="font-size: 0.75rem; color: var(--muted);">₹{{ number_format($gstAmt, 2) }}</div>
-                                    </td>
-                                    <td style="text-align: right;" class="inv-amount">₹{{ number_format($lineTotalWithFullTax, 2) }}</td>
+                                    <td class="c" style="font-weight: 700;">{{ $item->quantity }}</td>
+                                    <td class="r">₹{{ number_format($item->unit_price, 2) }}</td>
+                                    <td class="r">₹{{ number_format($gstAmt, 2) }}</td>
+                                    <td class="r inv-amount">₹{{ number_format($lineTotalWithFullTax, 2) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -201,60 +236,62 @@
                 </div>
 
                 {{-- GST TAX BREAKDOWN TABLE --}}
-                <div class="inv-table-wrap" style="margin-top: 24px;">
-                    <div style="font-size: 0.85rem; font-weight: 700; color: #1f2937; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
+                <div style="margin-top: 24px; margin-bottom: 24px;">
+                    <div style="font-size: 0.82rem; font-weight: 700; color: #374151; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
                         GST Tax Breakdown (Supplier State: {{ $sellerState }} &rarr; Place of Supply: {{ $customerState }})
                     </div>
-                    <table class="inv-table" style="background: #fafafa;">
+                    <div class="inv-tax-wrap">
+                    <table class="inv-tax-table">
                         <thead>
-                            <tr style="background: #fdf2f8;">
-                                <th style="width: 15%; color: #9d174d;">HSN/SAC</th>
-                                <th style="width: 17%; text-align: right; color: #9d174d;">Taxable Value</th>
+                            <tr>
+                                <th style="width: 15%;">HSN/SAC</th>
+                                <th style="width: 17%;">Taxable Value</th>
                                 @if($isIntraState)
-                                    <th style="width: 17%; text-align: right; color: #9d174d;">CGST Rate</th>
-                                    <th style="width: 17%; text-align: right; color: #9d174d;">CGST Amt</th>
-                                    <th style="width: 17%; text-align: right; color: #9d174d;">SGST Rate</th>
-                                    <th style="width: 17%; text-align: right; color: #9d174d;">SGST Amt</th>
+                                    <th style="width: 17%;">CGST Rate</th>
+                                    <th style="width: 17%;">CGST Amt</th>
+                                    <th style="width: 17%;">SGST Rate</th>
+                                    <th style="width: 17%;">SGST Amt</th>
                                 @else
-                                    <th style="width: 34%; text-align: right; color: #9d174d;">IGST Rate</th>
-                                    <th style="width: 34%; text-align: right; color: #9d174d;">IGST Amt</th>
+                                    <th style="width: 34%;">IGST Rate</th>
+                                    <th style="width: 34%;">IGST Amt</th>
                                 @endif
-                                <th style="width: 17%; text-align: right; color: #9d174d;">Total Tax</th>
+                                <th style="width: 17%;">Total Tax</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach($taxSummary as $sum)
                                 <tr>
                                     <td style="font-family: monospace;">{{ $sum['hsn'] }}</td>
-                                    <td style="text-align: right;">₹{{ number_format($sum['taxable_value'], 2) }}</td>
+                                    <td>₹{{ number_format($sum['taxable_value'], 2) }}</td>
                                     @if($isIntraState)
-                                        <td style="text-align: right;">{{ number_format($sum['rate'] / 2, 2) }}%</td>
-                                        <td style="text-align: right;">₹{{ number_format($sum['tax_amount'] / 2, 2) }}</td>
-                                        <td style="text-align: right;">{{ number_format($sum['rate'] / 2, 2) }}%</td>
-                                        <td style="text-align: right;">₹{{ number_format($sum['tax_amount'] / 2, 2) }}</td>
+                                        <td>{{ number_format($sum['rate'] / 2, 2) }}%</td>
+                                        <td>₹{{ number_format($sum['tax_amount'] / 2, 2) }}</td>
+                                        <td>{{ number_format($sum['rate'] / 2, 2) }}%</td>
+                                        <td>₹{{ number_format($sum['tax_amount'] / 2, 2) }}</td>
                                     @else
-                                        <td style="text-align: right;">{{ number_format($sum['rate'], 2) }}%</td>
-                                        <td style="text-align: right;">₹{{ number_format($sum['tax_amount'], 2) }}</td>
+                                        <td>{{ number_format($sum['rate'], 2) }}%</td>
+                                        <td>₹{{ number_format($sum['tax_amount'], 2) }}</td>
                                     @endif
-                                    <td style="text-align: right; font-weight: 600;">₹{{ number_format($sum['tax_amount'], 2) }}</td>
+                                    <td style="font-weight: 700;">₹{{ number_format($sum['tax_amount'], 2) }}</td>
                                 </tr>
                             @endforeach
-                            <tr style="font-weight: 700; background: #f3f4f6;">
+                            <tr class="total-row">
                                 <td>Total</td>
-                                <td style="text-align: right;">₹{{ number_format($totalTaxable, 2) }}</td>
+                                <td>₹{{ number_format($totalTaxable, 2) }}</td>
                                 @if($isIntraState)
-                                    <td style="text-align: right;">-</td>
-                                    <td style="text-align: right;">₹{{ number_format($totalTax / 2, 2) }}</td>
-                                    <td style="text-align: right;">-</td>
-                                    <td style="text-align: right;">₹{{ number_format($totalTax / 2, 2) }}</td>
+                                    <td>-</td>
+                                    <td>₹{{ number_format($totalTax / 2, 2) }}</td>
+                                    <td>-</td>
+                                    <td>₹{{ number_format($totalTax / 2, 2) }}</td>
                                 @else
-                                    <td style="text-align: right;">-</td>
-                                    <td style="text-align: right;">₹{{ number_format($totalTax, 2) }}</td>
+                                    <td>-</td>
+                                    <td>₹{{ number_format($totalTax, 2) }}</td>
                                 @endif
-                                <td style="text-align: right;">₹{{ number_format($totalTax, 2) }}</td>
+                                <td>₹{{ number_format($totalTax, 2) }}</td>
                             </tr>
                         </tbody>
                     </table>
+                    </div>
                 </div>
 
                 {{-- TOTALS --}}
@@ -263,25 +300,59 @@
                         @php
                             $displayCouponDiscount = (float) $order->discount_total;
                             $displayCoinDiscount = (float) $order->coin_discount;
+                            $displayOnlineSwitchDiscount = (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0);
+                            $totalSavedInvoice = $displayCouponDiscount + $displayCoinDiscount + $displayOnlineSwitchDiscount;
+                            $grossDisplay = (float) data_get($order->pricing_snapshot, 'display_subtotal', (float) $order->subtotal);
                         @endphp
-                        
-                        <div class="inv-total-line">
-                            <span>Taxable Subtotal</span>
-                            <strong>₹{{ number_format((float) $order->subtotal, 2) }}</strong>
-                        </div>
 
-                        @if($displayCouponDiscount > 0.01)
-                            <div class="inv-total-line" style="color: #ef4444; background: #fff5f5;">
-                                <span>Coupon Discount {{ $order->coupon_code ? '(' . $order->coupon_code . ')' : '' }}</span>
-                                <strong>- ₹{{ number_format($displayCouponDiscount, 2) }}</strong>
+                        @if($isPostDiscountTaxed)
+                            @if($totalSavedInvoice > 0.01)
+                                <div class="inv-total-line">
+                                    <span>Items Total (Pre-Discount)</span>
+                                    <strong>₹{{ number_format($grossDisplay, 2) }}</strong>
+                                </div>
+                                @if($displayCouponDiscount > 0.01)
+                                    <div class="inv-total-line" style="color: #ef4444; background: #fff5f5;">
+                                        <span>Coupon Discount {{ $order->coupon_code ? '(' . $order->coupon_code . ')' : '' }}</span>
+                                        <strong>- ₹{{ number_format($displayCouponDiscount, 2) }}</strong>
+                                    </div>
+                                @endif
+                                @if($displayCoinDiscount > 0.01)
+                                    <div class="inv-total-line" style="color: #f97316; background: #fffaf0;">
+                                        <span>NB Coins Discount{{ (int) $order->coins_redeemed > 0 ? ' (' . number_format((int) $order->coins_redeemed) . ' coins)' : '' }}</span>
+                                        <strong>- ₹{{ number_format($displayCoinDiscount, 2) }}</strong>
+                                    </div>
+                                @endif
+                                @if($displayOnlineSwitchDiscount > 0.01)
+                                    <div class="inv-total-line" style="color: #16a34a; background: #f0fdf4;">
+                                        <span>Online Payment Discount</span>
+                                        <strong>- ₹{{ number_format($displayOnlineSwitchDiscount, 2) }}</strong>
+                                    </div>
+                                @endif
+                            @endif
+                            <div class="inv-total-line">
+                                <span>{{ $totalSavedInvoice > 0.01 ? 'Taxable Value (After Discounts)' : 'Taxable Subtotal' }}</span>
+                                <strong>₹{{ number_format((float) $totalTaxable, 2) }}</strong>
                             </div>
-                        @endif
+                        @else
+                            <div class="inv-total-line">
+                                <span>Taxable Subtotal</span>
+                                <strong>₹{{ number_format((float) $order->subtotal, 2) }}</strong>
+                            </div>
 
-                        @if($displayCoinDiscount > 0.01)
-                            <div class="inv-total-line" style="color: #f97316; background: #fffaf0;">
-                                <span>NB Coins Discount{{ (int) $order->coins_redeemed > 0 ? ' (' . number_format((int) $order->coins_redeemed) . ' coins)' : '' }}</span>
-                                <strong>- ₹{{ number_format($displayCoinDiscount, 2) }}</strong>
-                            </div>
+                            @if($displayCouponDiscount > 0.01)
+                                <div class="inv-total-line" style="color: #ef4444; background: #fff5f5;">
+                                    <span>Coupon Discount {{ $order->coupon_code ? '(' . $order->coupon_code . ')' : '' }}</span>
+                                    <strong>- ₹{{ number_format($displayCouponDiscount, 2) }}</strong>
+                                </div>
+                            @endif
+
+                            @if($displayCoinDiscount > 0.01)
+                                <div class="inv-total-line" style="color: #f97316; background: #fffaf0;">
+                                    <span>NB Coins Discount{{ (int) $order->coins_redeemed > 0 ? ' (' . number_format((int) $order->coins_redeemed) . ' coins)' : '' }}</span>
+                                    <strong>- ₹{{ number_format($displayCoinDiscount, 2) }}</strong>
+                                </div>
+                            @endif
                         @endif
 
                         @if($isIntraState)
@@ -300,24 +371,31 @@
                             </div>
                         @endif
 
-                        <div class="inv-total-line">
-                            <span>Shipping</span>
-                            <strong>{{ (float) $order->shipping_total > 0 ? '₹' . number_format((float) $order->shipping_total, 2) : 'FREE' }}</strong>
-                        </div>
+                        @php
+                            $invoiceCodFee = (float) data_get($order->pricing_snapshot, 'cod_fee', 0);
+                            $invoiceCodFeeTax = (float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0);
+                        @endphp
 
-                        @if((float) data_get($order->pricing_snapshot, 'cod_fee', 0) > 0.01)
+                        @if((float) $order->shipping_total > 0.01 || $invoiceCodFee <= 0.01)
+                            <div class="inv-total-line">
+                                <span>Shipping</span>
+                                <strong>{{ (float) $order->shipping_total > 0.01 ? '₹' . number_format((float) $order->shipping_total, 2) : 'FREE' }}</strong>
+                            </div>
+                        @endif
+
+                        @if($invoiceCodFee > 0.01)
                             <div class="inv-total-line">
                                 <span>COD Fee</span>
-                                <strong>₹{{ number_format((float) data_get($order->pricing_snapshot, 'cod_fee', 0), 2) }}</strong>
+                                <strong>₹{{ number_format($invoiceCodFee, 2) }}</strong>
                             </div>
-                                                    @if((float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0) > 0.01)
-                            <div class="inv-total-line">
-                                <span>GST included in COD Fee</span>
-                                <strong>₹{{ number_format((float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0), 2) }}</strong>
-                            </div>
+                            @if($invoiceCodFeeTax > 0.01)
+                                <div class="inv-total-line">
+                                    <span>GST included in COD Fee</span>
+                                    <strong>₹{{ number_format($invoiceCodFeeTax, 2) }}</strong>
+                                </div>
+                            @endif
                         @endif
-                        @endif
-                        @if((float) data_get($order->pricing_snapshot, 'online_switch_discount', 0) > 0.01)
+                        @if(!$isPostDiscountTaxed && (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0) > 0.01)
                             <div class="inv-total-line">
                                 <span>Online Payment Discount</span>
                                 <strong>- ₹{{ number_format((float) data_get($order->pricing_snapshot, 'online_switch_discount', 0), 2) }}</strong>
@@ -325,7 +403,7 @@
                         @endif
                         <div class="inv-total-line grand-tot">
                             <span>Grand Total</span>
-                            <strong>₹{{ number_format(round($order->grand_total)) }}</strong>
+                            <strong>₹{{ number_format((float) $order->grand_total, 2) }}</strong>
                         </div>
                     </div>
                 </div>
@@ -346,11 +424,11 @@
                             ]);
                         @endphp
                         @if(!empty($footerContacts))
-                            <div>{{ implode(' &nbsp;·&nbsp; ', $footerContacts) }}</div>
+                            <div>{{ implode(' · ', $footerContacts) }}</div>
                         @endif
                         @if(!empty($footerLegals))
                             <div style="margin-top: 6px;">
-                                {{ implode(' &nbsp;·&nbsp; ', $footerLegals) }}
+                                {{ implode(' · ', $footerLegals) }}
                             </div>
                         @endif
                         <div style="margin-top: 10px; font-size: 0.7rem;">This is a computer-generated tax invoice and does not require a physical signature.</div>
@@ -359,16 +437,6 @@
             </div>
         </div>
     </div>
-
-    <a href="{{ route('user.orders.invoice-download', $order) }}" 
-       style="position: fixed; bottom: 30px; right: 30px; background: linear-gradient(135deg, var(--pk), var(--pu)); color: #fff; padding: 16px 32px; border-radius: 50px; font-family: 'Fredoka One', cursive; text-decoration: none; box-shadow: 0 10px 30px rgba(124, 58, 237, 0.3); display: flex; align-items: center; gap: 10px; z-index: 100;">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        Download PDF
-    </a>
 
     @push('scripts')
         <script>
