@@ -110,6 +110,31 @@
                     </select>
                 </div>
 
+                {{-- Author Profile Picture & Bio --}}
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold">Author Profile Picture</label>
+                    <div class="d-flex align-items-center gap-3">
+                        @if ($post->author_image_url)
+                            <img src="{{ $post->author_image_url }}" alt="{{ $post->display_author }}" class="rounded-circle object-fit-cover border flex-shrink-0" style="width:48px;height:48px;">
+                        @endif
+                        <div class="flex-grow-1">
+                            <input type="file" name="author_image" id="author_image_input" class="form-control" accept="image/*">
+                            @if ($post->author_image_url)
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" name="remove_author_image" value="1" id="remove_author_image">
+                                    <label class="form-check-label text-xs text-danger" for="remove_author_image">Remove current photo</label>
+                                </div>
+                            @else
+                                <small class="text-secondary-light text-xs">Square headshot (JPG/PNG/WEBP, max 2MB).</small>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-7">
+                    <label class="form-label fw-semibold">Author Bio</label>
+                    <textarea name="author_bio" rows="2" class="form-control" placeholder="Short credentials or bio of the author...">{{ old('author_bio', $post->author_bio) }}</textarea>
+                </div>
+
                 {{-- Blog Tags --}}
                 <div class="col-12">
                     <label class="form-label fw-semibold">Blog Tags</label>

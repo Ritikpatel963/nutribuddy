@@ -167,8 +167,8 @@
         }
 
         .blog-article-author-avatar {
-            width: 42px;
-            height: 42px;
+            width: 44px;
+            height: 44px;
             border-radius: 50%;
             background: linear-gradient(135deg, var(--pk), var(--pu));
             display: flex;
@@ -178,6 +178,47 @@
             font-size: 1.2rem;
             box-shadow: 0 4px 12px rgba(255, 77, 143, 0.22);
             flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .blog-article-author-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .blog-author-bio-card {
+            margin-top: 32px;
+            padding: 20px 22px;
+            background: linear-gradient(135deg, #fff9fc, #f9f6ff);
+            border: 1px solid #f2e2ec;
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-family: 'Nunito', sans-serif;
+        }
+
+        .blog-author-bio-avatar {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--pk), var(--pu));
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 900;
+            overflow: hidden;
+            flex-shrink: 0;
+            box-shadow: 0 6px 16px rgba(255, 77, 143, 0.2);
+        }
+
+        .blog-author-bio-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
         }
 
         .blog-article-author-info {
@@ -662,7 +703,13 @@
             <!-- Author & Article Meta Info (Placed After Blog Image) -->
             <div class="blog-article-meta">
                 <div class="blog-article-meta-left">
-                    <div class="blog-article-author-avatar">👤</div>
+                    <div class="blog-article-author-avatar">
+                        @if ($blogPost->author_image_url)
+                            <img src="{{ $blogPost->author_image_url }}" alt="{{ $authorName }}">
+                        @else
+                            {{ strtoupper(substr($authorName, 0, 1)) ?: '👤' }}
+                        @endif
+                    </div>
                     <div class="blog-article-author-info">
                         <span class="blog-article-author-name">{{ $authorName }}</span>
                         <span class="blog-article-author-title">Author</span>
@@ -687,6 +734,25 @@
                                 #{{ $tag }}
                             </span>
                         @endforeach
+                    </div>
+                </div>
+            @endif
+
+            @if(!empty($blogPost->author_bio) || $blogPost->author_image_url)
+                <div class="blog-author-bio-card">
+                    <div class="blog-author-bio-avatar">
+                        @if ($blogPost->author_image_url)
+                            <img src="{{ $blogPost->author_image_url }}" alt="{{ $authorName }}">
+                        @else
+                            {{ strtoupper(substr($authorName, 0, 1)) ?: '👤' }}
+                        @endif
+                    </div>
+                    <div>
+                        <div style="font-size:0.74rem; text-transform:uppercase; letter-spacing:0.6px; color:#888; font-weight:800;">Written By</div>
+                        <div style="font-family:'Fredoka One', cursive; font-size:1.15rem; color:var(--dk); margin-bottom:4px;">{{ $authorName }}</div>
+                        @if(!empty($blogPost->author_bio))
+                            <p style="margin:0; font-size:0.92rem; line-height:1.55; color:#555;">{{ $blogPost->author_bio }}</p>
+                        @endif
                     </div>
                 </div>
             @endif
