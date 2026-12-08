@@ -2,63 +2,109 @@
 @php
     $title = 'Customers';
     $subTitle = 'Ecommerce / Customers';
+    $activeStateFilter = $selectedState ?? trim((string) request('state', ''));
+    $activeCityFilter = $rawCity ?? trim((string) request('city', ''));
+    $activeStatusFilter = $status ?? trim((string) request('status', ''));
+    $activeSearchFilter = $search ?? trim((string) request('search', ''));
+    $hasActiveFilters = $activeSearchFilter !== '' || $activeStateFilter !== '' || $activeCityFilter !== '' || $activeStatusFilter !== '';
+    $selectedStateMeta = collect($states ?? [])->firstWhere('code', $activeStateFilter);
+    $selectedStateName = $selectedStateMeta['name'] ?? $activeStateFilter;
 @endphp
 
 @section('content')
+    <div class="card border-0 radius-12 mb-20">
+        <div class="card-body py-12 px-20 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ route('admin.ecommerce.customers.index', array_filter(['search' => $activeSearchFilter, 'state' => $activeStateFilter, 'city' => $activeCityFilter])) }}"
+                   class="btn btn-sm radius-8 {{ $activeStatusFilter === '' ? 'btn-primary-600' : 'btn-outline-secondary' }}">
+                    All Customers
+                    <span class="badge bg-white text-dark ms-1">{{ number_format($statusCounts['all'] ?? $customers->total()) }}</span>
+                </a>
+                <a href="{{ route('admin.ecommerce.customers.index', array_filter(['status' => 'active', 'search' => $activeSearchFilter, 'state' => $activeStateFilter, 'city' => $activeCityFilter])) }}"
+                   class="btn btn-sm radius-8 {{ $activeStatusFilter === 'active' ? 'btn-success-600 text-white' : 'btn-outline-secondary' }}">
+                    Active
+                    <span class="badge bg-success-100 text-success-600 ms-1">{{ number_format($statusCounts['active'] ?? 0) }}</span>
+                </a>
+                <a href="{{ route('admin.ecommerce.customers.index', array_filter(['status' => 'inactive', 'search' => $activeSearchFilter, 'state' => $activeStateFilter, 'city' => $activeCityFilter])) }}"
+                   class="btn btn-sm radius-8 {{ $activeStatusFilter === 'inactive' ? 'btn-danger-600 text-white' : 'btn-outline-secondary' }}">
+                    Inactive
+                    <span class="badge bg-danger-100 text-danger-600 ms-1">{{ number_format($statusCounts['inactive'] ?? 0) }}</span>
+                </a>
+            </div>
+            <div class="text-sm text-secondary-light">
+                Showing <strong>{{ $customers->count() }}</strong> of <strong>{{ number_format($customers->total()) }}</strong> customers
+            </div>
+        </div>
+    </div>
 
-
-
-    <div class="card basic-data-table">
-        <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card basic-data-table border-0 radius-12">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="card-title mb-0">Customer List</h5>
+            @if ($hasActiveFilters)
+                <a href="{{ route('admin.ecommerce.customers.index') }}" class="btn btn-sm btn-outline-secondary radius-8">
+                    Reset All Filters
+                </a>
+            @endif
         </div>
         <div class="card-body">
-            <form method="GET" action="{{ route('admin.ecommerce.customers.index') }}" class="row g-3 mb-4">
-                <div class="col-md-3">
-                    <label class="form-label">Search Customer</label>
-                    <input type="text" name="search" value="{{ request('search') }}" class="form-control" placeholder="Name, email or phone...">
+            <form method="GET" action="{{ route('admin.ecommerce.customers.index') }}" id="customerFilterForm" class="row g-3 mb-4 align-items-end">
+                <div class="col-lg-4 col-md-6">
+                    <label class="form-label text-sm fw-medium">Search Customer</label>
+                    <input type="text" name="search" value="{{ $activeSearchFilter }}" class="form-control" placeholder="Name, #ID, email, phone, city or pincode...">
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label">Filter by State</label>
-                    <select name="state" class="form-control" onchange="updateCitiesDropdown(this.value)">
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label text-sm fw-medium">Filter by State</label>
+                    <select name="state" id="stateFilter" class="form-select form-control" onchange="updateCitiesDropdown(this.value)">
                         <option value="">All States</option>
-                        @php
-                            $stateCityService = app(\App\Services\Checkout\StateCityService::class);
-                            $states = $stateCityService->checkoutStates();
-                        @endphp
-                        @foreach($states as $state)
-                            <option value="{{ $state['code'] }}" {{ request('state') === $state['code'] ? 'selected' : '' }}>
+                        @foreach ($states as $state)
+                            <option value="{{ $state['code'] }}" {{ (string) $activeStateFilter === (string) $state['code'] ? 'selected' : '' }}>
                                 {{ $state['name'] }}
                             </option>
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label">Filter by District</label>
-                    <select name="city" class="form-control" id="cityFilter">
-                        <option value="">All Districts</option>
-                        @php
-                            $selectedState = request('state');
-                            $cities = [];
-                            
-                            if ($selectedState) {
-                                $cities = $stateCityService->checkoutCitiesForState($selectedState) ?? [];
-                            }
-                        @endphp
-                        @foreach($cities as $city)
-                            <option value="{{ $city }}" {{ request('city') === $city ? 'selected' : '' }}>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label text-sm fw-medium">Filter by District / City</label>
+                    <select name="city" id="cityFilter" class="form-select form-control">
+                        <option value="">All Districts / Cities</option>
+                        @foreach ($cities as $city)
+                            <option value="{{ $city }}" {{ strcasecmp((string) $activeCityFilter, (string) $city) === 0 ? 'selected' : '' }}>
                                 {{ $city }}
                             </option>
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <div style="margin-top: 32px;">
-                        <button type="submit" class="btn btn-primary-600">🔍 Filter</button>
-                        <a href="{{ route('admin.ecommerce.customers.index') }}" class="btn btn-outline-secondary">↻ Reset</a>
-                    </div>
+                <div class="col-lg-1 col-md-4">
+                    <label class="form-label text-sm fw-medium">Status</label>
+                    <select name="status" class="form-select form-control">
+                        <option value="">All</option>
+                        <option value="active" {{ $activeStatusFilter === 'active' ? 'selected' : '' }}>Active</option>
+                        <option value="inactive" {{ $activeStatusFilter === 'inactive' ? 'selected' : '' }}>Inactive</option>
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary-600 flex-grow-1">Filter</button>
+                    <a href="{{ route('admin.ecommerce.customers.index') }}" class="btn btn-outline-secondary">Reset</a>
                 </div>
             </form>
+
+            @if ($hasActiveFilters)
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3 text-xs">
+                    <span class="text-secondary-light fw-medium">Active filters:</span>
+                    @if ($activeSearchFilter !== '')
+                        <span class="badge bg-primary-50 text-primary-600 border px-2 py-1">Search: "{{ $activeSearchFilter }}"</span>
+                    @endif
+                    @if ($activeStateFilter !== '')
+                        <span class="badge bg-info-focus text-info-main border px-2 py-1">State: {{ $selectedStateName }}</span>
+                    @endif
+                    @if ($activeCityFilter !== '')
+                        <span class="badge bg-info-focus text-info-main border px-2 py-1">District: {{ $activeCityFilter }}</span>
+                    @endif
+                    @if ($activeStatusFilter !== '')
+                        <span class="badge bg-warning-focus text-warning-main border px-2 py-1">Status: {{ ucfirst($activeStatusFilter) }}</span>
+                    @endif
+                </div>
+            @endif
             
             <div class="table-responsive">
                 <table class="table bordered-table mb-0">
@@ -74,26 +120,42 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($customers as $customer)
+                        @forelse ($customers as $customer)
+                            @php
+                                $matchingAddress = $customer->customerAddresses->first(function ($addr) use ($activeCityFilter, $activeStateFilter, $selectedStateName) {
+                                    $cityMatches = $activeCityFilter === '' || stripos((string) $addr->city, $activeCityFilter) !== false;
+                                    $stateMatches = $activeStateFilter === ''
+                                        || strcasecmp(trim((string) $addr->state), trim((string) $activeStateFilter)) === 0
+                                        || ($selectedStateName !== '' && stripos((string) $addr->state, $selectedStateName) !== false);
+
+                                    return $cityMatches && $stateMatches;
+                                });
+                                $displayAddress = $matchingAddress ?: $customer->customerAddresses->first();
+                                $fallbackOrder = $displayAddress ? null : $customer->orders->first(function ($ord) {
+                                    return filled($ord->shipping_city) || filled($ord->shipping_state);
+                                });
+                            @endphp
                             <tr>
                                 <td>
                                     <div class="d-flex flex-column">
                                         <a href="{{ route('admin.ecommerce.customers.show', $customer) }}" class="text-md fw-semibold text-primary-600">{{ $customer->name }}</a>
-                                        <small class="text-secondary-light">ID: #{{ $customer->id }}</small>
+                                        <small class="text-secondary-light">ID: #{{ $customer->id }} · {{ $customer->orders_count ?? 0 }} {{ ($customer->orders_count ?? 0) === 1 ? 'order' : 'orders' }}</small>
                                     </div>
                                 </td>
                                 <td>
                                     <div class="d-flex flex-column">
                                         <span class="text-sm text-dark fw-medium">{{ $customer->email }}</span>
-                                        <small class="text-secondary-light">{{ $customer->phone ?? 'No Phone' }}</small>
+                                        <small class="text-secondary-light">{{ $customer->phone ?: ($displayAddress?->phone ?? 'No Phone') }}</small>
                                     </div>
                                 </td>
                                 <td>
                                     <div class="d-flex flex-column">
-                                        @if($customer->customerAddresses->isNotEmpty())
-                                            @php $address = $customer->customerAddresses->first(); @endphp
-                                            <span class="text-sm text-dark fw-medium">{{ $address->city ?? 'N/A' }}</span>
-                                            <small class="text-secondary-light">{{ $address->state ?? 'N/A' }}</small>
+                                        @if ($displayAddress)
+                                            <span class="text-sm text-dark fw-medium">{{ $displayAddress->city ?? 'N/A' }}</span>
+                                            <small class="text-secondary-light">{{ $displayAddress->state ?? 'N/A' }}</small>
+                                        @elseif ($fallbackOrder)
+                                            <span class="text-sm text-dark fw-medium">{{ $fallbackOrder->shipping_city ?? 'N/A' }}</span>
+                                            <small class="text-secondary-light">{{ $fallbackOrder->shipping_state ?? 'N/A' }} (Order)</small>
                                         @else
                                             <span class="text-sm text-secondary-light">No Address</span>
                                         @endif
@@ -115,6 +177,9 @@
                                 <td><span class="text-sm text-secondary-light fw-medium">{{ optional($customer->created_at)->format('d M Y') ?? 'N/A' }}</span></td>
                                 <td class="text-end">
                                     <div class="d-flex align-items-center justify-content-end gap-2">
+                                        <a href="{{ route('admin.ecommerce.customers.show', $customer) }}" class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1">
+                                            <iconify-icon icon="lucide:eye"></iconify-icon> View
+                                        </a>
                                         <button type="button" class="btn btn-sm btn-outline-success-600 radius-8 d-inline-flex align-items-center gap-1 edit-btn"
                                             data-bs-toggle="modal"
                                             data-bs-target="#editCustomerModal"
@@ -136,7 +201,16 @@
                                     </div>
                                 </td>
                             </tr>
-                        @endforeach
+                        @empty
+                            <tr>
+                                <td colspan="7" class="text-center py-5">
+                                    <div class="text-secondary-light mb-2">No customers matched the selected filters.</div>
+                                    @if ($hasActiveFilters)
+                                        <a href="{{ route('admin.ecommerce.customers.index') }}" class="btn btn-sm btn-outline-primary-600 radius-8">Clear Filters</a>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
@@ -212,12 +286,15 @@
     </div>
 
     <script>
+        const CUSTOMERS_CITIES_URL = @json(route('admin.ecommerce.customers.cities'));
+
         document.addEventListener('DOMContentLoaded', function() {
             const editModal = document.getElementById('editCustomerModal');
             if (editModal) {
                 editModal.addEventListener('show.bs.modal', function(event) {
                     const button = event.relatedTarget;
-                    
+                    if (!button) return;
+
                     const action = button.getAttribute('data-action');
                     const name = button.getAttribute('data-name');
                     const email = button.getAttribute('data-email');
@@ -226,41 +303,60 @@
 
                     const form = editModal.querySelector('#editCustomerForm');
                     form.setAttribute('action', action);
-                    
-                    editModal.querySelector('#edit_name').value = name;
-                    editModal.querySelector('#edit_email').value = email;
-                    editModal.querySelector('#edit_phone').value = phone;
+
+                    editModal.querySelector('#edit_name').value = name || '';
+                    editModal.querySelector('#edit_email').value = email || '';
+                    editModal.querySelector('#edit_phone').value = phone || '';
                     editModal.querySelector('#edit_is_active').checked = isActive === '1';
                 });
             }
         });
 
-        // Update districts dropdown when state changes
         function updateCitiesDropdown(selectedState) {
             const districtFilter = document.getElementById('cityFilter');
-            
-            // Get all available districts for the selected state
-            fetch(`/admin/ecommerce/customers/cities?state=${encodeURIComponent(selectedState)}`, {
+            if (!districtFilter) return;
+
+            const previousCity = districtFilter.value;
+            districtFilter.disabled = true;
+            districtFilter.innerHTML = '<option value="">Loading districts...</option>';
+
+            const url = new URL(CUSTOMERS_CITIES_URL, window.location.origin);
+            if (selectedState) {
+                url.searchParams.set('state', selectedState);
+            }
+
+            fetch(url.toString(), {
                 method: 'GET',
                 headers: {
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                    'Accept': 'application/json'
                 }
             })
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Failed to load districts');
+                }
+                return response.json();
+            })
             .then(data => {
-                districtFilter.innerHTML = '<option value="">All Districts</option>';
-                if (data.cities && data.cities.length > 0) {
+                districtFilter.innerHTML = '<option value="">All Districts / Cities</option>';
+                if (Array.isArray(data.cities) && data.cities.length > 0) {
                     data.cities.forEach(district => {
                         const option = document.createElement('option');
                         option.value = district;
                         option.textContent = district;
+                        if (previousCity && district.toLowerCase() === previousCity.toLowerCase()) {
+                            option.selected = true;
+                        }
                         districtFilter.appendChild(option);
                     });
                 }
             })
             .catch(error => {
                 console.error('Error fetching districts:', error);
+                districtFilter.innerHTML = '<option value="">All Districts / Cities</option>';
+            })
+            .finally(() => {
+                districtFilter.disabled = false;
             });
         }
     </script>
