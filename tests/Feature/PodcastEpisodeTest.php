@@ -121,6 +121,40 @@ class PodcastEpisodeTest extends TestCase
         $this->assertDatabaseCount('podcast_episodes', 0);
     }
 
+    public function test_podcast_library_shows_three_episodes_initially_and_toggles_extra_episodes(): void
+    {
+        foreach (range(1, 3) as $index) {
+            PodcastEpisode::create([
+                'youtube_url' => "https://youtu.be/abc1234567{$index}",
+                'title' => "Episode {$index}",
+                'sort_order' => $index,
+                'status' => true,
+            ]);
+        }
+
+        $threeHtml = $this->get(route('broadcast'))->assertOk()->getContent();
+        $this->assertSame(3, substr_count($threeHtml, 'data-nb-library-card'));
+        $this->assertStringNotContainsString('data-nb-library-view-all', $threeHtml);
+
+        PodcastEpisode::create([
+            'youtube_url' => 'https://youtu.be/abc12345674',
+            'title' => 'Episode 4',
+            'sort_order' => 4,
+            'status' => true,
+        ]);
+
+        $fourHtml = $this->get(route('broadcast'))->assertOk()->getContent();
+        $this->assertSame(4, substr_count($fourHtml, 'data-nb-library-card'));
+        $this->assertSame(1, preg_match_all('/class="nb-library-card"[^>]*\bhidden\b/', $fourHtml));
+        $this->assertStringContainsString('data-nb-library-view-all', $fourHtml);
+        $this->assertStringContainsString('View All Episodes', $fourHtml);
+
+        $js = file_get_contents(public_path('assets/js/pages/broadcast.js'));
+        $this->assertNotFalse($js);
+        $this->assertStringContainsString('initialLimit: 3', $js);
+        $this->assertStringContainsString("collapseLabel = 'View Less'", $js);
+    }
+
     private function adminWithContentPermission(): User
     {
         Permission::create(['name' => 'manage content', 'guard_name' => 'admin']);

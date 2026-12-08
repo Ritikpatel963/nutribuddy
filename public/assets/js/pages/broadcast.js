@@ -206,7 +206,10 @@
         categoryAttr,
         viewAllSelector,
         gridSelector,
-        emptyNoticeSelector
+        emptyNoticeSelector,
+        initialLimit = 0,
+        expandLabel = 'View All Episodes',
+        collapseLabel = 'View Less'
     }) => {
         const filterButtons = Array.from(document.querySelectorAll(filterSelector));
         const cards = Array.from(document.querySelectorAll(cardSelector));
@@ -218,26 +221,58 @@
             return;
         }
 
+        let currentCategory = 'all';
+        let isExpanded = initialLimit <= 0;
+
+        const updateToggleButton = (matchingCount) => {
+            if (!viewAllButton || initialLimit <= 0) {
+                return;
+            }
+            const hasExtra = matchingCount > initialLimit;
+            const actionsWrap = viewAllButton.closest('.nb-shorts-actions, .nb-library-actions');
+            if (actionsWrap) {
+                actionsWrap.hidden = !hasExtra;
+            }
+            viewAllButton.hidden = !hasExtra;
+            viewAllButton.setAttribute('aria-expanded', String(isExpanded));
+            const labelEl = viewAllButton.querySelector('[data-nb-library-view-all-label], [data-nb-shorts-view-all-label]') || viewAllButton.querySelector('span');
+            const arrowEl = viewAllButton.querySelector('[data-nb-library-view-all-arrow], [data-nb-shorts-view-all-arrow]');
+            if (labelEl) {
+                labelEl.textContent = isExpanded ? collapseLabel : expandLabel;
+            }
+            if (arrowEl) {
+                arrowEl.textContent = isExpanded ? '‹' : '›';
+            }
+        };
+
         const applyFilter = (category) => {
+            if (initialLimit > 0 && category !== currentCategory) {
+                isExpanded = false;
+            }
+            currentCategory = category;
             filterButtons.forEach((button) => {
                 const active = button.dataset[filterAttr] === category;
                 button.classList.toggle('is-active', active);
                 button.setAttribute('aria-selected', String(active));
             });
 
-            let visibleCount = 0;
+            let matchingCount = 0;
             cards.forEach((card) => {
                 const categories = (card.dataset[categoryAttr] || '').split(/\s+/).filter(Boolean);
                 const matches = category === 'all' || categories.includes(category);
-                card.hidden = !matches;
-                if (matches) {
-                    visibleCount += 1;
+                if (!matches) {
+                    card.hidden = true;
+                    return;
                 }
+                matchingCount += 1;
+                card.hidden = initialLimit > 0 && !isExpanded && matchingCount > initialLimit;
             });
 
             if (emptyNotice) {
-                emptyNotice.hidden = visibleCount > 0;
+                emptyNotice.hidden = matchingCount > 0;
             }
+
+            updateToggleButton(matchingCount);
         };
 
         filterButtons.forEach((button) => {
@@ -248,6 +283,15 @@
 
         if (viewAllButton) {
             viewAllButton.addEventListener('click', () => {
+                if (initialLimit > 0) {
+                    isExpanded = !isExpanded;
+                    applyFilter(currentCategory);
+                    if (!isExpanded && grid) {
+                        grid.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                    return;
+                }
+
                 applyFilter('all');
                 if (grid) {
                     grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -263,7 +307,10 @@
         categoryAttr: 'nbShortCategories',
         viewAllSelector: '[data-nb-shorts-view-all]',
         gridSelector: '[data-nb-shorts-grid]',
-        emptyNoticeSelector: '[data-nb-shorts-empty]'
+        emptyNoticeSelector: '[data-nb-shorts-empty]',
+        initialLimit: 4,
+        expandLabel: 'View All Shorts',
+        collapseLabel: 'View Less'
     });
 
     initTopicFilter({
@@ -272,6 +319,7 @@
         filterAttr: 'nbLibraryFilter',
         categoryAttr: 'nbEpisodeCategories',
         viewAllSelector: '[data-nb-library-view-all]',
-        gridSelector: '[data-nb-library-grid]'
+        gridSelector: '[data-nb-library-grid]',
+        initialLimit: 3
     });
 })();

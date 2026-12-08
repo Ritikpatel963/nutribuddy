@@ -141,6 +141,41 @@ class PodcastShortTest extends TestCase
         $this->assertDatabaseCount('podcast_shorts', 0);
     }
 
+    public function test_shorts_section_shows_four_shorts_initially_and_toggles_extra_shorts(): void
+    {
+        foreach (range(1, 4) as $index) {
+            PodcastShort::create([
+                'title' => "Short {$index}",
+                'youtube_url' => "https://www.youtube.com/shorts/shrt123456{$index}",
+                'sort_order' => $index,
+                'status' => true,
+            ]);
+        }
+
+        $fourHtml = $this->get(route('broadcast'))->assertOk()->getContent();
+        $this->assertSame(4, substr_count($fourHtml, 'data-nb-short-card'));
+        $this->assertStringNotContainsString('data-nb-shorts-view-all', $fourHtml);
+
+        PodcastShort::create([
+            'title' => 'Short 5',
+            'youtube_url' => 'https://www.youtube.com/shorts/shrt1234565',
+            'sort_order' => 5,
+            'status' => true,
+        ]);
+
+        $fiveHtml = $this->get(route('broadcast'))->assertOk()->getContent();
+        $this->assertSame(5, substr_count($fiveHtml, 'data-nb-short-card'));
+        $this->assertSame(1, preg_match_all('/class="nb-short-card"[^>]*\bhidden\b/', $fiveHtml));
+        $this->assertStringContainsString('data-nb-shorts-view-all', $fiveHtml);
+        $this->assertStringContainsString('View All Shorts', $fiveHtml);
+
+        $js = file_get_contents(public_path('assets/js/pages/broadcast.js'));
+        $this->assertNotFalse($js);
+        $this->assertStringContainsString('initialLimit: 4', $js);
+        $this->assertStringContainsString("expandLabel: 'View All Shorts'", $js);
+        $this->assertStringContainsString("collapseLabel: 'View Less'", $js);
+    }
+
     private function adminWithContentPermission(): User
     {
         Permission::firstOrCreate(['name' => 'manage content', 'guard_name' => 'admin']);
