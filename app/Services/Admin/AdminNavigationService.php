@@ -425,6 +425,13 @@ class AdminNavigationService
                                 'dot' => 'text-success-main',
                             ],
                             [
+                                'label' => 'Expert Thoughts',
+                                'route' => 'admin.expert-thoughts.index',
+                                'active_routes' => ['admin.expert-thoughts.*'],
+                                'permissions' => ['view content', 'manage content'],
+                                'dot' => 'text-info-main',
+                            ],
+                            [
                                 'label' => 'Product Reviews',
                                 'route' => 'admin.ecommerce.reviews.index',
                                 'active_routes' => ['admin.ecommerce.reviews.*'],

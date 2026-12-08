@@ -1423,6 +1423,13 @@
     margin-top: 34px;
 }
 
+.nb-library-actions[hidden],
+.nb-library-view-all[hidden],
+.nb-shorts-actions[hidden],
+.nb-shorts-view-all[hidden] {
+    display: none !important;
+}
+
 .nb-shorts-view-all {
     display: inline-flex;
     align-items: center;
