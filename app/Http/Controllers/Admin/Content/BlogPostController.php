@@ -2,20 +2,22 @@
 
 namespace App\Http\Controllers\Admin\Content;
 
+use App\Http\Controllers\Admin\ResourceIndexFallbacks;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\Content\BlogPostRequest;
+use App\Http\Requests\Admin\Content\BulkDeleteBlogPostsRequest;
 use App\Models\BlogCategory;
 use App\Models\BlogPost;
 use App\Models\User;
+use App\Services\Content\BlogPostManagementService;
 use Illuminate\Http\RedirectResponse;
-use App\Http\Requests\Admin\Content\BlogPostRequest;
-use App\Http\Requests\Admin\Content\BulkDeleteBlogPostsRequest;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use App\Services\Content\BlogPostManagementService;
 
 class BlogPostController extends Controller
 {
-    use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
+    use ResourceIndexFallbacks;
+
     public function index(Request $request): View
     {
         $query = BlogPost::with(['category', 'author']);
@@ -67,14 +69,14 @@ class BlogPostController extends Controller
 
     public function store(BlogPostRequest $request, BlogPostManagementService $posts): RedirectResponse
     {
-        $posts->create($request->validated(), $request->file('featured_image'));
+        $posts->create($request->validated(), $request->file('featured_image'), $request->file('author_image'));
 
         return redirect()->route('admin.ecommerce.blog-posts.index')->with('success', 'Blog post created successfully.');
     }
 
     public function update(BlogPostRequest $request, BlogPost $blogPost, BlogPostManagementService $posts): RedirectResponse
     {
-        $posts->update($blogPost, $request->validated(), $request->file('featured_image'));
+        $posts->update($blogPost, $request->validated(), $request->file('featured_image'), $request->file('author_image'));
 
         return back()->with('success', 'Blog post updated successfully.');
     }
@@ -114,7 +116,6 @@ class BlogPostController extends Controller
             $postManagement->forceDelete($post);
         }
 
-        return back()->with('success', $posts->count() . ' blog post(s) permanently deleted successfully.');
+        return back()->with('success', $posts->count().' blog post(s) permanently deleted successfully.');
     }
-
 }

@@ -61,7 +61,14 @@
                                     </div>
                                 </td>
                                 <td><span class="badge bg-info-100 text-info-600 px-2 fw-medium">{{ $post->category?->name ?? 'Uncategorized' }}</span></td>
-                                <td><span class="text-sm text-secondary-light fw-medium">{{ $post->display_author }}</span></td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if ($post->author_image_url)
+                                            <img src="{{ $post->author_image_url }}" alt="{{ $post->display_author }}" class="rounded-circle object-fit-cover" style="width:28px;height:28px;">
+                                        @endif
+                                        <span class="text-sm text-secondary-light fw-medium">{{ $post->display_author }}</span>
+                                    </div>
+                                </td>
                                 <td>
                                     <span class="badge bg-{{ $statusClass }}-100 text-{{ $statusClass }}-600 px-2 fw-medium">
                                         {{ ucfirst($post->status) }}

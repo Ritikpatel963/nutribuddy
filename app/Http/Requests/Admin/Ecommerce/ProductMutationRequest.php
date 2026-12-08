@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Admin\Ecommerce;
 
 use App\Models\Product;
+use App\Models\TaxRate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 abstract class ProductMutationRequest extends FormRequest
 {
@@ -27,7 +29,11 @@ abstract class ProductMutationRequest extends FormRequest
             'accordion_tabs.*.title' => ['nullable', 'string', 'max:255'],
             'accordion_tabs.*.content' => ['nullable', 'string'],
             'base_price' => ['required', 'numeric', 'min:0'], 'compare_at_price' => ['nullable', 'numeric', 'min:0'],
-            'cost_price' => ['nullable', 'numeric', 'min:0'], 'shipping_price' => ['nullable', 'numeric', 'min:0'],
+            'cost_price' => ['nullable', 'numeric', 'min:0'], 'bottom_price' => ['nullable', 'numeric', 'min:0'],
+            'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'expiry_alert_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'reorder_cycle_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'shipping_price' => ['nullable', 'numeric', 'min:0'],
             'meta_title' => ['nullable', 'string', 'max:255'], 'meta_description' => ['nullable', 'string'],
             'meta_keywords' => ['nullable', 'string'], 'is_active' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'], 'variant_types' => ['nullable', 'string'],
@@ -46,6 +52,8 @@ abstract class ProductMutationRequest extends FormRequest
             'variations.*.name' => ['nullable', 'string', 'max:255'], 'variations.*.sku' => ['nullable', 'string', 'max:255'],
             'variations.*.attributes' => ['nullable', 'array'], 'variations.*.price' => ['required_with:variations', 'numeric', 'min:0'],
             'variations.*.compare_at_price' => ['nullable', 'numeric', 'min:0'], 'variations.*.cost_price' => ['nullable', 'numeric', 'min:0'],
+            'variations.*.bottom_price' => ['nullable', 'numeric', 'min:0'],
+            'variations.*.low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'variations.*.track_stock' => ['nullable', 'boolean'], 'variations.*.is_default' => ['nullable', 'boolean'],
             'variations.*.is_active' => ['nullable', 'boolean'], 'images' => ['nullable', 'array'],
             'images.*' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
@@ -195,5 +203,46 @@ abstract class ProductMutationRequest extends FormRequest
             'subscription_plans.*.is_active' => ['nullable', 'boolean'],
             'subscription_plans.*.sort_order' => ['nullable', 'integer', 'min:0'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $taxRateId = $this->input('tax_rate_id');
+            $taxPercent = $taxRateId
+                ? max(0.0, (float) (TaxRate::whereKey($taxRateId)->value('rate') ?? 0))
+                : 0.0;
+
+            $bottomRaw = $this->input('bottom_price');
+            $baseRaw = $this->input('base_price');
+            if ($bottomRaw !== null && $bottomRaw !== '' && is_numeric($bottomRaw) && is_numeric($baseRaw)) {
+                $maxInclGst = round((float) $baseRaw * (1 + ($taxPercent / 100)), 2);
+                if ((float) $bottomRaw > $maxInclGst) {
+                    $validator->errors()->add(
+                        'bottom_price',
+                        'Bottom price (Incl. GST) cannot exceed selling price inclusive of GST (₹'.number_format($maxInclGst, 2).').'
+                    );
+                }
+            }
+
+            foreach ((array) $this->input('variations', []) as $index => $variation) {
+                if (! is_array($variation)) {
+                    continue;
+                }
+                $varBottom = $variation['bottom_price'] ?? null;
+                $varPrice = $variation['price'] ?? null;
+                if ($varBottom === null || $varBottom === '' || ! is_numeric($varBottom) || ! is_numeric($varPrice)) {
+                    continue;
+                }
+
+                $maxVarInclGst = round((float) $varPrice * (1 + ($taxPercent / 100)), 2);
+                if ((float) $varBottom > $maxVarInclGst) {
+                    $validator->errors()->add(
+                        "variations.{$index}.bottom_price",
+                        'Variation bottom price (Incl. GST) cannot exceed its selling price inclusive of GST (₹'.number_format($maxVarInclGst, 2).').'
+                    );
+                }
+            }
+        });
     }
 }

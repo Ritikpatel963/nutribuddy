@@ -1101,4 +1101,100 @@ class InventoryBatchService
             'all_batches' => $allBatches,
         ];
     }
+
+    /**
+     * Returns active unexpired InventoryBatch IDs whose expiry falls within their product's configured alert window.
+     *
+     * @return array<int, int>
+     */
+    public function expiringBatchIds(bool $onlyWithAvailableQty = true): array
+    {
+        $maxAlertDays = max(30, (int) (Product::max('expiry_alert_days') ?? 30));
+        $today = Carbon::today();
+        $upperBound = $today->copy()->addDays($maxAlertDays)->toDateString();
+
+        return InventoryBatch::query()
+            ->active()
+            ->with('product:id,expiry_alert_days')
+            ->when($onlyWithAvailableQty, fn ($q) => $q->where('qty_available', '>', 0))
+            ->whereDate('expiry_date', '>', $today->toDateString())
+            ->whereDate('expiry_date', '<=', $upperBound)
+            ->get(['id', 'product_id', 'expiry_date'])
+            ->filter(fn (InventoryBatch $batch) => $batch->isExpiringSoon($batch->product?->effectiveExpiryAlertDays() ?? 30))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Returns active non-combo SKUs whose live unexpired sellable stock is at or below their configured threshold.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function lowStockSkus(): Collection
+    {
+        $products = Product::query()
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->where('is_combo', false)->orWhereNull('is_combo'))
+            ->with([
+                'inventory',
+                'variants' => fn ($vq) => $vq->where('is_active', true)->withLiveStock(),
+            ])
+            ->withLiveStock()
+            ->get();
+
+        $alerts = collect();
+
+        foreach ($products as $product) {
+            if ($product->variants->isNotEmpty()) {
+                $trackedAnyVariant = false;
+                foreach ($product->variants as $variant) {
+                    $stock = $variant->liveSellableStock();
+                    if ($stock === null) {
+                        continue;
+                    }
+                    $trackedAnyVariant = true;
+                    $threshold = $variant->effectiveLowStockThreshold();
+                    if ($stock <= $threshold) {
+                        $alerts->push([
+                            'product_id' => $product->id,
+                            'product_name' => $product->name,
+                            'variant_id' => $variant->id,
+                            'variant_name' => $variant->name,
+                            'sku' => $variant->sku ?: $product->sku,
+                            'stock' => $stock,
+                            'threshold' => $threshold,
+                        ]);
+                    }
+                }
+
+                if ($trackedAnyVariant) {
+                    continue;
+                }
+            }
+
+            $parentInv = $product->inventory;
+            if (! $parentInv || ! $parentInv->track_stock) {
+                continue;
+            }
+            $stock = $parentInv->is_batch_tracked
+                ? $product->directUnallocatedBatchStock()
+                : max(0, (int) $parentInv->stock_qty - max(0, (int) $parentInv->reserved_qty));
+            $threshold = $product->effectiveLowStockThreshold();
+            if ($stock <= $threshold) {
+                $alerts->push([
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'variant_id' => null,
+                    'variant_name' => null,
+                    'sku' => $product->sku,
+                    'stock' => $stock,
+                    'threshold' => $threshold,
+                ]);
+            }
+        }
+
+        return $alerts->sortBy('stock')->values();
+    }
 }

@@ -23,6 +23,7 @@ class ProductVariant extends Model
         'price',
         'compare_at_price',
         'cost_price',
+        'bottom_price',
         'currency',
         'is_default',
         'is_active',
@@ -37,6 +38,7 @@ class ProductVariant extends Model
             'price' => 'decimal:2',
             'compare_at_price' => 'decimal:2',
             'cost_price' => 'decimal:2',
+            'bottom_price' => 'decimal:2',
             'is_default' => 'boolean',
             'is_active' => 'boolean',
             'position' => 'integer',
@@ -161,5 +163,29 @@ class ProductVariant extends Model
         }
 
         return (float) round($price, 0);
+    }
+
+    public function effectiveBottomPrice(): ?float
+    {
+        if ($this->bottom_price !== null) {
+            return max(0.0, (float) $this->bottom_price);
+        }
+
+        return $this->product?->bottom_price !== null
+            ? max(0.0, (float) $this->product->bottom_price)
+            : null;
+    }
+
+    public function effectiveLowStockThreshold(): int
+    {
+        $invThreshold = $this->relationLoaded('inventory')
+            ? $this->inventory?->low_stock_threshold
+            : $this->inventory()->value('low_stock_threshold');
+
+        if ($invThreshold !== null) {
+            return max(0, (int) $invThreshold);
+        }
+
+        return max(0, (int) ($this->product?->low_stock_threshold ?? 5));
     }
 }

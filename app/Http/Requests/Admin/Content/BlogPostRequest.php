@@ -22,6 +22,9 @@ class BlogPostRequest extends FormRequest
             'blog_category_id' => ['nullable', 'exists:blog_categories,id'],
             'author_id' => ['nullable', 'exists:users,id'],
             'author_name' => ['nullable', 'string', 'max:255'],
+            'author_bio' => ['nullable', 'string', 'max:1000'],
+            'author_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'remove_author_image' => ['nullable', 'boolean'],
             'title' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255', Rule::unique('blog_posts', 'slug')->ignore($postId)],
             'short_description' => [
@@ -30,7 +33,7 @@ class BlogPostRequest extends FormRequest
                 function ($attribute, $value, $fail) {
                     $words = count(preg_split('/\s+/u', trim($value), -1, PREG_SPLIT_NO_EMPTY));
                     if ($words > 100) {
-                        $fail('The short description must not exceed 100 words (currently ' . $words . ' words).');
+                        $fail('The short description must not exceed 100 words (currently '.$words.' words).');
                     }
                 },
             ],

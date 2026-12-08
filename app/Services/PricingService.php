@@ -54,6 +54,8 @@ class PricingService
         $shippingTotal = 0.0;
         $lineItems = [];
         $totalCoinsEarned = 0;
+        $maxCartDiscountAllowed = 0.0;
+        $hasBottomPriceFloor = false;
 
         $storeState = (string) Setting::get('store_state', 'Gujarat');
         $isInterstate = ! self::isSameState($shippingState, $storeState);
@@ -102,6 +104,17 @@ class PricingService
             $subtotal += $lineSubTotal;
             $taxTotal += $lineTax;
             $shippingTotal += $lineShipping;
+
+            // Enforce post-GST product/variant bottom price floor when configured.
+            $linePayableInclGst = $lineSubTotal + $lineTax;
+            $bottomUnit = $product->effectiveBottomPrice($variant);
+            if ($bottomUnit !== null) {
+                $hasBottomPriceFloor = true;
+                $lineFloor = min($linePayableInclGst, max(0.0, $bottomUnit) * $quantity);
+                $maxCartDiscountAllowed += max(0.0, $linePayableInclGst - $lineFloor);
+            } else {
+                $maxCartDiscountAllowed += $linePayableInclGst;
+            }
 
             // Update display components
             if ($showGstInCheckout) {
@@ -159,9 +172,18 @@ class PricingService
             $maxRedeemableCoins = min($maxRedeemableCoins, $adminCoinCap);
         }
 
+        $bottomPriceCapApplied = false;
+
         if ($isLoyaltyEnabled && $coinsToRedeem > 0) {
             $coinsRedeemed = min($coinsToRedeem, $maxRedeemableCoins);
             $coinDiscount = $coinsRedeemed / $coinToCashRate;
+
+            if ($hasBottomPriceFloor && $coinDiscount > $maxCartDiscountAllowed) {
+                $bottomPriceCapApplied = true;
+                $cappedCoinDiscount = max(0.0, $maxCartDiscountAllowed);
+                $coinsRedeemed = (int) floor($cappedCoinDiscount * $coinToCashRate);
+                $coinDiscount = $coinsRedeemed / $coinToCashRate;
+            }
         }
 
         // ══ COUPON LOGIC (R11: applied AFTER coins; percentage is on the full cart value) ══
@@ -181,7 +203,15 @@ class PricingService
 
             // Safety cap: coins + coupon never exceed Subtotal + Tax, so the total cannot go negative
             // (this only bites when a coupon is larger than what is left after coins).
-            $discountTotal = min($discountTotal, max(0.0, ($subtotal + $taxTotal) - $coinDiscount));
+            $maxCouponAfterCoins = max(0.0, ($subtotal + $taxTotal) - $coinDiscount);
+            if ($hasBottomPriceFloor) {
+                $floorRemainingAfterCoins = max(0.0, $maxCartDiscountAllowed - $coinDiscount);
+                if ($discountTotal > min($maxCouponAfterCoins, $floorRemainingAfterCoins)) {
+                    $bottomPriceCapApplied = true;
+                }
+                $maxCouponAfterCoins = min($maxCouponAfterCoins, $floorRemainingAfterCoins);
+            }
+            $discountTotal = min($discountTotal, $maxCouponAfterCoins);
         }
 
         // ══ TOTALS CALCULATION ══
@@ -199,6 +229,26 @@ class PricingService
         $roundedShippingTotal = round($shippingTotal, 0);
         $roundedDiscountTotal = round($discountTotal, 0);
         $roundedCoinDiscount = round($coinDiscount, 0);
+
+        if ($hasBottomPriceFloor) {
+            $maxAllowedRoundedDiscount = max(0.0, floor($maxCartDiscountAllowed));
+            if (($roundedDiscountTotal + $roundedCoinDiscount) > $maxAllowedRoundedDiscount) {
+                $bottomPriceCapApplied = true;
+                $roundedDiscountTotal = max(0.0, $maxAllowedRoundedDiscount - $roundedCoinDiscount);
+                if ($roundedCoinDiscount > $maxAllowedRoundedDiscount) {
+                    $roundedCoinDiscount = $maxAllowedRoundedDiscount;
+                    $coinsRedeemed = (int) floor($roundedCoinDiscount * $coinToCashRate);
+                    $roundedDiscountTotal = 0.0;
+                }
+                $displayCouponDiscount = $roundedDiscountTotal;
+                $displayCoinDiscount = $roundedCoinDiscount;
+                $displayDiscountTotal = $roundedDiscountTotal + $roundedCoinDiscount;
+            }
+        }
+
+        $remainingBottomPriceDiscountRoom = $hasBottomPriceFloor
+            ? max(0.0, $maxCartDiscountAllowed - ($roundedDiscountTotal + $roundedCoinDiscount))
+            : null;
 
         // Calculations for DB / Logic based on rounded values
         $grandTotal = ($roundedSubtotal + $roundedTaxTotal + $roundedShippingTotal) - $roundedDiscountTotal - $roundedCoinDiscount;
@@ -218,6 +268,11 @@ class PricingService
             'display_discount_total' => round($displayDiscountTotal, 0),
             'display_coupon_discount' => round($displayCouponDiscount, 0),
             'display_coin_discount' => round($displayCoinDiscount, 0),
+            'bottom_price_cap_applied' => $bottomPriceCapApplied,
+            'max_discount_allowed' => round($maxCartDiscountAllowed, 2),
+            'remaining_bottom_price_discount_room' => $remainingBottomPriceDiscountRoom !== null
+                ? round($remainingBottomPriceDiscountRoom, 2)
+                : null,
             'is_interstate' => $isInterstate,
             'tax_type' => $isInterstate ? 'IGST' : 'CGST+SGST',
             'store_state' => $storeState,
@@ -277,7 +332,17 @@ class PricingService
                 ? round((max(0.0, $grandTotal) * min(100.0, $rawValue)) / 100, 2)
                 : $rawValue;
 
-            $switchDiscount = min($computedDiscount, max(0.0, $grandTotal));
+            $maxAllowedSwitch = max(0.0, $grandTotal);
+            if (array_key_exists('remaining_bottom_price_discount_room', $pricing)
+                && $pricing['remaining_bottom_price_discount_room'] !== null) {
+                $room = max(0.0, (float) $pricing['remaining_bottom_price_discount_room']);
+                if ($computedDiscount > $room) {
+                    $pricing['bottom_price_cap_applied'] = true;
+                }
+                $maxAllowedSwitch = min($maxAllowedSwitch, $room);
+            }
+
+            $switchDiscount = min($computedDiscount, $maxAllowedSwitch);
             $grandTotal -= $switchDiscount;
         }
 
@@ -285,6 +350,7 @@ class PricingService
         $pricing['cod_fee_tax'] = 0.0;
         $pricing['online_switch_discount'] = round($switchDiscount, 2);
         $pricing['online_switch_discount_type'] = self::onlineSwitchDiscountType();
+        $pricing['bottom_price_cap_applied'] = (bool) ($pricing['bottom_price_cap_applied'] ?? false);
         $pricing['grand_total'] = max(0.0, round($grandTotal, 2));
 
         return $pricing;

@@ -34,7 +34,7 @@
         <div class="col">
             <div class="card border-0 radius-12 h-100">
                 <div class="card-body p-20">
-                    <span class="text-secondary-light text-sm fw-medium">Expiring Within 30 Days</span>
+                    <span class="text-secondary-light text-sm fw-medium">Expiring Within Alert Window</span>
                     <h4 class="mb-0 mt-2 fw-bold text-warning-main">{{ number_format($kpis['expiring_soon']) }}</h4>
                 </div>
             </div>
@@ -85,7 +85,7 @@
                     <select name="expiry_status" class="form-select">
                         <option value="all" {{ $expiryStatus === 'all' ? 'selected' : '' }}>All Batch Lines</option>
                         <option value="valid" {{ $expiryStatus === 'valid' ? 'selected' : '' }}>Valid (Unexpired)</option>
-                        <option value="expiring_soon" {{ $expiryStatus === 'expiring_soon' ? 'selected' : '' }}>Expiring Soon (&lt;= 30 Days)</option>
+                        <option value="expiring_soon" {{ $expiryStatus === 'expiring_soon' ? 'selected' : '' }}>Expiring Soon (Product Alert Window)</option>
                         <option value="expired" {{ $expiryStatus === 'expired' ? 'selected' : '' }}>Expired (Blocked)</option>
                         <option value="quarantined" {{ $expiryStatus === 'quarantined' ? 'selected' : '' }}>Quarantined / Inactive</option>
                     </select>
@@ -214,7 +214,8 @@
                     <tbody>
                         @forelse ($batches as $batch)
                             @php
-                                $statusKey = $batch->expiryStatus();
+                                $alertDays = $batch->product?->effectiveExpiryAlertDays() ?? 30;
+                                $statusKey = $batch->expiryStatus($alertDays);
                                 $daysLeft = $batch->expiry_date
                                     ? \Illuminate\Support\Carbon::today()->diffInDays($batch->expiry_date->copy()->startOfDay(), false)
                                     : null;

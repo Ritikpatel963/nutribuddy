@@ -73,9 +73,31 @@ class StateCityService
             ->all();
     }
 
+    public function resolveStateInfo(?string $stateInput): ?array
+    {
+        $needle = trim((string) $stateInput);
+        if ($needle === '') {
+            return null;
+        }
+
+        $data = $this->getStateCityData();
+
+        if (isset($data[$needle])) {
+            return array_merge(['code' => $needle], $data[$needle]);
+        }
+
+        foreach ($data as $code => $state) {
+            if (strcasecmp((string) $code, $needle) === 0 || strcasecmp((string) ($state['name'] ?? ''), $needle) === 0) {
+                return array_merge(['code' => (string) $code], $state);
+            }
+        }
+
+        return null;
+    }
+
     public function checkoutCitiesForState(string $stateCode): ?array
     {
-        $state = $this->getStateCityData()[$stateCode] ?? null;
+        $state = $this->resolveStateInfo($stateCode);
 
         if (! $state) {
             return null;

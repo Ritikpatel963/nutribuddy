@@ -176,6 +176,25 @@
                             </div>
 
                             <div class="col-md-3">
+                                <label class="form-label fw-bold text-primary-600">Bottom Price (Incl. GST ₹)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light border-end-0">₹</span>
+                                    <input type="number" step="0.01" min="0" name="bottom_price"
+                                        value="{{ old('bottom_price') }}" class="form-control border-start-0"
+                                        placeholder="Optional floor">
+                                </div>
+                                <small class="text-muted">Min. selling price after all discounts</small>
+                                @error('bottom_price')<span class="text-danger small d-block">{{ $message }}</span>@enderror
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">Reorder Cycle (Days)</label>
+                                <input type="number" min="1" max="365" name="reorder_cycle_days"
+                                    value="{{ old('reorder_cycle_days', 30) }}" class="form-control"
+                                    placeholder="30">
+                            </div>
+
+                            <div class="col-md-3">
                                 <label class="form-label fw-bold">Bundle Stock (Read-Only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>

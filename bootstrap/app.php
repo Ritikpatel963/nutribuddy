@@ -40,6 +40,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\SecurityHeaders::class,
             \App\Http\Middleware\AdminSessionTimeout::class,
             \App\Http\Middleware\RequireAdminTwoFactor::class,
+            \App\Http\Middleware\TrackStorefrontTraffic::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [

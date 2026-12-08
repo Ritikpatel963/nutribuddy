@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin\CRM;
 use App\Http\Controllers\Admin\ResourceIndexFallbacks;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CRM\CustomerRequest;
+use App\Models\CustomerAddress;
+use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Models\ProductReview;
 use App\Models\User;
@@ -17,34 +19,80 @@ class CustomerController extends Controller
 {
     use ResourceIndexFallbacks;
 
-    public function index(Request $request)
+    public function index(Request $request, StateCityService $stateCityService)
     {
-        $query = User::where('role', 'customer')->with('customerAddresses');
+        $search = trim((string) $request->input('search', ''));
+        $rawState = trim((string) $request->input('state', ''));
+        $rawCity = trim((string) $request->input('city', ''));
+        $status = trim((string) $request->input('status', ''));
 
-        if ($request->filled('search')) {
-            $term = trim((string) $request->input('search'));
-            $query->where(function ($q) use ($term) {
-                $q->where('name', 'like', "%{$term}%")
-                    ->orWhere('email', 'like', "%{$term}%")
-                    ->orWhere('phone', 'like', "%{$term}%");
+        $stateInfo = $rawState !== '' ? $stateCityService->resolveStateInfo($rawState) : null;
+        $selectedState = $stateInfo ? (string) $stateInfo['code'] : $rawState;
+
+        $query = User::where('role', 'customer')
+            ->withCount('orders')
+            ->with([
+                'customerAddresses' => fn ($q) => $q->orderByDesc('is_default_shipping')->latest('id'),
+                'orders' => fn ($q) => $q->latest('id')->select(['id', 'user_id', 'shipping_city', 'shipping_state']),
+            ]);
+
+        if ($search !== '') {
+            $numericId = ltrim($search, '#');
+            $query->where(function ($q) use ($search, $numericId) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhereHas('customerAddresses', function ($addrQ) use ($search) {
+                        $addrQ->where('full_name', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('city', 'like', "%{$search}%")
+                            ->orWhere('state', 'like', "%{$search}%")
+                            ->orWhere('postal_code', 'like', "%{$search}%");
+                    });
+
+                if ($numericId !== '' && ctype_digit($numericId)) {
+                    $q->orWhere('id', (int) $numericId);
+                }
             });
         }
 
-        if ($request->filled('city')) {
-            $query->whereHas('customerAddresses', function ($q) use ($request) {
-                $q->where('city', 'like', '%'.$request->city.'%');
+        if ($rawState !== '' || $rawCity !== '') {
+            $query->where(function ($outer) use ($rawState, $stateInfo, $rawCity) {
+                $outer->whereHas('customerAddresses', function ($addrQ) use ($rawState, $stateInfo, $rawCity) {
+                    $this->applyLocationConditions($addrQ, 'state', 'city', $rawState, $stateInfo, $rawCity);
+                })->orWhereHas('orders', function ($orderQ) use ($rawState, $stateInfo, $rawCity) {
+                    $this->applyLocationConditions($orderQ, 'shipping_state', 'shipping_city', $rawState, $stateInfo, $rawCity);
+                });
             });
         }
 
-        if ($request->filled('state')) {
-            $query->whereHas('customerAddresses', function ($q) use ($request) {
-                $q->where('state', 'like', '%'.$request->state.'%');
-            });
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'inactive') {
+            $query->where('is_active', false);
         }
 
         $customers = $query->orderBy('created_at', 'desc')->paginate(25)->withQueryString();
 
-        return view('admin.crm.customers.index', compact('customers'));
+        $states = $stateCityService->checkoutStates();
+        $cities = $this->districtOptionsForState($stateCityService, $rawState, $stateInfo, $rawCity);
+
+        $statusCounts = [
+            'all' => User::where('role', 'customer')->count(),
+            'active' => User::where('role', 'customer')->where('is_active', true)->count(),
+            'inactive' => User::where('role', 'customer')->where('is_active', false)->count(),
+        ];
+
+        return view('admin.crm.customers.index', compact(
+            'customers',
+            'states',
+            'cities',
+            'selectedState',
+            'rawCity',
+            'status',
+            'search',
+            'statusCounts'
+        ));
     }
 
     /** Full customer profile: contact details, addresses, order history, spend, coins, subscriptions, reviews. */
@@ -174,14 +222,84 @@ class CustomerController extends Controller
 
     public function getCities(Request $request, StateCityService $stateCityService)
     {
-        $stateCode = $request->query('state');
+        $rawState = trim((string) $request->query('state', ''));
+        $stateInfo = $rawState !== '' ? $stateCityService->resolveStateInfo($rawState) : null;
 
-        if (! $stateCode) {
-            return response()->json(['cities' => []]);
+        return response()->json([
+            'cities' => $this->districtOptionsForState($stateCityService, $rawState, $stateInfo),
+        ]);
+    }
+
+    private function applyLocationConditions($query, string $stateColumn, string $cityColumn, string $rawState, ?array $stateInfo, string $rawCity): void
+    {
+        if ($rawState !== '') {
+            $this->applyStateCondition($query, $stateColumn, $rawState, $stateInfo);
         }
 
-        $cities = $stateCityService->checkoutCitiesForState($stateCode);
+        if ($rawCity !== '') {
+            $query->where($cityColumn, 'like', '%'.$rawCity.'%');
+        }
+    }
 
-        return response()->json(['cities' => $cities ?? []]);
+    private function applyStateCondition($query, string $column, string $rawState, ?array $stateInfo): void
+    {
+        if ($stateInfo) {
+            $code = (string) $stateInfo['code'];
+            $name = trim((string) $stateInfo['name']);
+
+            $query->where(function ($q) use ($column, $code, $name) {
+                $q->whereRaw('LOWER(TRIM('.$column.')) = ?', [strtolower($code)]);
+                if ($name !== '') {
+                    $q->orWhere($column, 'like', '%'.$name.'%');
+                }
+            });
+
+            return;
+        }
+
+        $query->where($column, 'like', '%'.$rawState.'%');
+    }
+
+    /**
+     * Combine StateCityService districts with any saved customer/order cities so the
+     * district dropdown works both with a chosen state and under "All States".
+     */
+    private function districtOptionsForState(StateCityService $stateCityService, string $rawState, ?array $stateInfo, string $selectedCity = ''): array
+    {
+        $catalogCities = $rawState !== ''
+            ? ($stateCityService->checkoutCitiesForState($rawState) ?? [])
+            : [];
+
+        $addressCitiesQuery = CustomerAddress::query()
+            ->whereHas('user', fn ($q) => $q->where('role', 'customer'))
+            ->whereNotNull('city')
+            ->where('city', '!=', '');
+
+        $orderCitiesQuery = Order::query()
+            ->whereHas('user', fn ($q) => $q->where('role', 'customer'))
+            ->whereNotNull('shipping_city')
+            ->where('shipping_city', '!=', '');
+
+        if ($rawState !== '') {
+            $this->applyStateCondition($addressCitiesQuery, 'state', $rawState, $stateInfo);
+            $this->applyStateCondition($orderCitiesQuery, 'shipping_state', $rawState, $stateInfo);
+        }
+
+        $savedAddressCities = $addressCitiesQuery->distinct()->pluck('city')->all();
+        $savedOrderCities = $orderCitiesQuery->distinct()->pluck('shipping_city')->all();
+
+        $merged = collect(array_merge($catalogCities, $savedAddressCities, $savedOrderCities))
+            ->map(fn ($city) => trim((string) $city))
+            ->filter(fn ($city) => $city !== '')
+            ->unique(fn ($city) => strtolower($city));
+
+        if ($selectedCity !== '' && ! $merged->contains(fn ($c) => strcasecmp($c, $selectedCity) === 0)) {
+            $merged->push($selectedCity);
+        }
+
+        return $merged
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
     }
 }

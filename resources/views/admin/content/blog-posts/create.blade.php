@@ -104,6 +104,17 @@
                     </select>
                 </div>
 
+                {{-- Author Profile Picture & Bio --}}
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold">Author Profile Picture</label>
+                    <input type="file" name="author_image" id="author_image_input" class="form-control" accept="image/*">
+                    <small class="text-secondary-light text-xs">Square headshot (JPG/PNG/WEBP, max 2MB).</small>
+                </div>
+                <div class="col-md-7">
+                    <label class="form-label fw-semibold">Author Bio</label>
+                    <textarea name="author_bio" rows="2" class="form-control" placeholder="Short credentials or bio of the author (e.g. Pediatric Nutritionist, 10+ yrs experience)...">{{ old('author_bio') }}</textarea>
+                </div>
+
                 {{-- Blog Tags --}}
                 <div class="col-12">
                     <label class="form-label fw-semibold">Blog Tags</label>

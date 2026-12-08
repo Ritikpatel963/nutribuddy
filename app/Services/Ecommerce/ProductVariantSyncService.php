@@ -168,6 +168,9 @@ class ProductVariantSyncService
                 'price' => $variationData['price'],
                 'compare_at_price' => $variationData['compare_at_price'] ?? null,
                 'cost_price' => $variationData['cost_price'] ?? null,
+                'bottom_price' => isset($variationData['bottom_price']) && $variationData['bottom_price'] !== ''
+                    ? round((float) $variationData['bottom_price'], 2)
+                    : null,
                 'currency' => 'INR',
                 'is_default' => $isDefault,
                 'is_active' => $isActive,
@@ -181,10 +184,14 @@ class ProductVariantSyncService
             $trackStock = array_key_exists('track_stock', $variationData)
                 ? (bool) $variationData['track_stock']
                 : ($existingInventory?->track_stock ?? true);
+            $lowStockThreshold = isset($variationData['low_stock_threshold']) && $variationData['low_stock_threshold'] !== ''
+                ? max(0, (int) $variationData['low_stock_threshold'])
+                : ($existingInventory?->low_stock_threshold ?? ($product->low_stock_threshold ?? 5));
             if ($existingInventory) {
                 $existingInventory->update([
                     'product_id' => $product->id,
                     'track_stock' => $trackStock,
+                    'low_stock_threshold' => $lowStockThreshold,
                     'is_batch_tracked' => true,
                 ]);
             } else {
@@ -194,7 +201,7 @@ class ProductVariantSyncService
                     'track_stock' => $trackStock,
                     'is_batch_tracked' => true,
                     'stock_qty' => 0,
-                    'low_stock_threshold' => 5,
+                    'low_stock_threshold' => $lowStockThreshold,
                     'is_in_stock' => ! $trackStock,
                 ]);
             }

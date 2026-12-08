@@ -35,6 +35,10 @@ class Product extends Model
         'base_price',
         'compare_at_price',
         'cost_price',
+        'bottom_price',
+        'low_stock_threshold',
+        'expiry_alert_days',
+        'reorder_cycle_days',
         'shipping_price',
         'currency',
         'is_active',
@@ -122,6 +126,10 @@ class Product extends Model
             'base_price' => 'decimal:2',
             'compare_at_price' => 'decimal:2',
             'cost_price' => 'decimal:2',
+            'bottom_price' => 'decimal:2',
+            'low_stock_threshold' => 'integer',
+            'expiry_alert_days' => 'integer',
+            'reorder_cycle_days' => 'integer',
             'shipping_price' => 'decimal:2',
             'published_at' => 'datetime',
             'variant_types' => 'array',
@@ -547,5 +555,41 @@ class Product extends Model
         }
 
         return (float) round($price, 0);
+    }
+
+    public function effectiveLowStockThreshold(?ProductVariant $variant = null): int
+    {
+        if ($variant) {
+            $variantThreshold = $variant->relationLoaded('inventory')
+                ? $variant->inventory?->low_stock_threshold
+                : $variant->inventory()->value('low_stock_threshold');
+            if ($variantThreshold !== null) {
+                return max(0, (int) $variantThreshold);
+            }
+        }
+
+        if ($this->low_stock_threshold !== null) {
+            return max(0, (int) $this->low_stock_threshold);
+        }
+
+        $parentThreshold = $this->relationLoaded('inventory')
+            ? $this->inventory?->low_stock_threshold
+            : $this->inventory()->value('low_stock_threshold');
+
+        return max(0, (int) ($parentThreshold ?? 5));
+    }
+
+    public function effectiveExpiryAlertDays(): int
+    {
+        return max(1, (int) ($this->expiry_alert_days ?? 30));
+    }
+
+    public function effectiveBottomPrice(?ProductVariant $variant = null): ?float
+    {
+        if ($variant && $variant->bottom_price !== null) {
+            return max(0.0, (float) $variant->bottom_price);
+        }
+
+        return $this->bottom_price !== null ? max(0.0, (float) $this->bottom_price) : null;
     }
 }

@@ -13,12 +13,16 @@ use Throwable;
 class BlogPostManagementService
 {
     /** @param array<string, mixed> $data */
-    public function create(array $data, ?UploadedFile $featuredImage = null): BlogPost
+    public function create(array $data, ?UploadedFile $featuredImage = null, ?UploadedFile $authorImage = null): BlogPost
     {
         $data = $this->prepareAttributes($data);
         $imagePath = $featuredImage?->store('blog-posts', 'public');
+        $authorImagePath = $authorImage?->store('blog-authors', 'public');
         if ($imagePath) {
             $data['featured_image'] = $imagePath;
+        }
+        if ($authorImagePath) {
+            $data['author_image'] = $authorImagePath;
         }
 
         try {
@@ -27,20 +31,35 @@ class BlogPostManagementService
             if ($imagePath) {
                 Storage::disk('public')->delete($imagePath);
             }
+            if ($authorImagePath) {
+                Storage::disk('public')->delete($authorImagePath);
+            }
             throw $exception;
         }
     }
 
     /** @param array<string, mixed> $data */
-    public function update(BlogPost $post, array $data, ?UploadedFile $featuredImage = null): void
+    public function update(BlogPost $post, array $data, ?UploadedFile $featuredImage = null, ?UploadedFile $authorImage = null): void
     {
+        $removeAuthorImage = ! empty($data['remove_author_image']);
         $data = $this->prepareAttributes($data, $post);
         $newImagePath = $featuredImage?->store('blog-posts', 'public');
+        $newAuthorImagePath = $authorImage?->store('blog-authors', 'public');
         $previousImagePath = $post->featured_image;
+        $previousAuthorImagePath = $post->author_image;
+
         if ($newImagePath) {
             $data['featured_image'] = $newImagePath;
         } else {
             unset($data['featured_image']);
+        }
+
+        if ($newAuthorImagePath) {
+            $data['author_image'] = $newAuthorImagePath;
+        } elseif ($removeAuthorImage) {
+            $data['author_image'] = null;
+        } else {
+            unset($data['author_image']);
         }
 
         try {
@@ -51,30 +70,41 @@ class BlogPostManagementService
             if ($newImagePath) {
                 Storage::disk('public')->delete($newImagePath);
             }
+            if ($newAuthorImagePath) {
+                Storage::disk('public')->delete($newAuthorImagePath);
+            }
             throw $exception;
         }
 
         if ($newImagePath && $previousImagePath) {
             Storage::disk('public')->delete($previousImagePath);
         }
+        if (($newAuthorImagePath || $removeAuthorImage) && $previousAuthorImagePath) {
+            Storage::disk('public')->delete($previousAuthorImagePath);
+        }
     }
 
     public function forceDelete(BlogPost $post): void
     {
         $imagePath = $post->featured_image;
+        $authorImagePath = $post->author_image;
         DB::transaction(fn () => $post->forceDelete());
 
         if ($imagePath) {
             Storage::disk('public')->delete($imagePath);
         }
+        if ($authorImagePath) {
+            Storage::disk('public')->delete($authorImagePath);
+        }
     }
 
     /** @param array<string, mixed> $data
-     *  @return array<string, mixed>
+     * @return array<string, mixed>
      */
     private function prepareAttributes(array $data, ?BlogPost $post = null): array
     {
-        $baseSlug = !empty($data['slug']) ? Str::slug($data['slug']) : Str::slug($data['title'] ?? 'post');
+        unset($data['remove_author_image']);
+        $baseSlug = ! empty($data['slug']) ? Str::slug($data['slug']) : Str::slug($data['title'] ?? 'post');
         $slug = $baseSlug;
         $counter = 1;
         while (BlogPost::withTrashed()
