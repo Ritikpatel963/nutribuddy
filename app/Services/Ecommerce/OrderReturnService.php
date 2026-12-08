@@ -88,6 +88,10 @@ class OrderReturnService
                     $storedPaths[] = $file->store('returns', 'public');
                 }
 
+                $payoutSnapshot = strtolower((string) $lockedOrder->payment_method) === 'cod'
+                    ? $lockedOrder->user?->fullRefundPayoutSnapshot()
+                    : null;
+
                 $orderReturn = OrderReturn::create([
                     'order_id' => $lockedOrder->id,
                     'return_number' => 'RET-'.now()->format('Ymd').strtoupper(Str::random(5)),
@@ -96,6 +100,7 @@ class OrderReturnService
                     'refund_amount' => collect($validLines)->sum(
                         fn ($line) => round(((float) $line[0]->line_total / max(1, (int) $line[0]->quantity)) * (int) $line[1], 2)
                     ),
+                    'refund_payout_snapshot' => $payoutSnapshot,
                     'media_paths' => $storedPaths ?: null,
                 ]);
 

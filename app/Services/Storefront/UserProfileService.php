@@ -49,4 +49,39 @@ class UserProfileService
 
         return $user;
     }
+
+    /** @param array<string, mixed> $data */
+    public function updateRefundPayout(User $user, array $data): User
+    {
+        $method = (string) ($data['refund_payout_method'] ?? 'upi');
+
+        DB::transaction(function () use ($user, $method, $data): void {
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if ($method === 'upi') {
+                $lockedUser->update([
+                    'refund_payout_method' => 'upi',
+                    'refund_upi_id' => $data['refund_upi_id'],
+                    'refund_details_updated_at' => now(),
+                ]);
+
+                return;
+            }
+
+            $accountNumber = ! empty($data['refund_bank_account_number'])
+                ? $data['refund_bank_account_number']
+                : $lockedUser->refund_bank_account_number;
+
+            $lockedUser->update([
+                'refund_payout_method' => 'bank',
+                'refund_bank_account_name' => $data['refund_bank_account_name'],
+                'refund_bank_name' => $data['refund_bank_name'],
+                'refund_bank_account_number' => $accountNumber,
+                'refund_bank_ifsc' => strtoupper((string) $data['refund_bank_ifsc']),
+                'refund_details_updated_at' => now(),
+            ]);
+        });
+
+        return $user->refresh();
+    }
 }

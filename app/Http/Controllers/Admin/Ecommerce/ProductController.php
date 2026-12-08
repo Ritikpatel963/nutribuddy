@@ -18,6 +18,7 @@ use App\Models\ProductVariant;
 use App\Models\TaxRate;
 use App\Services\Ecommerce\ProductContentService;
 use App\Services\Ecommerce\ProductManagementService;
+use App\Services\Payments\CashfreeSubscriptionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -180,5 +181,18 @@ class ProductController extends Controller
     public function deleteImage(ProductImage $image, ProductManagementService $products): RedirectResponse
     {
         return $products->deleteImage($image);
+    }
+
+    public function syncSubscriptionPlans(Product $product, CashfreeSubscriptionService $cashfree): RedirectResponse
+    {
+        $summary = $cashfree->syncAllPlansForProduct($product);
+
+        if ($summary['failed'] > 0) {
+            $reason = ! empty($summary['errors']) ? implode(' | ', array_unique($summary['errors'])) : 'Check Cashfree credentials and logs.';
+
+            return back()->with('warning', "Synced {$summary['synced']} plan(s); {$summary['failed']} failed ({$reason}).");
+        }
+
+        return back()->with('success', "All {$summary['synced']} subscription plan(s) synced with Cashfree.");
     }
 }

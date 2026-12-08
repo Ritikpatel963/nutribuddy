@@ -60,15 +60,19 @@ class InvoicesSummarySheet implements FromArray, ShouldAutoSize, WithStyles, Wit
                     $qty = (int) $item->quantity;
                     $itemTax = (float) $item->tax_amount;
                     $lineTotal = (float) $item->line_total;
+                    $snapshotNetTaxable = data_get($item->item_snapshot, 'net_taxable_value');
 
-                    $taxable = ($unitPrice > 0 && $qty > 0) ? ($unitPrice * $qty) : max(0.0, $lineTotal - $itemTax);
+                    $taxable = $snapshotNetTaxable !== null
+                        ? (float) $snapshotNetTaxable
+                        : (($unitPrice > 0 && $qty > 0) ? ($unitPrice * $qty) : max(0.0, $lineTotal - $itemTax));
                     $totalTaxable += $taxable;
 
                     if ($isInter) {
                         $totalIgst += $itemTax;
                     } else {
-                        $totalCgst += round($itemTax / 2, 2);
-                        $totalSgst += round($itemTax / 2, 2);
+                        $cgstLine = round($itemTax / 2, 2);
+                        $totalCgst += $cgstLine;
+                        $totalSgst += round($itemTax - $cgstLine, 2);
                     }
                 }
             }

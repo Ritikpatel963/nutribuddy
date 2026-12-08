@@ -84,3 +84,23 @@
     </div>
     <p class="text-xs text-secondary-light mt-1">Preview of the next generated tax invoice number.</p>
 </div>
+
+<div class="col-md-6">
+    <label class="form-label">Storewide Default GST Rate (Unmapped Products)</label>
+    <div class="icon-field">
+        <span class="icon">
+            <iconify-icon icon="lucide:percent"></iconify-icon>
+        </span>
+        <select name="default_tax_rate_id" class="form-select form-control">
+            <option value="">No Default (Treat as 0% GST)</option>
+            @foreach(($taxRates ?? collect()) as $rate)
+                @php $rateFmt = rtrim(rtrim(number_format((float) $rate->rate, 2), '0'), '.'); @endphp
+                <option value="{{ $rate->id }}" {{ (string) old('default_tax_rate_id', $settings['default_tax_rate_id'] ?? '') === (string) $rate->id ? 'selected' : '' }}>
+                    {{ $rate->name }} ({{ $rateFmt }}%)
+                </option>
+            @endforeach
+        </select>
+    </div>
+    @error('default_tax_rate_id')<span class="text-danger small">{{ $message }}</span>@enderror
+    <p class="text-xs text-secondary-light mt-1">Applied as <strong>GST-Inclusive</strong> when a product has no specific Tax Rate selected—customer price stays unchanged while invoices extract CGST+SGST or IGST cleanly.</p>
+</div>

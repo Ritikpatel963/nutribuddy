@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\System\UpdateGeneralSettingsRequest;
 use App\Http\Requests\Admin\System\UpdateInvoiceSettingsRequest;
 use App\Http\Requests\Admin\System\UpdatePaymentGatewaySettingsRequest;
 use App\Models\Setting;
+use App\Models\TaxRate;
 use App\Services\Checkout\StateCityService;
 use App\Services\Ecommerce\InvoiceCompanyProfile;
 use App\Services\Ecommerce\InvoiceNumberService;
@@ -36,11 +37,16 @@ class GeneralSettingController extends Controller
             'invoice_prefix' => (string) Setting::get('invoice_prefix', ''),
             'invoice_next_number' => (string) Setting::get('invoice_next_number', ''),
             'invoice_preview' => $invoiceNumberService->previewNextInvoiceNumber(),
+            'default_tax_rate_id' => (string) Setting::get('default_tax_rate_id', ''),
+            'custom_head_css' => (string) Setting::get('custom_head_css', ''),
+            'custom_head_scripts' => (string) Setting::get('custom_head_scripts', ''),
+            'custom_body_scripts' => (string) Setting::get('custom_body_scripts', ''),
         ];
 
         $states = app(StateCityService::class)->checkoutStates();
+        $taxRates = TaxRate::where('is_active', true)->orderBy('sort_order')->orderBy('rate')->get(['id', 'name', 'code', 'rate']);
 
-        return view('admin.system.settings.general', compact('settings', 'states'));
+        return view('admin.system.settings.general', compact('settings', 'states', 'taxRates'));
     }
 
     public function update(UpdateGeneralSettingsRequest $request): RedirectResponse
@@ -48,7 +54,7 @@ class GeneralSettingController extends Controller
         $validated = $request->validated();
 
         foreach ($validated as $key => $value) {
-            Setting::set($key, $value, 'general');
+            Setting::set($key, $value ?? '', 'general');
         }
 
         return back()->with('success', 'Settings updated successfully.');
@@ -71,11 +77,13 @@ class GeneralSettingController extends Controller
             'invoice_prefix' => (string) Setting::get('invoice_prefix', ''),
             'invoice_next_number' => (string) Setting::get('invoice_next_number', ''),
             'invoice_preview' => $invoiceNumberService->previewNextInvoiceNumber(),
+            'default_tax_rate_id' => (string) Setting::get('default_tax_rate_id', ''),
         ];
 
         $states = app(StateCityService::class)->checkoutStates();
+        $taxRates = TaxRate::where('is_active', true)->orderBy('sort_order')->orderBy('rate')->get(['id', 'name', 'code', 'rate']);
 
-        return view('admin.system.settings.invoice', compact('settings', 'states'));
+        return view('admin.system.settings.invoice', compact('settings', 'states', 'taxRates'));
     }
 
     public function updateInvoiceSettings(UpdateInvoiceSettingsRequest $request): RedirectResponse
@@ -83,7 +91,7 @@ class GeneralSettingController extends Controller
         $validated = $request->validated();
 
         foreach ($validated as $key => $value) {
-            Setting::set($key, $value, 'general');
+            Setting::set($key, $value ?? '', 'general');
         }
 
         return back()->with('success', 'Company & Invoice settings updated successfully.');

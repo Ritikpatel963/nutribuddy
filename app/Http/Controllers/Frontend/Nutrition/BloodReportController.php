@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Frontend\Nutrition;
 use App\Http\Controllers\Controller;
 use App\Models\Nutrition\ChildAssessment;
 use App\Models\Nutrition\QuestionnaireQuestion;
+use App\Services\Nutrition\NutritionAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -40,6 +41,17 @@ class BloodReportController extends Controller
         $isOwner = (int) $assessment->child?->user_id === (int) $user->id;
         abort_unless($isOwner, 403);
 
+        app(NutritionAccessService::class)->logAccess(
+            'downloaded_blood_report',
+            'ChildAssessment',
+            $assessment->id,
+            $assessment->child_id,
+            $user->id,
+            [],
+            $user,
+            'web'
+        );
+
         return $this->serveFile($assessment);
     }
 
@@ -53,6 +65,19 @@ class BloodReportController extends Controller
     {
         $admin = Auth::guard('admin')->user();
         abort_if($admin === null, 403);
+        $access = app(NutritionAccessService::class);
+        abort_unless($access->canAdminAccessAssessment($admin, $assessment), 403);
+
+        $access->logAccess(
+            'downloaded_blood_report',
+            'ChildAssessment',
+            $assessment->id,
+            $assessment->child_id,
+            $assessment->child?->user_id,
+            [],
+            $admin,
+            'admin'
+        );
 
         return $this->serveFile($assessment);
     }

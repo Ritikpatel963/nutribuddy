@@ -64,12 +64,13 @@ class NutritionLeadAssignmentService
 
     private function ensureNutritionist(int $userId): void
     {
-        $isActiveAdmin = User::query()
+        $isAssignable = User::query()
             ->whereKey($userId)
             ->where('role', 'admin')
             ->where('is_active', true)
+            ->whereDoesntHave('roles', fn ($q) => $q->where('name', 'Super Admin')->where('guard_name', 'admin'))
             ->exists();
 
-        abort_unless($isActiveAdmin, 422, 'The selected user does not have diet-chart access.');
+        abort_unless($isAssignable, 422, 'The selected user must be an active nutritionist (Super Admins are excluded).');
     }
 }

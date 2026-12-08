@@ -83,17 +83,31 @@ class DashboardOverviewService
         $totalCustomers = User::where($customerScope)->count();
         $customersThisWeek = User::where($customerScope)->where('created_at', '>=', $weekStart)->count();
 
-        $totalOrders = Order::count();
-        $ordersInPeriod = Order::whereBetween('created_at', [$startDate, $endDate])->count();
-        $ordersThisWeek = Order::where('created_at', '>=', $weekStart)->count();
+        $validOrdersScope = fn ($query) => $query
+            ->where('status', '!=', 'cancelled')
+            ->where('payment_status', '!=', 'failed')
+            ->where(function ($paymentQuery) {
+                $paymentQuery->where('payment_status', 'paid')
+                    ->orWhereRaw("LOWER(COALESCE(payment_method, '')) IN ('cod', 'cash_on_delivery')");
+            });
+        $paidOrdersScope = fn ($query) => $query
+            ->where('status', '!=', 'cancelled')
+            ->where('payment_status', 'paid');
 
-        $totalSales = (float) Order::where('payment_status', 'paid')->sum('grand_total');
-        $salesInPeriod = (float) Order::where('payment_status', 'paid')->whereBetween('created_at', [$startDate, $endDate])->sum('grand_total');
-        $salesThisWeek = (float) Order::where('payment_status', 'paid')->where('created_at', '>=', $weekStart)->sum('grand_total');
-        $previousSales = (float) Order::where('payment_status', 'paid')->whereBetween('created_at', [$previousStartDate, $previousEndDate])->sum('grand_total');
-        $previousOrders = Order::whereBetween('created_at', [$previousStartDate, $previousEndDate])->count();
-        $averageOrderValue = $ordersInPeriod > 0 ? $salesInPeriod / $ordersInPeriod : 0;
-        $previousAverageOrderValue = $previousOrders > 0 ? $previousSales / $previousOrders : 0;
+        $totalOrders = Order::where($validOrdersScope)->count();
+        $ordersInPeriod = Order::where($validOrdersScope)->whereBetween('created_at', [$startDate, $endDate])->count();
+        $ordersThisWeek = Order::where($validOrdersScope)->where('created_at', '>=', $weekStart)->count();
+
+        $totalSales = (float) Order::where($paidOrdersScope)->sum('grand_total');
+        $salesInPeriod = (float) Order::where($paidOrdersScope)->whereBetween('created_at', [$startDate, $endDate])->sum('grand_total');
+        $salesThisWeek = (float) Order::where($paidOrdersScope)->where('created_at', '>=', $weekStart)->sum('grand_total');
+        $previousSales = (float) Order::where($paidOrdersScope)->whereBetween('created_at', [$previousStartDate, $previousEndDate])->sum('grand_total');
+        $previousOrders = Order::where($validOrdersScope)->whereBetween('created_at', [$previousStartDate, $previousEndDate])->count();
+
+        $paidOrdersInPeriod = Order::where($paidOrdersScope)->whereBetween('created_at', [$startDate, $endDate])->count();
+        $previousPaidOrders = Order::where($paidOrdersScope)->whereBetween('created_at', [$previousStartDate, $previousEndDate])->count();
+        $averageOrderValue = $paidOrdersInPeriod > 0 ? $salesInPeriod / $paidOrdersInPeriod : 0;
+        $previousAverageOrderValue = $previousPaidOrders > 0 ? $previousSales / $previousPaidOrders : 0;
 
         $totalExpense = (float) OrderReturn::whereIn('status', ['approved', 'completed'])->sum('refund_amount');
         $expenseInPeriod = (float) OrderReturn::whereIn('status', ['approved', 'completed'])->whereBetween('created_at', [$startDate, $endDate])->sum('refund_amount');
@@ -123,8 +137,9 @@ class DashboardOverviewService
         $revenueLabels = $periodBuckets->map(fn (Carbon $bucket) => $bucketByMonth ? $bucket->format('M Y') : $bucket->format('d M'))->values()->all();
         $bucketExpression = $this->bucketExpression($bucketByMonth);
         $orderBuckets = Order::query()
+            ->where($validOrdersScope)
             ->whereBetween('created_at', [$startDate, $endDate])
-            ->selectRaw("{$bucketExpression} as bucket, COUNT(*) as order_count, SUM(CASE WHEN payment_status = ? THEN grand_total ELSE 0 END) as revenue", ['paid'])
+            ->selectRaw("{$bucketExpression} as bucket, COUNT(*) as order_count, SUM(CASE WHEN payment_status = ? THEN 1 ELSE 0 END) as paid_order_count, SUM(CASE WHEN payment_status = ? THEN grand_total ELSE 0 END) as revenue", ['paid', 'paid'])
             ->groupBy('bucket')
             ->get()
             ->keyBy('bucket');
@@ -139,12 +154,13 @@ class DashboardOverviewService
         $bucketKeys = $periodBuckets->map(fn (Carbon $bucket) => $bucketByMonth ? $bucket->format('Y-m') : $bucket->toDateString());
         $revenueSeries = $bucketKeys->map(fn ($key) => (float) ($orderBuckets->get($key)->revenue ?? 0))->all();
         $orderCountSeries = $bucketKeys->map(fn ($key) => (int) ($orderBuckets->get($key)->order_count ?? 0))->all();
+        $paidOrderCountSeries = $bucketKeys->map(fn ($key) => (int) ($orderBuckets->get($key)->paid_order_count ?? 0))->all();
         $expenseSeries = $bucketKeys->map(fn ($key) => (float) ($returnBuckets->get($key)->expense ?? 0))->all();
 
         $todayStart = now()->startOfDay();
         $todayEnd = now()->endOfDay();
-        $ordersToday = Order::whereBetween('created_at', [$todayStart, $todayEnd])->count();
-        $revenueToday = (float) Order::where('payment_status', 'paid')->whereBetween('created_at', [$todayStart, $todayEnd])->sum('grand_total');
+        $ordersToday = Order::where($validOrdersScope)->whereBetween('created_at', [$todayStart, $todayEnd])->count();
+        $revenueToday = (float) Order::where($paidOrdersScope)->whereBetween('created_at', [$todayStart, $todayEnd])->sum('grand_total');
         $pendingFulfillment = Order::whereIn('status', ['pending', 'confirmed', 'processing', 'packed'])->count();
         $inTransit = Order::whereIn('status', ['shipped', 'out_for_delivery'])->count();
         $reviewsAwaitingReply = ProductReview::where('is_active', false)->count();
@@ -220,6 +236,18 @@ class DashboardOverviewService
                 'average_order_value' => $this->percentChange($averageOrderValue, $previousAverageOrderValue),
                 'subscriptions' => $this->percentChange($subscriptionsInPeriod, $previousSubscriptions),
             ],
+            'abs_deltas' => [
+                'sales' => round($salesInPeriod - $previousSales, 2),
+                'orders' => $ordersInPeriod - $previousOrders,
+                'average_order_value' => round($averageOrderValue - $previousAverageOrderValue, 2),
+                'subscriptions' => $subscriptionsInPeriod - $previousSubscriptions,
+            ],
+            'previous' => [
+                'sales' => round($previousSales, 2),
+                'orders' => $previousOrders,
+                'average_order_value' => round($previousAverageOrderValue, 2),
+                'subscriptions' => $previousSubscriptions,
+            ],
             'snapshot' => [
                 'orders_today' => $ordersToday,
                 'revenue_today' => $revenueToday,
@@ -237,8 +265,8 @@ class DashboardOverviewService
                 'expense' => $expenseSeries,
                 'orders' => $orderCountSeries,
                 'subscriptions' => $subscriptionSeries,
-                'aov' => collect($revenueSeries)->map(function ($revenue, $index) use ($orderCountSeries) {
-                    $orders = (int) ($orderCountSeries[$index] ?? 0);
+                'aov' => collect($revenueSeries)->map(function ($revenue, $index) use ($paidOrderCountSeries) {
+                    $orders = (int) ($paidOrderCountSeries[$index] ?? 0);
 
                     return $orders > 0 ? round((float) $revenue / $orders, 2) : 0;
                 })->values()->all(),

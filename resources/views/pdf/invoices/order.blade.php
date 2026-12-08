@@ -280,7 +280,7 @@
         }
 
         .totals-table {
-            width: 290px;
+            width: 330px;
             border-collapse: collapse;
             margin-left: auto;
         }
@@ -374,11 +374,15 @@
     $webIconUri = \App\Services\Ecommerce\InvoiceCompanyProfile::pdfIconUri('web');
 
     // 4. Tax Breakdown Summary Calculation
+    $isPostDiscountTaxed = (bool) data_get($order->pricing_snapshot, 'post_discount_tax_engine', false);
     $taxSummary = [];
     foreach($order->items as $item) {
         $rate = (float) $item->tax_percent;
         $hsn = $item->item_snapshot['hsn_code'] ?? ($item->product?->hsn_code ?? '210690');
-        $taxableValue = (float) $item->unit_price * (int) $item->quantity;
+        $snapshotNetTaxable = data_get($item->item_snapshot, 'net_taxable_value');
+        $taxableValue = $snapshotNetTaxable !== null
+            ? (float) $snapshotNetTaxable
+            : ((float) $item->unit_price * (int) $item->quantity);
         $taxAmt = (float) $item->tax_amount;
 
         $key = $hsn . '_' . $rate;
@@ -458,10 +462,29 @@
             <tr>
                 <td>
                     <span class="col-label">Billed To (Customer)</span>
-                    <strong style="color: #111827;">{{ $order->customer_name }}</strong><br>
-                    <span class="muted">{{ $order->customer_email }}</span><br>
-                    <span class="muted">{{ $order->customer_phone }}</span><br>
-                    <span class="muted">State: {{ $customerState }}</span><br>
+                    @php
+                        $billName = $order->billing_name ?: $order->customer_name;
+                        $billPhone = $order->billing_phone ?: $order->customer_phone;
+                        $billLine1 = $order->billing_address_line_1 ?: $order->shipping_address_line_1;
+                        $billLine2 = $order->billing_address_line_1 ? $order->billing_address_line_2 : $order->shipping_address_line_2;
+                        $billCity = $order->billing_city ?: $order->shipping_city;
+                        $billState = $order->billing_state ?: ($order->shipping_state ?: $customerState);
+                        $billPostal = $order->billing_postal_code ?: $order->shipping_postal_code;
+                    @endphp
+                    <strong style="color: #111827;">{{ $billName }}</strong><br>
+                    @if($billLine1)
+                        <span class="muted">{{ $billLine1 }}</span><br>
+                    @endif
+                    @if($billLine2)
+                        <span class="muted">{{ $billLine2 }}<br></span>
+                    @endif
+                    @if($billCity || $billState || $billPostal)
+                        <span class="muted">{{ $billCity }}{{ $billCity && $billState ? ', ' : '' }}{{ $billState }}{{ $billPostal ? ' - ' . $billPostal : '' }}</span><br>
+                    @endif
+                    @if($order->customer_email)
+                        <span class="muted">{{ $order->customer_email }}</span><br>
+                    @endif
+                    <span class="muted">{{ $billPhone }}</span><br>
                     <span class="muted">Customer GSTIN: <strong>{{ $order->customer_gstin ?: 'URP (Unregistered)' }}</strong></span>
                 </td>
                 <td>
@@ -506,7 +529,14 @@
                         $hsn = $item->item_snapshot['hsn_code'] ?? ($item->product?->hsn_code ?? '210690');
                         $taxRate = (float) $item->tax_percent;
                         $taxAmt = (float) $item->tax_amount;
-                        $lineTotal = ((float) $item->unit_price * (int) $item->quantity) + $taxAmt;
+                        $itemDiscount = (float) $item->discount_amount;
+                        $snapshotNetTaxable = data_get($item->item_snapshot, 'net_taxable_value');
+                        $netTaxable = $snapshotNetTaxable !== null
+                            ? (float) $snapshotNetTaxable
+                            : ((float) $item->unit_price * (int) $item->quantity);
+                        $lineTotal = $snapshotNetTaxable !== null
+                            ? ($netTaxable + $taxAmt)
+                            : (((float) $item->unit_price * (int) $item->quantity) + $taxAmt);
                     @endphp
                     <tr>
                         <td class="text-center muted">{{ $idx + 1 }}</td>
@@ -515,14 +545,14 @@
                             @if($vName)
                                 <div class="item-variant">Variant: {{ $vName }}</div>
                             @endif
+                            @if($itemDiscount > 0.01)
+                                <div class="item-variant" style="color:#059669;">Discount applied: -₹{{ number_format($itemDiscount, 2) }}</div>
+                            @endif
                         </td>
                         <td class="text-center item-hsn">{{ $hsn }}</td>
                         <td class="text-center fw-bold">{{ $item->quantity }}</td>
                         <td class="text-right">₹{{ number_format($item->unit_price, 2) }}</td>
-                        <td class="text-right">
-                            {{ number_format($taxRate, 0) }}%<br>
-                            <span style="font-size: 8.5px; color: #6b7280;">₹{{ number_format($taxAmt, 2) }}</span>
-                        </td>
+                        <td class="text-right">₹{{ number_format($taxAmt, 2) }}</td>
                         <td class="text-right fw-bold">₹{{ number_format($lineTotal, 2) }}</td>
                     </tr>
                 @endforeach
@@ -597,21 +627,56 @@
                 </td>
                 <td style="width: 45%; vertical-align: top;">
                     <table class="totals-table">
-                        <tr>
-                            <td class="label-col">Taxable Subtotal</td>
-                            <td class="val-col">₹{{ number_format((float) $order->subtotal, 2) }}</td>
-                        </tr>
-                        @if((float) $order->discount_total > 0.01)
-                            <tr class="discount">
-                                <td class="label-col">Coupon Discount {{ $order->coupon_code ? '(' . $order->coupon_code . ')' : '' }}</td>
-                                <td class="val-col">- ₹{{ number_format((float) $order->discount_total, 2) }}</td>
+                        @if($isPostDiscountTaxed)
+                            @php
+                                $grossDisplay = (float) data_get($order->pricing_snapshot, 'display_subtotal', (float) $order->subtotal);
+                                $totalSavedInvoice = (float) $order->discount_total + (float) $order->coin_discount + (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0);
+                            @endphp
+                            @if($totalSavedInvoice > 0.01)
+                                <tr>
+                                    <td class="label-col">Items Total (Pre-Discount)</td>
+                                    <td class="val-col">₹{{ number_format($grossDisplay, 2) }}</td>
+                                </tr>
+                                @if((float) $order->discount_total > 0.01)
+                                    <tr class="discount">
+                                        <td class="label-col">Coupon Discount {{ $order->coupon_code ? '(' . $order->coupon_code . ')' : '' }}</td>
+                                        <td class="val-col">- ₹{{ number_format((float) $order->discount_total, 2) }}</td>
+                                    </tr>
+                                @endif
+                                @if((float) $order->coin_discount > 0.01)
+                                    <tr class="coins">
+                                        <td class="label-col">NB Coins Discount {{ (int) $order->coins_redeemed > 0 ? '(' . number_format((int) $order->coins_redeemed) . ' coins)' : '' }}</td>
+                                        <td class="val-col">- ₹{{ number_format((float) $order->coin_discount, 2) }}</td>
+                                    </tr>
+                                @endif
+                                @if((float) data_get($order->pricing_snapshot, 'online_switch_discount', 0) > 0.01)
+                                    <tr class="discount">
+                                        <td class="label-col">Online Payment Discount</td>
+                                        <td class="val-col">- ₹{{ number_format((float) data_get($order->pricing_snapshot, 'online_switch_discount', 0), 2) }}</td>
+                                    </tr>
+                                @endif
+                            @endif
+                            <tr>
+                                <td class="label-col">{{ $totalSavedInvoice > 0.01 ? 'Taxable Value (After Discounts)' : 'Taxable Subtotal' }}</td>
+                                <td class="val-col">₹{{ number_format((float) $totalTaxable, 2) }}</td>
                             </tr>
-                        @endif
-                        @if((float) $order->coin_discount > 0.01)
-                            <tr class="coins">
-                                <td class="label-col">NB Coins Discount {{ (int) $order->coins_redeemed > 0 ? '(' . number_format((int) $order->coins_redeemed) . ' coins)' : '' }}</td>
-                                <td class="val-col">- ₹{{ number_format((float) $order->coin_discount, 2) }}</td>
+                        @else
+                            <tr>
+                                <td class="label-col">Taxable Subtotal</td>
+                                <td class="val-col">₹{{ number_format((float) $order->subtotal, 2) }}</td>
                             </tr>
+                            @if((float) $order->discount_total > 0.01)
+                                <tr class="discount">
+                                    <td class="label-col">Coupon Discount {{ $order->coupon_code ? '(' . $order->coupon_code . ')' : '' }}</td>
+                                    <td class="val-col">- ₹{{ number_format((float) $order->discount_total, 2) }}</td>
+                                </tr>
+                            @endif
+                            @if((float) $order->coin_discount > 0.01)
+                                <tr class="coins">
+                                    <td class="label-col">NB Coins Discount {{ (int) $order->coins_redeemed > 0 ? '(' . number_format((int) $order->coins_redeemed) . ' coins)' : '' }}</td>
+                                    <td class="val-col">- ₹{{ number_format((float) $order->coin_discount, 2) }}</td>
+                                </tr>
+                            @endif
                         @endif
                         @if($isIntraState)
                             <tr>
@@ -628,23 +693,29 @@
                                 <td class="val-col">₹{{ number_format($totalTax, 2) }}</td>
                             </tr>
                         @endif
-                        <tr>
-                            <td class="label-col">Shipping</td>
-                            <td class="val-col">{{ (float) $order->shipping_total > 0 ? '₹' . number_format((float) $order->shipping_total, 2) : 'FREE' }}</td>
-                        </tr>
-                        @if((float) data_get($order->pricing_snapshot, 'cod_fee', 0) > 0.01)
+                        @php
+                            $invoiceCodFee = (float) data_get($order->pricing_snapshot, 'cod_fee', 0);
+                            $invoiceCodFeeTax = (float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0);
+                        @endphp
+                        @if((float) $order->shipping_total > 0.01 || $invoiceCodFee <= 0.01)
+                            <tr>
+                                <td class="label-col">Shipping</td>
+                                <td class="val-col">{{ (float) $order->shipping_total > 0.01 ? '₹' . number_format((float) $order->shipping_total, 2) : 'FREE' }}</td>
+                            </tr>
+                        @endif
+                        @if($invoiceCodFee > 0.01)
                             <tr>
                                 <td class="label-col">COD Fee</td>
-                                <td class="val-col">₹{{ number_format((float) data_get($order->pricing_snapshot, 'cod_fee', 0), 2) }}</td>
+                                <td class="val-col">₹{{ number_format($invoiceCodFee, 2) }}</td>
                             </tr>
-                                                    @if((float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0) > 0.01)
-                            <tr>
-                                <td class="label-col">GST included in COD Fee</td>
-                                <td class="val-col">₹{{ number_format((float) data_get($order->pricing_snapshot, 'cod_fee_tax', 0), 2) }}</td>
-                            </tr>
+                            @if($invoiceCodFeeTax > 0.01)
+                                <tr>
+                                    <td class="label-col">GST included in COD Fee</td>
+                                    <td class="val-col">₹{{ number_format($invoiceCodFeeTax, 2) }}</td>
+                                </tr>
+                            @endif
                         @endif
-                        @endif
-                        @if((float) data_get($order->pricing_snapshot, 'online_switch_discount', 0) > 0.01)
+                        @if(!$isPostDiscountTaxed && (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0) > 0.01)
                             <tr>
                                 <td class="label-col">Online Payment Discount</td>
                                 <td class="val-col">- ₹{{ number_format((float) data_get($order->pricing_snapshot, 'online_switch_discount', 0), 2) }}</td>
@@ -652,7 +723,7 @@
                         @endif
                         <tr class="grand-row">
                             <td class="label-col">Grand Total</td>
-                            <td class="val-col">₹{{ number_format(round((float) $order->grand_total)) }}</td>
+                            <td class="val-col">₹{{ number_format((float) $order->grand_total, 2) }}</td>
                         </tr>
                     </table>
                 </td>
@@ -675,10 +746,10 @@
                 ]);
             @endphp
             @if(!empty($footerLegals))
-                <p>{{ implode(' &nbsp;|&nbsp; ', $footerLegals) }}</p>
+                <p>{{ implode(' | ', $footerLegals) }}</p>
             @endif
             @if(!empty($footerContacts))
-                <p>{{ implode(' &nbsp;|&nbsp; ', $footerContacts) }}</p>
+                <p>{{ implode(' | ', $footerContacts) }}</p>
             @endif
             <p style="margin-top: 8px;">This is a computer-generated tax invoice and does not require a physical signature.</p>
         </div>

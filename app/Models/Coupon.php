@@ -82,4 +82,38 @@ class Coupon extends Model
 
         return true;
     }
+
+    public function effectiveStatus(): string
+    {
+        if (! $this->is_active) {
+            return 'inactive';
+        }
+
+        $now = Carbon::now();
+        if ($this->ends_at && $now->gt($this->ends_at)) {
+            return 'expired';
+        }
+
+        if ($this->starts_at && $now->lt($this->starts_at)) {
+            return 'scheduled';
+        }
+
+        if ($this->usage_limit !== null && $this->used_count >= $this->usage_limit) {
+            return 'exhausted';
+        }
+
+        return 'active';
+    }
+
+    /** @return array{key: string, label: string, badge_class: string} */
+    public function statusMeta(): array
+    {
+        return match ($this->effectiveStatus()) {
+            'active' => ['key' => 'active', 'label' => 'Active', 'badge_class' => 'bg-success-100 text-success-600'],
+            'expired' => ['key' => 'expired', 'label' => 'Expired', 'badge_class' => 'bg-danger-100 text-danger-600'],
+            'scheduled' => ['key' => 'scheduled', 'label' => 'Scheduled', 'badge_class' => 'bg-info-100 text-info-600'],
+            'exhausted' => ['key' => 'exhausted', 'label' => 'Limit Reached', 'badge_class' => 'bg-warning-100 text-warning-600'],
+            default => ['key' => 'inactive', 'label' => 'Inactive', 'badge_class' => 'bg-neutral-200 text-secondary-light'],
+        };
+    }
 }

@@ -49,6 +49,16 @@ class ChildProfileService
                 ]);
             }
 
+            if (! empty($data['parental_consent'])) {
+                app(ParentalConsentService::class)->record(
+                    $user,
+                    $child->id,
+                    'child_profile',
+                    null,
+                    isset($data['consent_version']) ? (string) $data['consent_version'] : null
+                );
+            }
+
             return compact('child', 'assessment');
         });
     }

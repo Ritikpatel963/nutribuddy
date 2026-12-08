@@ -113,6 +113,21 @@
                             </fieldset>
                         @endforeach
 
+                        @php
+                            $homeConsentSvc = app(\App\Services\Nutrition\ParentalConsentService::class);
+                            $homeConsentVersion = $homeConsentSvc->currentVersion();
+                        @endphp
+                        <div class="home-diet-question home-diet-question-wide" style="margin-top:16px;padding:14px 16px;border:1.5px solid #d1fae5;border-radius:12px;background:#f0fdf4;">
+                            <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:.9rem;color:#1f2937;">
+                                <input type="checkbox" id="homeDietParentalConsent" name="parental_consent" value="1" data-consent-version="{{ $homeConsentVersion }}" style="margin-top:3px;width:18px;height:18px;accent-color:#059669;" required>
+                                <span>
+                                    <strong>Parental / Legal Guardian Consent (v{{ $homeConsentVersion }}) *</strong><br>
+                                    <span style="color:#4b5563;font-size:.84rem;">{{ $homeConsentSvc->currentText() }}</span>
+                                </span>
+                            </label>
+                            <small class="home-diet-field-error" id="homeDietConsentError" aria-live="polite"></small>
+                        </div>
+
                         <div class="home-diet-message" id="homeDietMessage" role="alert" hidden></div>
                         <div class="step-nav home-diet-nav">
                             <span>Only the questions marked optional may be left blank.</span>

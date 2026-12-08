@@ -3,8 +3,11 @@
 namespace App\Services\Payments;
 
 use App\Events\OrderPaid;
+use App\Models\CheckoutIntent;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\User;
+use App\Services\Checkout\OrderPlacementService;
 use App\Services\Notifications\AiSensyService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -15,6 +18,102 @@ use RuntimeException;
 class RazorpayPaymentService
 {
     public function __construct(private readonly AiSensyService $aiSensy) {}
+
+    public function createOrderForIntent(CheckoutIntent $intent, User $user): array
+    {
+        if ($intent->razorpay_order_id && $intent->status === 'initiated') {
+            return [
+                'id' => $intent->razorpay_order_id,
+                'amount' => round((float) $intent->amount * 100),
+                'currency' => 'INR',
+                'receipt' => $intent->gateway_order_ref,
+            ];
+        }
+
+        $payload = [
+            'amount' => round((float) $intent->amount * 100),
+            'currency' => 'INR',
+            'receipt' => $intent->gateway_order_ref,
+            'notes' => [
+                'intent_uuid' => (string) $intent->uuid,
+                'user_id' => (string) $user->id,
+            ],
+        ];
+
+        $response = Http::withBasicAuth($this->keyId(), $this->keySecret())
+            ->post('https://api.razorpay.com/v1/orders', $payload);
+
+        if (! $response->successful()) {
+            Log::error('Razorpay order creation failed for checkout intent.', [
+                'intent_id' => $intent->id,
+                'status' => $response->status(),
+                'body' => $response->json() ?: $response->body(),
+            ]);
+
+            throw new RuntimeException('Unable to start Razorpay payment. Please try again.');
+        }
+
+        $razorpayOrder = $response->json();
+        if (! is_array($razorpayOrder) || empty($razorpayOrder['id'])) {
+            throw new RuntimeException('Razorpay did not return a usable order. Please try again.');
+        }
+
+        $intent->forceFill([
+            'razorpay_order_id' => $razorpayOrder['id'],
+        ])->save();
+
+        return $razorpayOrder;
+    }
+
+    public function isCapturedPaymentForAmount(float $expectedRupees, string $expectedGatewayOrderId, array $data): bool
+    {
+        $paymentId = (string) ($data['razorpay_payment_id'] ?? '');
+        if ($paymentId === '') {
+            return false;
+        }
+
+        $response = Http::withBasicAuth($this->keyId(), $this->keySecret())
+            ->timeout(20)
+            ->get('https://api.razorpay.com/v1/payments/'.rawurlencode($paymentId));
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Unable to verify Razorpay payment status.');
+        }
+
+        $payment = $response->json();
+
+        return is_array($payment)
+            && ($payment['id'] ?? null) === $paymentId
+            && ($payment['order_id'] ?? null) === $expectedGatewayOrderId
+            && ($payment['status'] ?? null) === 'captured'
+            && strtoupper((string) ($payment['currency'] ?? '')) === 'INR'
+            && (int) ($payment['amount'] ?? -1) === (int) round($expectedRupees * 100);
+    }
+
+    /** @return array{status: 'completed'|'stock_conflict', order?: Order, intent: CheckoutIntent, already_completed?: bool, message?: string} */
+    public function confirmVerifiedIntent(CheckoutIntent $intent, array $data, OrderPlacementService $placement): array
+    {
+        $result = $placement->finalizePaidIntent($intent, 'razorpay', [
+            'gateway_order_id' => $intent->razorpay_order_id ?: ($data['razorpay_order_id'] ?? null),
+            'gateway_payment_id' => $data['razorpay_payment_id'] ?? null,
+            'gateway_payload' => ['verification_response' => $data],
+            'notes' => 'Razorpay payment successful',
+        ]);
+
+        if ($result['status'] === 'completed' && ! empty($result['order'])) {
+            $payment = $result['order']->payments()->where('provider', 'razorpay')->latest()->first();
+            $payload = $payment?->gateway_payload ?? [];
+            if ($payment && empty($payload['aisensy_order_paid_sent_at']) && $this->aiSensy->sendOrderPaid($result['order'])) {
+                $payment->forceFill([
+                    'gateway_payload' => array_merge($payload, [
+                        'aisensy_order_paid_sent_at' => now()->toIso8601String(),
+                    ]),
+                ])->save();
+            }
+        }
+
+        return $result;
+    }
 
     public function createOrder(Order $order): array
     {

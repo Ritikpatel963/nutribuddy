@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\CheckoutIntent;
 use App\Models\CustomerAddress;
 use App\Models\Inventory;
 use App\Models\Order;
@@ -114,7 +115,16 @@ class CodFeeOnlineSwitchCheckoutTest extends TestCase
             'checkout_token' => 'tok-'.uniqid(),
         ]);
 
-        return $result['order'];
+        if (isset($result['order'])) {
+            return $result['order'];
+        }
+
+        $intent = CheckoutIntent::where('uuid', $result['intent_uuid'])->firstOrFail();
+        $finalized = app(OrderPlacementService::class)->finalizePaidIntent($intent, $method, [
+            'gateway_payment_id' => 'pay-'.uniqid(),
+        ]);
+
+        return $finalized['order'];
     }
 
     // ------------------------------------------------------ flag handling

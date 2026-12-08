@@ -7,8 +7,11 @@ use App\Http\Requests\Frontend\CreateChildProfileRequest;
 use App\Models\DietSubscription;
 use App\Models\Nutrition\Child;
 use App\Models\Nutrition\DietPlan;
+use App\Services\Nutrition\ChildDataPortabilityService;
 use App\Services\Nutrition\ChildProfileService;
 use App\Services\Nutrition\DietChartDisplayService;
+use App\Services\Nutrition\NutritionAccessService;
+use App\Services\Nutrition\ParentalConsentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -43,6 +46,7 @@ class ChildProfileController extends Controller
                 'latestPlan' => null,
                 'assessment' => null,
                 'subscription' => null,
+                'parentalConsent' => null,
                 'nutrientGaps' => [],
                 'routineSupplements' => collect(),
             ]);
@@ -66,10 +70,22 @@ class ChildProfileController extends Controller
             ->where('child_id', $child->id)->where('payment_status', 'paid')->latest()->first();
 
         $routineSupplements = $chartDisplay->resolveRecommendedSupplements($dietPlan);
+        $parentalConsent = app(ParentalConsentService::class)->latestForChild($child);
+
+        app(NutritionAccessService::class)->logAccess(
+            'viewed_child_profile',
+            'Child',
+            $child->id,
+            $child->id,
+            $child->user_id,
+            ['assessment_id' => $assessment?->id],
+            $request->user(),
+            'web'
+        );
 
         return view(
             'frontend.nutrition.child-profile.profile',
-            compact('children', 'child', 'dietPlan', 'latestPlan', 'assessment', 'subscription', 'nutrientGaps', 'routineSupplements')
+            compact('children', 'child', 'dietPlan', 'latestPlan', 'assessment', 'subscription', 'parentalConsent', 'nutrientGaps', 'routineSupplements')
         );
     }
 
@@ -195,5 +211,33 @@ class ChildProfileController extends Controller
         return redirect()
             ->route('child-profile', ['child_id' => $child->id])
             ->with('success', 'Child profile updated successfully.');
+    }
+
+    public function exportData(Request $request, Child $child, ChildDataPortabilityService $portability)
+    {
+        abort_unless((int) $child->user_id === (int) $request->user()->id, 403);
+
+        $archive = $portability->createExportArchive($child, $request->user(), 'web');
+
+        return response()->download($archive['path'], $archive['filename'], [
+            'Content-Type' => $archive['mime'],
+        ])->deleteFileAfterSend(true);
+    }
+
+    public function destroyData(Request $request, Child $child, ChildDataPortabilityService $portability)
+    {
+        abort_unless((int) $child->user_id === (int) $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'confirm_deletion' => ['required', 'accepted'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $childName = $child->name;
+        $portability->eraseChildData($child, $request->user(), $validated['reason'] ?? null, 'web');
+
+        return redirect()
+            ->route('child-profile')
+            ->with('success', "All health, assessment, diet chart, and lab report data for {$childName} has been permanently deleted on your request. Billing invoices remain retained for statutory compliance.");
     }
 }

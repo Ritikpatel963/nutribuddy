@@ -12,7 +12,22 @@
 @endpush
 
 @section('content')
-<div class="card nutrition-leads-card">
+@include('admin.nutrition.partials.subnav')
+
+<div class="card nutrition-leads-card border-0 radius-16 shadow-sm">
+    <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="card-title mb-1">{{ $isSuperAdmin ? 'All Nutrition Review Leads' : 'My Assigned Nutrition Leads' }}</h5>
+            <small class="text-secondary-light">Open a lead to inspect clinical flags, review meals week-by-week, and publish approved diet charts.</small>
+        </div>
+        <div class="d-flex flex-wrap gap-1">
+            @foreach (['' => 'All', 'new' => 'New', 'assigned' => 'Assigned', 'awaiting_review' => 'Awaiting Review', 'completed' => 'Completed'] as $sVal => $sLabel)
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" onclick="document.getElementById('queueStatusFilter').value='{{ $sVal }}';document.getElementById('queueStatusFilter').dispatchEvent(new Event('change'));">
+                    {{ $sLabel }}
+                </button>
+            @endforeach
+        </div>
+    </div>
     <div class="card-body p-24">
         <div class="row g-3 align-items-end mb-4" id="queueFilters">
             <div class="col-sm-6 col-lg-3">

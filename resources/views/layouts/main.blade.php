@@ -18,6 +18,7 @@
     <link rel="stylesheet"
         href="{{ asset('assets/css/frontendresponsive.css') }}?v={{ filemtime(public_path('assets/css/frontendresponsive.css')) }}">
     @stack('styles')
+    @include('partials.custom-head-code')
 </head>
 
 <body>
@@ -637,6 +638,7 @@
             }
         });
     </script>
+    @include('partials.custom-body-code')
 </body>
 
 </html>

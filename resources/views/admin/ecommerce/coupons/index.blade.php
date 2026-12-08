@@ -130,6 +130,19 @@
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
             <h5 class="card-title mb-0">Coupon List</h5>
             <div class="d-flex flex-wrap align-items-center gap-2">
+                <form method="GET" action="{{ route('admin.ecommerce.coupons.index') }}" class="d-flex align-items-center gap-2">
+                    @if (request('search'))
+                        <input type="hidden" name="search" value="{{ request('search') }}">
+                    @endif
+                    <select name="status" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">
+                        <option value="">All Statuses</option>
+                        <option value="active" {{ ($selectedStatus ?? '') === 'active' ? 'selected' : '' }}>Active</option>
+                        <option value="expired" {{ ($selectedStatus ?? '') === 'expired' ? 'selected' : '' }}>Expired</option>
+                        <option value="scheduled" {{ ($selectedStatus ?? '') === 'scheduled' ? 'selected' : '' }}>Scheduled</option>
+                        <option value="exhausted" {{ ($selectedStatus ?? '') === 'exhausted' ? 'selected' : '' }}>Limit Reached</option>
+                        <option value="inactive" {{ ($selectedStatus ?? '') === 'inactive' ? 'selected' : '' }}>Inactive</option>
+                    </select>
+                </form>
                 @include('admin.partials.index-search', [
                     'action' => route('admin.ecommerce.coupons.index'),
                     'placeholder' => 'Search code, name, user...',
@@ -188,10 +201,10 @@
                                     </div>
                                 </td>
                                 <td>
-                                    @if($coupon->is_active)
-                                        <span class="badge bg-success-100 text-success-600 px-2 fw-medium">Active</span>
-                                    @else
-                                        <span class="badge bg-danger-100 text-danger-600 px-2 fw-medium">Inactive</span>
+                                    @php $statusMeta = $coupon->statusMeta(); @endphp
+                                    <span class="badge {{ $statusMeta['badge_class'] }} px-2 fw-medium">{{ $statusMeta['label'] }}</span>
+                                    @if ($statusMeta['key'] === 'expired' && $coupon->ends_at)
+                                        <small class="d-block text-xs text-danger-600 mt-1">Ended {{ $coupon->ends_at->timezone(config('app.timezone'))->format('d M Y') }}</small>
                                     @endif
                                 </td>
                                 <td class="text-end">

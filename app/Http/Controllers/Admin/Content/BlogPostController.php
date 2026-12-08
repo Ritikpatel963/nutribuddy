@@ -37,9 +37,23 @@ class BlogPostController extends Controller
 
     public function create(): View
     {
+        $previousAuthor = BlogPost::query()
+            ->where(function ($query): void {
+                $query->where(function ($inner): void {
+                    $inner->whereNotNull('author_name')->where('author_name', '!=', '');
+                })->orWhere(function ($inner): void {
+                    $inner->whereNotNull('author_bio')->where('author_bio', '!=', '');
+                })->orWhere(function ($inner): void {
+                    $inner->whereNotNull('author_image')->where('author_image', '!=', '');
+                });
+            })
+            ->latest('id')
+            ->first(['id', 'author_name', 'author_bio', 'author_image']);
+
         return view('admin.content.blog-posts.create', [
             'categories' => BlogCategory::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'users' => User::where('role', 'admin')->orderBy('name')->get(['id', 'name']),
+            'previousAuthor' => $previousAuthor,
         ]);
     }
 

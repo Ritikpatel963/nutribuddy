@@ -209,6 +209,45 @@
         </div>
       </div>
 
+      <!-- COD Refund & Payout Details -->
+      <div class="info-section full fade-in d4" id="refundPayoutSection">
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-icon" style="background:#ecfdf5;">💸</div>
+            COD Refund &amp; Payout Details
+          </div>
+          <button type="button" class="s-edit" onclick="openRefundPayoutModal()">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            {{ $user->hasRefundPayoutDetails() ? 'Edit' : 'Add' }}
+          </button>
+        </div>
+        <div class="info-list">
+          @php $payoutSummary = $user->maskedRefundPayoutSummary(); @endphp
+          <div class="info-row">
+            <div class="row-icon" style="background:#f0fdf4;">🏦</div>
+            <div class="row-content">
+              <div class="row-label">Preferred COD Refund Method ({{ $user->refund_payout_method ? strtoupper($user->refund_payout_method) : 'Not configured' }})</div>
+              @if ($payoutSummary)
+                <div class="row-value" id="refundPayoutSummaryText">{{ $payoutSummary }}</div>
+                @if ($user->refund_payout_method === 'bank' && $user->refund_bank_account_name)
+                  <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">Account Holder: {{ $user->refund_bank_account_name }}</div>
+                @endif
+                @if ($user->refund_details_updated_at)
+                  <div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">Last updated {{ $user->refund_details_updated_at->format('d M Y') }}</div>
+                @endif
+              @else
+                <div class="row-value empty" id="refundPayoutSummaryText">Add your UPI ID or Bank Account so we can transfer Cash-on-Delivery return refunds faster.</div>
+              @endif
+            </div>
+            @if ($payoutSummary)
+              <span class="row-chip chip-done" onclick="openRefundPayoutModal()" style="cursor:pointer;">✓ Editable</span>
+            @else
+              <span class="row-chip chip-add" onclick="openRefundPayoutModal()" style="cursor:pointer;">+ Add</span>
+            @endif
+          </div>
+        </div>
+      </div>
+
       <!-- Saved Addresses -->
       <div class="info-section full fade-in d4" id="addressSection">
         <div class="section-head">
@@ -309,6 +348,74 @@
 
   </div><!-- /page -->
 </div><!-- /main -->
+
+<!-- ── COD REFUND PAYOUT MODAL ── -->
+<div class="modal-backdrop" id="refundPayoutModal" style="display:none;align-items:center;justify-content:center;">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header">
+      <h3>COD Refund Payout Details 💸</h3>
+      <div class="modal-close" onclick="closeRefundPayoutModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </div>
+    </div>
+    <p style="font-size:0.84rem;color:var(--muted);margin:0 0 14px;line-height:1.45;">
+      Encrypted and stored securely for Cash-on-Delivery return or cancellation refunds. You can update these details anytime.
+    </p>
+
+    @php
+      $currentPayoutMethod = $user->refund_payout_method ?: 'upi';
+      $hasSavedBankAcct = filled($user->refund_bank_account_number);
+      $maskedAcctLast4 = $hasSavedBankAcct ? '••••' . substr(preg_replace('/\s+/', '', (string) $user->refund_bank_account_number), -4) : null;
+    @endphp
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px;">
+      <button type="button" id="tabPayoutUpi" onclick="selectPayoutMethod('upi')" style="padding:10px;border-radius:12px;border:1.5px solid #e2e8f0;font-weight:800;font-size:0.86rem;cursor:pointer;">
+        UPI ID
+      </button>
+      <button type="button" id="tabPayoutBank" onclick="selectPayoutMethod('bank')" style="padding:10px;border-radius:12px;border:1.5px solid #e2e8f0;font-weight:800;font-size:0.86rem;cursor:pointer;">
+        Bank Account
+      </button>
+    </div>
+    <input type="hidden" id="refundPayoutMethodInput" value="{{ $currentPayoutMethod }}">
+
+    <div id="payoutUpiFields" style="display:{{ $currentPayoutMethod === 'upi' ? 'block' : 'none' }};">
+      <div class="form-group full">
+        <label class="form-label">UPI ID *</label>
+        <input type="text" class="form-input" id="refundUpiIdInput" placeholder="e.g. yourname@okicici or 9876543210@ybl" value="{{ $user->refund_upi_id ?? '' }}">
+      </div>
+    </div>
+
+    <div id="payoutBankFields" style="display:{{ $currentPayoutMethod === 'bank' ? 'block' : 'none' }};">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label class="form-label">Account Holder Name *</label>
+          <input type="text" class="form-input" id="refundBankHolderInput" placeholder="Full name as per bank account" value="{{ $user->refund_bank_account_name ?? '' }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Bank Name *</label>
+          <input type="text" class="form-input" id="refundBankNameInput" placeholder="e.g. HDFC Bank" value="{{ $user->refund_bank_name ?? '' }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">IFSC Code *</label>
+          <input type="text" class="form-input" id="refundBankIfscInput" maxlength="11" style="text-transform:uppercase;" placeholder="e.g. HDFC0001234" value="{{ $user->refund_bank_ifsc ?? '' }}">
+        </div>
+        <div class="form-group full">
+          <label class="form-label">
+            Account Number {{ $hasSavedBankAcct ? "(Saved: {$maskedAcctLast4})" : '*' }}
+          </label>
+          <input type="text" class="form-input" id="refundBankAcctInput" inputmode="numeric" maxlength="18" placeholder="{{ $hasSavedBankAcct ? 'Leave blank to keep existing ' . $maskedAcctLast4 . ', or enter new 9-18 digits' : 'Enter 9-18 digit account number' }}" value="">
+        </div>
+      </div>
+    </div>
+
+    <div id="refundPayoutError" style="display:none;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:0.82rem;font-weight:700;margin-top:10px;"></div>
+
+    <div class="modal-btns" style="margin-top:16px;">
+      <button type="button" class="m-btn-cancel" onclick="closeRefundPayoutModal()">Cancel</button>
+      <button type="button" class="m-btn-save" id="btnSaveRefundPayout" onclick="saveRefundPayout()">💾 Save Payout Details</button>
+    </div>
+  </div>
+</div>
 
 <!-- ── EDIT PROFILE MODAL ── -->
 <div class="modal-backdrop" id="editModal" style="display:none;align-items:center;justify-content:center;">
@@ -605,7 +712,8 @@
 }
 
 #addressModal.show,
-#editModal.show {
+#editModal.show,
+#refundPayoutModal.show {
   display: flex !important;
 }
 </style>
@@ -640,6 +748,97 @@ function closeModal(){
     if (m) {
         m.style.setProperty('display', 'none', 'important');
         m.classList.remove('show');
+    }
+}
+
+function openRefundPayoutModal() {
+    const m = document.getElementById('refundPayoutModal');
+    if (!m) return;
+    selectPayoutMethod(document.getElementById('refundPayoutMethodInput')?.value || 'upi');
+    const err = document.getElementById('refundPayoutError');
+    if (err) { err.textContent = ''; err.style.display = 'none'; }
+    m.style.setProperty('display', 'flex', 'important');
+    m.classList.add('show');
+}
+
+function closeRefundPayoutModal() {
+    const m = document.getElementById('refundPayoutModal');
+    if (m) {
+        m.style.setProperty('display', 'none', 'important');
+        m.classList.remove('show');
+    }
+}
+
+function selectPayoutMethod(method) {
+    const clean = method === 'bank' ? 'bank' : 'upi';
+    const hidden = document.getElementById('refundPayoutMethodInput');
+    if (hidden) hidden.value = clean;
+
+    const upiBox = document.getElementById('payoutUpiFields');
+    const bankBox = document.getElementById('payoutBankFields');
+    if (upiBox) upiBox.style.display = clean === 'upi' ? 'block' : 'none';
+    if (bankBox) bankBox.style.display = clean === 'bank' ? 'block' : 'none';
+
+    const tabUpi = document.getElementById('tabPayoutUpi');
+    const tabBank = document.getElementById('tabPayoutBank');
+    if (tabUpi) {
+        tabUpi.style.background = clean === 'upi' ? '#ecfdf5' : '#fff';
+        tabUpi.style.borderColor = clean === 'upi' ? '#10b981' : '#e2e8f0';
+        tabUpi.style.color = clean === 'upi' ? '#065f46' : '#475569';
+    }
+    if (tabBank) {
+        tabBank.style.background = clean === 'bank' ? '#ecfdf5' : '#fff';
+        tabBank.style.borderColor = clean === 'bank' ? '#10b981' : '#e2e8f0';
+        tabBank.style.color = clean === 'bank' ? '#065f46' : '#475569';
+    }
+}
+
+async function saveRefundPayout() {
+    const btn = document.getElementById('btnSaveRefundPayout');
+    const errEl = document.getElementById('refundPayoutError');
+    const method = document.getElementById('refundPayoutMethodInput')?.value || 'upi';
+    if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+
+    const body = {
+        refund_payout_method: method,
+        refund_upi_id: document.getElementById('refundUpiIdInput')?.value?.trim() || null,
+        refund_bank_account_name: document.getElementById('refundBankHolderInput')?.value?.trim() || null,
+        refund_bank_name: document.getElementById('refundBankNameInput')?.value?.trim() || null,
+        refund_bank_ifsc: document.getElementById('refundBankIfscInput')?.value?.trim()?.toUpperCase() || null,
+        refund_bank_account_number: document.getElementById('refundBankAcctInput')?.value?.replace(/\s+/g, '') || null,
+    };
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+    try {
+        const res = await fetch('{{ route("personal-info.refund-payout.update") }}', {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': _csrf,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+            if (errEl) {
+                errEl.textContent = firstErr || data.message || 'Please check your payout details.';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+        closeRefundPayoutModal();
+        if (typeof nbToast === 'function') nbToast(data.message || 'Refund payout details saved.', 'success');
+        setTimeout(() => window.location.reload(), 700);
+    } catch (_) {
+        if (errEl) {
+            errEl.textContent = 'Network error while saving payout details.';
+            errEl.style.display = 'block';
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '💾 Save Payout Details'; }
     }
 }
 function saveProfile(){

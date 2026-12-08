@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Models\CheckoutIntent;
 use App\Models\Payment;
+use App\Services\Checkout\OrderPlacementService;
 use App\Services\Payments\RazorpayPaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,7 +13,7 @@ use Illuminate\Support\Facades\Log;
 
 class RazorpayWebhookController extends Controller
 {
-    public function handle(Request $request, RazorpayPaymentService $razorpay): JsonResponse
+    public function handle(Request $request, RazorpayPaymentService $razorpay, OrderPlacementService $placement): JsonResponse
     {
         $rawBody = $request->getContent();
         $signature = $request->header('x-razorpay-signature');
@@ -34,6 +36,33 @@ class RazorpayWebhookController extends Controller
             $paymentEntity = data_get($payload, 'payload.payment.entity');
             $orderEntity = data_get($payload, 'payload.order.entity');
             $razorpayPaymentId = data_get($paymentEntity, 'id');
+
+            if ($razorpayOrderId && ($intent = CheckoutIntent::where('razorpay_order_id', $razorpayOrderId)->first())) {
+                $expectedAmount = (int) round((float) $intent->amount * 100);
+                $paymentMatches = $event === 'payment.captured'
+                    && is_array($paymentEntity)
+                    && ($paymentEntity['order_id'] ?? null) === $intent->razorpay_order_id
+                    && ($paymentEntity['status'] ?? null) === 'captured'
+                    && ($paymentEntity['captured'] ?? false) === true
+                    && strtoupper((string) ($paymentEntity['currency'] ?? '')) === 'INR'
+                    && (int) ($paymentEntity['amount'] ?? -1) === $expectedAmount;
+                $orderMatches = $event === 'order.paid'
+                    && is_array($orderEntity)
+                    && ($orderEntity['id'] ?? null) === $intent->razorpay_order_id
+                    && ($orderEntity['status'] ?? null) === 'paid'
+                    && strtoupper((string) ($orderEntity['currency'] ?? '')) === 'INR'
+                    && (int) ($orderEntity['amount_paid'] ?? -1) === $expectedAmount;
+
+                if ($paymentMatches || $orderMatches) {
+                    $razorpay->confirmVerifiedIntent($intent, [
+                        'razorpay_order_id' => $razorpayOrderId,
+                        'razorpay_payment_id' => $razorpayPaymentId,
+                    ], $placement);
+                }
+
+                return response()->json(['ok' => true]);
+            }
+
             $payment = $razorpayOrderId
                 ? Payment::where('provider', 'razorpay')->where('gateway_order_id', $razorpayOrderId)->first()
                 : null;

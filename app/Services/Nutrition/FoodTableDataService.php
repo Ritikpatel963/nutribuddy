@@ -4,10 +4,12 @@ namespace App\Services\Nutrition;
 
 use App\Models\Food;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class FoodTableDataService
 {
+    public const FILTER_OPTIONS_CACHE_KEY = 'nutrition.food_filter_options';
     /** @return array<string, mixed> */
     public function response(Request $request): array
     {
@@ -49,10 +51,11 @@ class FoodTableDataService
         $columnIndex = (int) $request->input('order.0.column', 2);
         $orderColumn = $columns[$columnIndex] ?? 'dish_name';
         $direction = $request->input('order.0.dir') === 'desc' ? 'desc' : 'asc';
-        $start = (int) $request->input('start', 0);
+        $start = max(0, (int) $request->input('start', 0));
+        $length = min(100, max(1, (int) $request->input('length', 10)));
         $foods = $query->select(array_merge(array_values($columns), ['id']))
             ->offset($start)
-            ->limit((int) $request->input('length', 10))
+            ->limit($length)
             ->orderBy($orderColumn, $direction)
             ->orderBy('id')
             ->get();
@@ -83,11 +86,18 @@ class FoodTableDataService
     /** @return array<string, list<string>> */
     public function filterOptions(): array
     {
-        return collect(['food_group', 'slot', 'diet_type', 'is_veg', 'region'])
-            ->mapWithKeys(fn (string $column) => [
-                $column => Food::query()->whereNotNull($column)->where($column, '<>', '')
-                    ->distinct()->orderBy($column)->pluck($column)->all(),
-            ])->all();
+        return Cache::remember(self::FILTER_OPTIONS_CACHE_KEY, 600, function (): array {
+            return collect(['food_group', 'slot', 'diet_type', 'is_veg', 'region'])
+                ->mapWithKeys(fn (string $column) => [
+                    $column => Food::query()->whereNotNull($column)->where($column, '<>', '')
+                        ->distinct()->orderBy($column)->pluck($column)->all(),
+                ])->all();
+        });
+    }
+
+    public function clearFilterOptionsCache(): void
+    {
+        Cache::forget(self::FILTER_OPTIONS_CACHE_KEY);
     }
 
     public function isReferencedByNutritionHistory(int $foodId): bool

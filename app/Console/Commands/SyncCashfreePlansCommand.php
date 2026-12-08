@@ -2,34 +2,43 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Product;
 use App\Models\SubscriptionPlan;
+use App\Services\Nutrition\DietPaymentService;
 use App\Services\Payments\CashfreeSubscriptionService;
 use Illuminate\Console\Command;
 use Throwable;
 
 class SyncCashfreePlansCommand extends Command
 {
-    protected $signature = 'cashfree:sync-plans {--dump} {--status=} {--confirm=}';
+    protected $signature = 'cashfree:sync-plans {--dump} {--status=} {--confirm=} {--products : Sync all active product & storewide-mapped Cashfree plans}';
+
     protected $description = 'Sync subscription plans from NutriBuddy database to Cashfree Subscriptions API';
 
     public function handle(CashfreeSubscriptionService $cashfree): int
     {
+        if ($this->option('products')) {
+            return $this->syncProductPlans($cashfree);
+        }
         if ($dietSubId = $this->option('confirm')) {
-            $dietPaymentService = app(\App\Services\Nutrition\DietPaymentService::class);
+            $dietPaymentService = app(DietPaymentService::class);
             $res = $dietPaymentService->confirmCashfreeReturn(null, $dietSubId);
             $this->line(json_encode($res, JSON_PRETTY_PRINT));
+
             return self::SUCCESS;
         }
 
         if ($subId = $this->option('status')) {
             $sub = $cashfree->getSubscription($subId);
             $this->line(json_encode($sub, JSON_PRETTY_PRINT));
+
             return self::SUCCESS;
         }
 
         if ($this->option('dump')) {
             $plan = $cashfree->getPlan('plus_monthly');
             $this->line(json_encode($plan, JSON_PRETTY_PRINT));
+
             return self::SUCCESS;
         }
 
@@ -41,6 +50,7 @@ class SyncCashfreePlansCommand extends Command
 
         if ($plans->isEmpty()) {
             $this->warn('No paid active plans found in subscription_plans.');
+
             return self::SUCCESS;
         }
 
@@ -75,8 +85,8 @@ class SyncCashfreePlansCommand extends Command
                     continue;
                 }
 
-                $planId = strtolower($plan->slug . '_' . $cycleKey . '_' . (int) $amount);
-                $planName = ucwords(str_replace('_', ' ', $plan->slug . ' ' . $cycleKey . ' ' . (int) $amount));
+                $planId = strtolower($plan->slug.'_'.$cycleKey.'_'.(int) $amount);
+                $planName = ucwords(str_replace('_', ' ', $plan->slug.' '.$cycleKey.' '.(int) $amount));
 
                 $this->line("Checking plan: <comment>{$planId}</comment> (₹{$amount})...");
 
@@ -89,7 +99,7 @@ class SyncCashfreePlansCommand extends Command
                         $existing = null;
                     }
 
-                    if ($existing && !empty($existing['plan_id'])) {
+                    if ($existing && ! empty($existing['plan_id'])) {
                         $this->info("Plan [{$planId}] already exists on Cashfree.");
                     } else {
                         $payload = [
@@ -120,12 +130,39 @@ class SyncCashfreePlansCommand extends Command
                     }
 
                 } catch (Throwable $e) {
-                    $this->error("Failed to sync [{$planId}]: " . $e->getMessage());
+                    $this->error("Failed to sync [{$planId}]: ".$e->getMessage());
                 }
             }
         }
 
         $this->info('Cashfree plans synchronization completed.');
+
         return self::SUCCESS;
+    }
+
+    private function syncProductPlans(CashfreeSubscriptionService $cashfree): int
+    {
+        $this->info('Syncing product & combo Cashfree subscription plans...');
+        $totalSynced = 0;
+        $totalFailed = 0;
+
+        Product::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->chunkById(50, function ($products) use ($cashfree, &$totalSynced, &$totalFailed): void {
+                foreach ($products as $product) {
+                    $result = $cashfree->syncAllPlansForProduct($product);
+                    $totalSynced += $result['synced'];
+                    $totalFailed += $result['failed'];
+
+                    if (! empty($result['errors'])) {
+                        $this->warn("Product #{$product->id} ({$product->name}): ".implode(' | ', $result['errors']));
+                    }
+                }
+            });
+
+        $this->info("Product subscription sync finished: {$totalSynced} synced, {$totalFailed} failed.");
+
+        return $totalFailed > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

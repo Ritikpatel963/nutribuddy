@@ -1,13 +1,17 @@
 @extends('layouts.admin')
 
-@php($title = 'Diet Chart Review')
-@php($subTitle = 'Review the child profile, diet plan, and clinical flags')
+@php
+    $title = 'Diet Chart Review';
+    $subTitle = 'Review the child profile, diet plan, and clinical flags';
+@endphp
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/nutrition-leads.css') }}">
 @endpush
 
 @section('content')
+    @include('admin.nutrition.partials.subnav')
+
     <div class="lead-review-toolbar">
         <a class="btn btn-outline-secondary" href="{{ route('admin.nutrition.lead-queue.index') }}">
             <i class="ri-arrow-left-line me-1" aria-hidden="true"></i> Back to diet chart generation
@@ -26,11 +30,17 @@
                     </div>
                 </div>
 
+                @php
+                    $latestConsent = $lead->child
+                        ? app(\App\Services\Nutrition\ParentalConsentService::class)->latestForChild($lead->child)
+                        : null;
+                @endphp
                 <dl class="lead-metrics">
                     <div><dt>Child</dt><dd>{{ $lead->child?->name ?? 'Profile pending' }}</dd></div>
                     <div><dt>Subscription</dt><dd>{{ $lead->subscription?->subscriptionPlan?->name ?? $lead->subscription?->model ?? 'Unavailable' }}</dd></div>
                     <div><dt>Amount paid</dt><dd>₹{{ number_format((float) ($lead->subscription?->amount_paid ?? 0), 2) }}</dd></div>
                     <div><dt>Lead status</dt><dd>{{ ucfirst(str_replace('_', ' ', $lead->status)) }}</dd></div>
+                    <div><dt>Parental consent</dt><dd>{{ $latestConsent ? 'v' . $latestConsent->consent_version . ' · ' . ($latestConsent->consented_at?->format('d M Y, h:i A') ?? 'Recorded') : 'Not recorded' }}</dd></div>
                 </dl>
 
                 @if ($assessment?->professional_review_required || $clinicalFlags->isNotEmpty())
@@ -78,8 +88,10 @@
                         @if ($assessment->answers->isNotEmpty())
                             <dl class="lead-answer-list">
                                 @foreach ($assessment->answers->sortBy(fn ($answer) => $answer->question?->sort_order ?? PHP_INT_MAX) as $answer)
-                                    @php($answerValue = $answer->answer_value)
-                                    @php($answerSortOrder = $answer->question?->sort_order)
+                                    @php
+                                        $answerValue = $answer->answer_value;
+                                        $answerSortOrder = $answer->question?->sort_order;
+                                    @endphp
                                     <div>
                                         <dt>{{ $answer->question?->question ?? 'Question unavailable' }}</dt>
                                         <dd>{{ is_array($answerValue) ? collect($answerValue)->map(fn ($value) => is_scalar($value) ? (string) $value : json_encode($value))->implode(', ') : ($answerSortOrder === 31 && is_string($answerValue) && str_starts_with($answerValue, 'blood_reports/') ? 'File uploaded (see download link)' : ($answerValue ?? 'Not answered')) }}</dd>
@@ -90,7 +102,7 @@
                             <p class="text-secondary mb-0 mt-3">No questionnaire answers were saved.</p>
                         @endif
 
-                        <?php
+                        @php
                             // "View blood report" link (Q31) — look for a stored file path in answers.
                             $bloodQ31 = \App\Models\Nutrition\QuestionnaireQuestion::where('sort_order', 31)->first();
                             $bloodAnswer = $bloodQ31
@@ -98,7 +110,7 @@
                                 : null;
                             $bloodPath = $bloodAnswer?->answer_value;
                             $bloodPath = is_string($bloodPath) && str_starts_with($bloodPath, 'blood_reports/') ? $bloodPath : null;
-                        ?>
+                        @endphp
                         @if ($bloodPath)
                             <div class="mt-3">
                                 <a href="{{ route('admin.nutrition.blood-report.download', $assessment) }}"
@@ -157,12 +169,12 @@
                         @endif
                     </div>
                 @else
-                    <?php
+                    @php
                         $recommendedProductIds = array_map('intval', $dietPlan->plan_data['supplement_product_ids'] ?? []);
                         $recommendedDetails    = is_array($dietPlan->plan_data['supplement_recommendations'] ?? null)
                             ? $dietPlan->plan_data['supplement_recommendations']
                             : [];
-                    ?>
+                    @endphp
                     <details class="recommended-products" @if(!empty($recommendedProductIds)) open @endif>
                         <summary class="recommended-products-summary">
                             <span class="recommended-products-icon" aria-hidden="true"><i class="ri-capsule-line"></i></span>
@@ -189,7 +201,7 @@
 
                                 <div class="product-picker-grid" id="supplementProductGrid">
                                     @forelse ($products as $product)
-                                        <?php
+                                        @php
                                             $isSelected    = in_array((int) $product->id, $recommendedProductIds, true);
                                             $savedDetail   = $recommendedDetails[$product->id] ?? ($recommendedDetails[(string) $product->id] ?? []);
                                             $flavours      = $product->availableFlavours();
@@ -197,7 +209,7 @@
                                             $customDosage  = old("supplement_recommendations.{$product->id}.dosage", $savedDetail['dosage'] ?? $product->dosage ?? '');
                                             $customRoutine = old("supplement_recommendations.{$product->id}.routine", $savedDetail['routine'] ?? $product->routine ?? '');
                                             $customNote    = old("supplement_recommendations.{$product->id}.note", $savedDetail['note'] ?? '');
-                                        ?>
+                                        @endphp
                                         <div class="product-picker-card {{ $isSelected ? 'is-selected' : '' }}" data-product-name="{{ strtolower($product->name) }}">
                                             <label class="product-picker-main">
                                                 <input type="checkbox"
@@ -269,12 +281,51 @@
                         var grid = document.getElementById('supplementProductGrid');
                         var search = document.getElementById('supplementProductSearch');
                         var countEl = document.getElementById('recommendedProductsCount');
+                        var searchUrl = @json(route('admin.nutrition.lead-queue.products-search'));
+                        var loadedIds = new Set(Array.from(document.querySelectorAll('.product-picker-check')).map(function (cb) { return String(cb.value); }));
+                        var fetchTimer = null;
                         if (!grid) return;
 
                         function syncCount() {
                             if (!countEl) return;
                             var checked = grid.querySelectorAll('.product-picker-check:checked').length;
                             countEl.textContent = checked + ' selected';
+                        }
+
+                        function buildCard(product) {
+                            var card = document.createElement('div');
+                            card.className = 'product-picker-card';
+                            card.dataset.productName = (product.name || '').toLowerCase();
+                            var flavours = Array.isArray(product.flavours) ? product.flavours : [];
+                            var flavourControl = flavours.length > 1
+                                ? '<select class="form-select form-select-sm" name="supplement_recommendations[' + product.id + '][flavour]"><option value="">Select flavour</option>' +
+                                  flavours.map(function (fl) { return '<option value="' + String(fl).replace(/"/g, '&quot;') + '">' + fl + '</option>'; }).join('') + '</select>'
+                                : '<input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][flavour]" value="' + (flavours[0] || '') + '" placeholder="e.g. Red Grape / Mango">';
+
+                            card.innerHTML =
+                                '<label class="product-picker-main">' +
+                                    '<input type="checkbox" class="product-picker-check" name="supplement_product_ids[]" value="' + product.id + '">' +
+                                    '<span class="product-picker-info">' +
+                                        '<span class="product-picker-name"></span>' +
+                                        '<span class="product-picker-meta"></span>' +
+                                    '</span>' +
+                                '</label>' +
+                                '<div class="product-override-fields">' +
+                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Flavour</label>' + flavourControl + '</div>' +
+                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Dosage</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][dosage]" value="' + (product.dosage || '') + '" placeholder="e.g. 1 Gummy daily"></div>' +
+                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Timing</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][routine]" value="' + (product.routine || '') + '" placeholder="e.g. Morning after breakfast"></div>' +
+                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Nutrition Note</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][note]" value="" placeholder="e.g. Supports immunity &amp; iron"></div>' +
+                                '</div>';
+                            card.querySelector('.product-picker-name').textContent = product.name || '';
+                            card.querySelector('.product-picker-meta').textContent = (flavours.length ? 'Flavour: ' + flavours.join(', ') : 'Active product') + (product.dosage ? ' · ' + product.dosage : '');
+                            return card;
+                        }
+
+                        function filterCards(q) {
+                            grid.querySelectorAll('.product-picker-card').forEach(function (card) {
+                                var name = card.dataset.productName || '';
+                                card.style.display = (!q || name.indexOf(q) !== -1) ? '' : 'none';
+                            });
                         }
 
                         grid.addEventListener('change', function (e) {
@@ -288,32 +339,74 @@
                         if (search) {
                             search.addEventListener('input', function () {
                                 var q = search.value.trim().toLowerCase();
-                                grid.querySelectorAll('.product-picker-card').forEach(function (card) {
-                                    var name = card.dataset.productName || '';
-                                    card.style.display = (!q || name.indexOf(q) !== -1) ? '' : 'none';
-                                });
+                                filterCards(q);
+                                @if (($totalActiveProducts ?? 0) > $products->count())
+                                    clearTimeout(fetchTimer);
+                                    if (q.length >= 2) {
+                                        fetchTimer = setTimeout(function () {
+                                            fetch(searchUrl + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+                                                .then(function (r) { return r.json(); })
+                                                .then(function (payload) {
+                                                    (payload.data || []).forEach(function (item) {
+                                                        if (!loadedIds.has(String(item.id))) {
+                                                            loadedIds.add(String(item.id));
+                                                            grid.appendChild(buildCard(item));
+                                                        }
+                                                    });
+                                                    filterCards(search.value.trim().toLowerCase());
+                                                })
+                                                .catch(function () {});
+                                        }, 250);
+                                    }
+                                @endif
                             });
                         }
                     })();
                     </script>
 
-                    <form method="POST" action="{{ route('admin.nutrition.lead-queue.update', [$lead, $dietPlan]) }}">
+                    <form method="POST" action="{{ route('admin.nutrition.lead-queue.update', [$lead, $dietPlan]) }}" id="leadMealPlanForm">
                         @csrf
                         @method('PATCH')
+                        <input type="hidden" name="week" value="{{ $currentWeek ?? 1 }}">
                         @if ($hasUnavailableMeals)
                             <div class="alert alert-warning mt-4 mb-0">Some meal slots have no eligible food choices. Update the food catalog or diet rules before saving or approving this chart.</div>
                         @endif
-                        <div class="day-plan-list">
-                            @forelse ($mealsByDay as $day => $meals)
+
+                        @if (($totalWeeks ?? 1) > 1)
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-4 mb-3 p-3 rounded-3 border bg-light">
+                                <div class="small text-secondary">
+                                    Showing <strong>Week {{ $currentWeek }}</strong> of <strong>{{ $totalWeeks }}</strong>
+                                    ({{ $weekMealsByDay->count() }} of {{ $totalDays }} days)
+                                </div>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @for ($w = 1; $w <= $totalWeeks; $w++)
+                                        <a href="{{ route('admin.nutrition.lead-queue.show', ['lead' => $lead, 'week' => $w]) }}"
+                                           class="btn btn-sm {{ $w === $currentWeek ? 'btn-primary' : 'btn-outline-secondary' }}">
+                                            Week {{ $w }}
+                                        </a>
+                                    @endfor
+                                </div>
+                            </div>
+                        @endif
+
+                        <div class="day-plan-list" id="leadDayPlanList">
+                            @forelse ($weekMealsByDay as $day => $meals)
                                 <details class="day-plan" @if ($loop->first) open @endif>
                                     <summary>
-                                        <span class="day-number">{{ str_pad($loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
+                                        <span class="day-number">{{ str_pad((($currentWeek - 1) * 7) + $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
                                         <span class="day-plan-title"><strong>{{ $day }}</strong><small>{{ $meals->count() }} eating occasions</small></span>
                                         <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
                                     </summary>
                                     <div class="day-meals">
                                         @foreach ($meals as $meal)
-                                            @php($eligibleFoods = $foodsByMeal->get($meal->id, collect()))
+                                            @php
+                                                $slotChoices = $slotFoodOptions[$meal->meal_slot] ?? [];
+                                                $currentItem = $meal->items->first();
+                                                $currentFoodId = (int) ($currentItem?->food_id ?? 0);
+                                                $currentFoodName = $currentItem?->food?->dish_name
+                                                    ?? collect($slotChoices)->firstWhere('id', $currentFoodId)['name']
+                                                    ?? ($slotChoices[0]['name'] ?? 'Select dish');
+                                            @endphp
                                             <div class="meal-editor">
                                                 <div class="meal-slot">
                                                     <span class="meal-slot-icon" aria-hidden="true"><i class="ri-restaurant-2-line"></i></span>
@@ -321,12 +414,15 @@
                                                 </div>
                                                 <label class="meal-select">
                                                     <span>Suggested dish</span>
-                                                    <select class="form-select" name="foods[{{ $meal->id }}]" @disabled($eligibleFoods->isEmpty())>
-                                                        @foreach ($eligibleFoods as $food)
-                                                            <option value="{{ $food->id }}" @selected((int) $meal->items->first()?->food_id === (int) $food->id)>{{ $food->dish_name }}</option>
-                                                        @endforeach
-                                                        @if ($eligibleFoods->isEmpty())
+                                                    <select class="form-select js-lazy-food-select"
+                                                            name="foods[{{ $meal->id }}]"
+                                                            data-slot="{{ $meal->meal_slot }}"
+                                                            data-selected-id="{{ $currentFoodId }}"
+                                                            @disabled(empty($slotChoices))>
+                                                        @if (empty($slotChoices))
                                                             <option value="">No eligible foods for this meal slot</option>
+                                                        @else
+                                                            <option value="{{ $currentFoodId }}" selected>{{ $currentFoodName }}</option>
                                                         @endif
                                                     </select>
                                                 </label>
@@ -338,8 +434,43 @@
                                 <div class="alert alert-warning">This chart has no meal entries yet.</div>
                             @endforelse
                         </div>
-                        @if ($mealsByDay->isNotEmpty())
-                            <button class="btn btn-outline-primary mt-4" type="submit" @disabled($hasUnavailableMeals)><i class="ri-save-line me-1" aria-hidden="true"></i> Save chart changes</button>
+                        <script>
+                        (function () {
+                            var slotOptionsMap = @json($slotFoodOptions ?? []);
+                            var container = document.getElementById('leadDayPlanList');
+                            if (!container) return;
+
+                            function hydrateSelect(selectEl) {
+                                if (!selectEl || selectEl.dataset.hydrated === '1') return;
+                                var slot = selectEl.dataset.slot || '';
+                                var options = slotOptionsMap[slot] || [];
+                                if (!options.length) return;
+
+                                var currentValue = String(selectEl.value || selectEl.dataset.selectedId || '');
+                                var frag = document.createDocumentFragment();
+                                options.forEach(function (item) {
+                                    var opt = document.createElement('option');
+                                    opt.value = item.id;
+                                    opt.textContent = item.name;
+                                    if (String(item.id) === currentValue) {
+                                        opt.selected = true;
+                                    }
+                                    frag.appendChild(opt);
+                                });
+                                selectEl.replaceChildren(frag);
+                                selectEl.dataset.hydrated = '1';
+                            }
+
+                            ['focusin', 'pointerdown', 'mousedown'].forEach(function (evtName) {
+                                container.addEventListener(evtName, function (e) {
+                                    var selectEl = e.target.closest('.js-lazy-food-select');
+                                    if (selectEl) hydrateSelect(selectEl);
+                                });
+                            });
+                        })();
+                        </script>
+                        @if ($weekMealsByDay->isNotEmpty())
+                            <button class="btn btn-outline-primary mt-4" type="submit" @disabled($hasUnavailableMeals)><i class="ri-save-line me-1" aria-hidden="true"></i> Save Week {{ $currentWeek ?? 1 }} Changes</button>
                         @endif
                     </form>
 

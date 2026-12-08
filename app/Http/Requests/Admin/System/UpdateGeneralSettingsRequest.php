@@ -44,6 +44,10 @@ class UpdateGeneralSettingsRequest extends FormRequest
             'store_state' => ['nullable', 'string', 'max:100'],
             'invoice_prefix' => ['nullable', 'string', 'max:11', 'regex:/^[A-Z0-9\/-]*$/'],
             'invoice_next_number' => ['nullable', 'integer', 'min:1', 'max:99999999'],
+            'default_tax_rate_id' => ['nullable', 'integer', 'exists:tax_rates,id'],
+            'custom_head_css' => ['nullable', 'string', 'max:50000'],
+            'custom_head_scripts' => ['nullable', 'string', 'max:50000'],
+            'custom_body_scripts' => ['nullable', 'string', 'max:50000'],
         ];
     }
 }

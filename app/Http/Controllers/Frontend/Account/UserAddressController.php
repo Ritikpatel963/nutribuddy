@@ -44,6 +44,8 @@ class UserAddressController extends Controller
 
         $validated = $request->validated();
         $address->update($validated);
+        $request->user()?->syncNameFromInput($address->full_name);
+        $request->user()?->syncEmailIfEmpty($address->email);
 
         return response()->json(['message' => 'Address updated.']);
     }
@@ -66,6 +68,9 @@ class UserAddressController extends Controller
             ],
             $validated
         );
+
+        $request->user()?->syncNameFromInput($address->full_name);
+        $request->user()?->syncEmailIfEmpty($address->email);
 
         return response()->json(['data' => $address], $address->wasRecentlyCreated ? 201 : 200);
     }

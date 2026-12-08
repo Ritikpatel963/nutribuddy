@@ -27,6 +27,7 @@ SCRIPT;
 @endphp
 
 @section('content')
+    @include('admin.nutrition.partials.subnav')
 
     <div class="row gy-4 mb-24">
         <!-- Total Plans -->
@@ -106,12 +107,15 @@ SCRIPT;
         </div>
         <div class="card-body p-24">
             <div class="table-responsive">
-                <table class="table bordered-table mb-0" id="dataTable" data-page-length='10'>
+                <table class="table bordered-table mb-0 align-middle">
                     <thead>
                         <tr>
                             <th>ID</th>
-                            <th>Name</th>
-                            <th>Base Price</th>
+                            <th>Plan Name</th>
+                            <th>Monthly</th>
+                            <th>Quarterly</th>
+                            <th>Annual</th>
+                            <th>Enrollments</th>
                             <th>Status</th>
                             <th class="text-end">Actions</th>
                         </tr>
@@ -119,9 +123,15 @@ SCRIPT;
                     <tbody>
                         @foreach ($plans as $plan)
                             <tr>
-                                <td><span class="text-sm text-secondary-light">{{ $plan->id }}</span></td>
-                                <td><span class="text-md fw-semibold text-dark">{{ $plan->name }}</span></td>
-                                <td><span class="text-md text-dark">₹{{ number_format($plan->price, 2) }}</span></td>
+                                <td><span class="text-sm text-secondary-light">#{{ $plan->id }}</span></td>
+                                <td>
+                                    <div class="text-md fw-semibold text-dark">{{ $plan->name }}</div>
+                                    <small class="text-secondary-light"><code>{{ $plan->slug }}</code></small>
+                                </td>
+                                <td><span class="fw-medium text-dark">{{ $plan->monthly_price !== null ? '₹'.number_format((float) $plan->monthly_price, 2) : ($plan->price > 0 ? '₹'.number_format((float) $plan->price, 2) : 'Free') }}</span></td>
+                                <td><span class="text-secondary-light">{{ $plan->quarterly_price !== null ? '₹'.number_format((float) $plan->quarterly_price, 2) : '—' }}</span></td>
+                                <td><span class="text-secondary-light">{{ $plan->annual_price !== null ? '₹'.number_format((float) $plan->annual_price, 2) : '—' }}</span></td>
+                                <td><span class="badge bg-info-focus text-info-main">{{ number_format((int) ($plan->diet_subscriptions_count ?? 0)) }}</span></td>
                                 <td>
                                     <div class="d-flex flex-column gap-1">
                                         @if($plan->is_active)

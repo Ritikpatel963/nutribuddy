@@ -43,6 +43,68 @@ class PricingService
         return $normalize($shippingState) === $normalize($storeState);
     }
 
+    public static function defaultTaxRate(): ?TaxRate
+    {
+        $rawId = Setting::get('default_tax_rate_id', '');
+        $taxRateId = is_numeric($rawId) ? (int) $rawId : 0;
+        if ($taxRateId <= 0) {
+            return null;
+        }
+
+        return TaxRate::where('id', $taxRateId)
+            ->where('is_active', true)
+            ->first();
+    }
+
+    /**
+     * Resolves product tax rate and whether catalog price already includes GST.
+     *
+     * Products without a selected TaxRate fall back to Storewide Default GST Rate
+     * in GST-Inclusive mode so prices stay unchanged while invoices extract GST cleanly.
+     *
+     * @return array{
+     *   tax_rate: ?TaxRate,
+     *   tax_percent: float,
+     *   tax_code: ?string,
+     *   show_in_checkout: bool,
+     *   is_price_inclusive: bool
+     * }
+     */
+    public static function resolveProductTaxProfile(Product $product): array
+    {
+        $product->loadMissing('taxRate');
+        $taxRate = $product->taxRate;
+
+        if ($taxRate && ($taxRate->is_active ?? true)) {
+            return [
+                'tax_rate' => $taxRate,
+                'tax_percent' => max(0.0, (float) $taxRate->rate),
+                'tax_code' => $taxRate->code,
+                'show_in_checkout' => (bool) ($taxRate->show_in_checkout ?? true),
+                'is_price_inclusive' => false,
+            ];
+        }
+
+        $defaultRate = self::defaultTaxRate();
+        if ($defaultRate && (float) $defaultRate->rate > 0) {
+            return [
+                'tax_rate' => $defaultRate,
+                'tax_percent' => max(0.0, (float) $defaultRate->rate),
+                'tax_code' => $defaultRate->code,
+                'show_in_checkout' => false,
+                'is_price_inclusive' => true,
+            ];
+        }
+
+        return [
+            'tax_rate' => null,
+            'tax_percent' => 0.0,
+            'tax_code' => null,
+            'show_in_checkout' => true,
+            'is_price_inclusive' => true,
+        ];
+    }
+
     public function calculate(
         Collection $cartItems,
         ?Coupon $coupon = null,
@@ -50,10 +112,10 @@ class PricingService
         ?string $shippingState = null
     ): array {
         $subtotal = 0.0;
-        $taxTotal = 0.0;
+        $preDiscountTaxTotal = 0.0;
+        $preDiscountGrossTotal = 0.0;
         $shippingTotal = 0.0;
         $lineItems = [];
-        $totalCoinsEarned = 0;
         $maxCartDiscountAllowed = 0.0;
         $hasBottomPriceFloor = false;
 
@@ -62,7 +124,6 @@ class PricingService
 
         // Variables for what the user sees in the checkout breakdown
         $displaySubtotal = 0.0;
-        $hiddenTaxOnSubtotal = 0.0;
         $shownTaxOnSubtotal = 0.0;
 
         foreach ($cartItems as $cartItem) {
@@ -74,17 +135,40 @@ class PricingService
             $variant = $cartItem->productVariant;
             $quantity = (int) $cartItem->quantity;
             $unitPrice = (float) ($variant?->price ?? $product->base_price);
-            $lineSubTotal = $unitPrice * $quantity;
+            $lineCatalogTotal = $unitPrice * $quantity;
 
-            /** @var TaxRate|null $taxRate */
-            $taxRate = $product->taxRate;
-            $taxPercent = (float) ($taxRate?->rate ?? 0);
-            $showGstInCheckout = (bool) ($taxRate?->show_in_checkout ?? true);
+            $taxProfile = self::resolveProductTaxProfile($product);
+            $taxPercent = $taxProfile['tax_percent'];
+            $showGstInCheckout = $taxProfile['show_in_checkout'];
+            $isPriceInclusive = $taxProfile['is_price_inclusive'];
 
-            // Storefront prices are tax-exclusive, so apply GST ON TOP of the price.
-            $lineTax = $taxPercent > 0
-                ? ($lineSubTotal * $taxPercent) / 100
-                : 0.0;
+            if ($isPriceInclusive) {
+                // Price already includes GST (e.g. unmapped product using Storewide Default GST Rate).
+                $linePayableInclGst = $lineCatalogTotal;
+                $lineTax = $taxPercent > 0
+                    ? ($lineCatalogTotal - ($lineCatalogTotal / (1 + ($taxPercent / 100))))
+                    : 0.0;
+                $lineSubTotal = $lineCatalogTotal - $lineTax;
+                $displaySubtotal += $lineCatalogTotal;
+                $displayUnitPrice = $unitPrice;
+            } else {
+                // Explicit TaxRate: catalog price is Ex-GST.
+                $lineSubTotal = $lineCatalogTotal;
+                $lineTax = $taxPercent > 0
+                    ? ($lineSubTotal * $taxPercent) / 100
+                    : 0.0;
+                $linePayableInclGst = $lineSubTotal + $lineTax;
+
+                if ($showGstInCheckout) {
+                    $displaySubtotal += $lineSubTotal;
+                    $shownTaxOnSubtotal += $lineTax;
+                    $displayUnitPrice = $unitPrice;
+                } else {
+                    $displaySubtotal += ($lineSubTotal + $lineTax);
+                    $displayUnitPrice = $unitPrice + ($unitPrice * $taxPercent) / 100;
+                }
+            }
+
             $lineShipping = ((float) ($product->shipping_price ?? 0)) * $quantity;
 
             if ($isInterstate) {
@@ -92,66 +176,64 @@ class PricingService
                 $lineSgst = 0.0;
                 $lineIgst = $lineTax;
             } else {
-                $lineCgst = $taxPercent > 0 ? ($lineSubTotal * ($taxPercent / 2)) / 100 : 0.0;
-                $lineSgst = $lineTax - $lineCgst;
+                $lineCgst = round($lineTax / 2, 2);
+                $lineSgst = round($lineTax - $lineCgst, 2);
                 $lineIgst = 0.0;
             }
 
             // R1: coins earned for this line (informational). The order total is computed once, after the loop.
             $lineCoinsReward = CoinRewardCalculator::forAmount($lineSubTotal);
 
-            // Update actual totals
+            // Update actual pre-discount totals
             $subtotal += $lineSubTotal;
-            $taxTotal += $lineTax;
+            $preDiscountTaxTotal += $lineTax;
+            $preDiscountGrossTotal += $linePayableInclGst;
             $shippingTotal += $lineShipping;
 
             // Enforce post-GST product/variant bottom price floor when configured.
-            $linePayableInclGst = $lineSubTotal + $lineTax;
             $bottomUnit = $product->effectiveBottomPrice($variant);
             if ($bottomUnit !== null) {
                 $hasBottomPriceFloor = true;
                 $lineFloor = min($linePayableInclGst, max(0.0, $bottomUnit) * $quantity);
-                $maxCartDiscountAllowed += max(0.0, $linePayableInclGst - $lineFloor);
+                $lineDiscountRoom = max(0.0, $linePayableInclGst - $lineFloor);
             } else {
-                $maxCartDiscountAllowed += $linePayableInclGst;
+                $lineFloor = 0.0;
+                $lineDiscountRoom = $linePayableInclGst;
             }
-
-            // Update display components
-            if ($showGstInCheckout) {
-                $displaySubtotal += $lineSubTotal;
-                $shownTaxOnSubtotal += $lineTax;
-            } else {
-                // If hidden, add the tax directly into the subtotal (MRP) shown to the user
-                $displaySubtotal += ($lineSubTotal + $lineTax);
-                $hiddenTaxOnSubtotal += $lineTax;
-            }
-
-            // For itemized display
-            $displayUnitPrice = $showGstInCheckout ? $unitPrice : ($unitPrice + ($unitPrice * $taxPercent) / 100);
+            $maxCartDiscountAllowed += $lineDiscountRoom;
 
             $lineItems[] = [
                 'cart_item' => $cartItem,
                 'quantity' => $quantity,
-                'unit_price' => round($unitPrice, 0),
+                'unit_price' => round($lineSubTotal / max(1, $quantity), 2),
+                'catalog_unit_price' => round($unitPrice, 2),
                 'display_unit_price' => round($displayUnitPrice, 0),
                 'display_line_total' => round($displayUnitPrice * $quantity, 0),
+                'gross_payable' => round($linePayableInclGst, 2),
+                'pre_discount_taxable' => round($lineSubTotal, 2),
+                'pre_discount_tax' => round($lineTax, 2),
+                'line_floor' => round($lineFloor, 2),
+                'discount_room' => round($lineDiscountRoom, 2),
+                'discount_amount' => 0.0,
+                'net_taxable_value' => round($lineSubTotal, 2),
+                'net_line_total' => round($linePayableInclGst, 2),
                 'tax_percent' => round($taxPercent, 2),
                 'cgst_rate' => $isInterstate ? 0.0 : round($taxPercent / 2, 2),
                 'sgst_rate' => $isInterstate ? 0.0 : round($taxPercent / 2, 2),
                 'igst_rate' => $isInterstate ? round($taxPercent, 2) : 0.0,
-                'tax_code' => $taxRate?->code,
-                'tax_amount' => round($lineTax, 0),
-                'cgst_amount' => round($lineCgst, 0),
-                'sgst_amount' => round($lineSgst, 0),
-                'igst_amount' => round($lineIgst, 0),
+                'tax_code' => $taxProfile['tax_code'],
+                'tax_amount' => round($lineTax, 2),
+                'cgst_amount' => round($lineCgst, 2),
+                'sgst_amount' => round($lineSgst, 2),
+                'igst_amount' => round($lineIgst, 2),
                 'show_gst_in_checkout' => $showGstInCheckout,
+                'is_inclusive_tax' => $isPriceInclusive || ! $showGstInCheckout,
                 'shipping_amount' => round($lineShipping, 0),
                 'coins_earned' => $lineCoinsReward,
             ];
         }
 
-        // R1: coins earned = master % of the cart product total BEFORE coupon, coin and Rs 20 discounts.
-        // Shipping, GST and the COD fee are not part of the base.
+        // R1: coins earned = master % of the cart product total BEFORE coupon, coin and online-switch discounts.
         $totalCoinsEarned = CoinRewardCalculator::forAmount(round($subtotal, 2));
 
         // ══ COIN REDEMPTION LOGIC (R11: coins are applied FIRST) ══
@@ -164,9 +246,9 @@ class PricingService
         $coinToCashRate = max(1, (int) Setting::get('loyalty_conversion_rate', 10));
         $isLoyaltyEnabled = (bool) Setting::get('loyalty_enabled', 1);
 
-        // Max coins that can be redeemed: admin % of the order (products + tax), never above that amount.
-        $maxAllowedCoinDiscount = (($subtotal + $taxTotal) * $discountPercent) / 100;
-        $maxRedeemableCoins = (int) floor(max(0, min($maxAllowedCoinDiscount, $subtotal + $taxTotal)) * $coinToCashRate);
+        // Max coins that can be redeemed: admin % of the pre-discount product payable total.
+        $maxAllowedCoinDiscount = ($preDiscountGrossTotal * $discountPercent) / 100;
+        $maxRedeemableCoins = (int) floor(max(0, min($maxAllowedCoinDiscount, $preDiscountGrossTotal)) * $coinToCashRate);
         $adminCoinCap = (int) Setting::get('loyalty_max_redeemable_coins', 0);
         if ($adminCoinCap > 0) {
             $maxRedeemableCoins = min($maxRedeemableCoins, $adminCoinCap);
@@ -190,7 +272,7 @@ class PricingService
         $discountTotal = 0.0;
         if ($coupon) {
             if ($coupon->discount_type === 'percentage') {
-                // Percentage on the FULL displayed cart value (senior's decision), not on what is left after coins.
+                // Percentage on the FULL displayed cart value, not on what is left after coins.
                 $discountTotal = ($displaySubtotal * (float) $coupon->discount_value) / 100;
             } else {
                 // Fixed amount: the full value, limited below to what is left to pay.
@@ -201,9 +283,8 @@ class PricingService
                 $discountTotal = min($discountTotal, (float) $coupon->max_discount_amount);
             }
 
-            // Safety cap: coins + coupon never exceed Subtotal + Tax, so the total cannot go negative
-            // (this only bites when a coupon is larger than what is left after coins).
-            $maxCouponAfterCoins = max(0.0, ($subtotal + $taxTotal) - $coinDiscount);
+            // Safety cap: coins + coupon never exceed pre-discount payable product total.
+            $maxCouponAfterCoins = max(0.0, $preDiscountGrossTotal - $coinDiscount);
             if ($hasBottomPriceFloor) {
                 $floorRemainingAfterCoins = max(0.0, $maxCartDiscountAllowed - $coinDiscount);
                 if ($discountTotal > min($maxCouponAfterCoins, $floorRemainingAfterCoins)) {
@@ -215,17 +296,9 @@ class PricingService
         }
 
         // ══ TOTALS CALCULATION ══
-        // Display Subtotal and Tax are already accumulated correctly based on the `show_in_checkout` flag
         $displayTaxTotal = $shownTaxOnSubtotal;
-
-        // Discount components for display
-        $displayCouponDiscount = $discountTotal;
-        $displayCoinDiscount = $coinDiscount;
-        $displayDiscountTotal = $discountTotal + $coinDiscount;
-
-        // Round components first to ensure no amount mismatch
-        $roundedSubtotal = round($subtotal, 0);
-        $roundedTaxTotal = round($taxTotal, 0);
+        $roundedSubtotal = round($subtotal, 2);
+        $roundedPreDiscountGross = round($preDiscountGrossTotal, 0);
         $roundedShippingTotal = round($shippingTotal, 0);
         $roundedDiscountTotal = round($discountTotal, 0);
         $roundedCoinDiscount = round($coinDiscount, 0);
@@ -240,24 +313,26 @@ class PricingService
                     $coinsRedeemed = (int) floor($roundedCoinDiscount * $coinToCashRate);
                     $roundedDiscountTotal = 0.0;
                 }
-                $displayCouponDiscount = $roundedDiscountTotal;
-                $displayCoinDiscount = $roundedCoinDiscount;
-                $displayDiscountTotal = $roundedDiscountTotal + $roundedCoinDiscount;
             }
         }
+
+        $displayCouponDiscount = $roundedDiscountTotal;
+        $displayCoinDiscount = $roundedCoinDiscount;
+        $displayDiscountTotal = $roundedDiscountTotal + $roundedCoinDiscount;
 
         $remainingBottomPriceDiscountRoom = $hasBottomPriceFloor
             ? max(0.0, $maxCartDiscountAllowed - ($roundedDiscountTotal + $roundedCoinDiscount))
             : null;
 
-        // Calculations for DB / Logic based on rounded values
-        $grandTotal = ($roundedSubtotal + $roundedTaxTotal + $roundedShippingTotal) - $roundedDiscountTotal - $roundedCoinDiscount;
+        $grandTotal = ($roundedPreDiscountGross + $roundedShippingTotal) - $roundedDiscountTotal - $roundedCoinDiscount;
         $grandTotal = max(0, $grandTotal);
 
-        return [
+        $pricing = [
             'line_items' => $lineItems,
             'subtotal' => $roundedSubtotal,
-            'tax_total' => $roundedTaxTotal,
+            'pre_discount_tax_total' => round($preDiscountTaxTotal, 2),
+            'net_taxable_total' => $roundedSubtotal,
+            'tax_total' => round($preDiscountTaxTotal, 2),
             'discount_total' => $roundedDiscountTotal,
             'coin_discount' => $roundedCoinDiscount,
             'coins_redeemed' => $coinsRedeemed,
@@ -265,6 +340,8 @@ class PricingService
             'total_coins_earned' => $totalCoinsEarned,
             'display_subtotal' => round($displaySubtotal, 0),
             'display_tax_total' => round($displayTaxTotal, 0),
+            'included_gst_total' => 0.0,
+            'gst_display_mode' => 'exclusive',
             'display_discount_total' => round($displayDiscountTotal, 0),
             'display_coupon_discount' => round($displayCouponDiscount, 0),
             'display_coin_discount' => round($displayCoinDiscount, 0),
@@ -277,13 +354,148 @@ class PricingService
             'tax_type' => $isInterstate ? 'IGST' : 'CGST+SGST',
             'store_state' => $storeState,
             'shipping_state' => $shippingState,
-            'gst_total' => $roundedTaxTotal,
-            'cgst_total' => $isInterstate ? 0.0 : round($taxTotal / 2, 0),
-            'sgst_total' => $isInterstate ? 0.0 : max(0.0, $roundedTaxTotal - round($taxTotal / 2, 0)),
-            'igst_total' => $isInterstate ? $roundedTaxTotal : 0.0,
+            'gst_total' => round($preDiscountTaxTotal, 2),
+            'cgst_total' => $isInterstate ? 0.0 : round($preDiscountTaxTotal / 2, 2),
+            'sgst_total' => $isInterstate ? 0.0 : round($preDiscountTaxTotal - round($preDiscountTaxTotal / 2, 2), 2),
+            'igst_total' => $isInterstate ? round($preDiscountTaxTotal, 2) : 0.0,
             'shipping_total' => $roundedShippingTotal,
             'grand_total' => $grandTotal,
         ];
+
+        return $this->recomputePostDiscountTaxes($pricing);
+    }
+
+    /**
+     * Recomputes GST on the final customer-payable amount after all discounts
+     * (NB coins, coupons, and prepaid online-switch discount) per Section 15 CGST Act.
+     *
+     * @param  array<string, mixed>  $pricing
+     * @return array<string, mixed>
+     */
+    private function recomputePostDiscountTaxes(array $pricing): array
+    {
+        $lineItems = $pricing['line_items'] ?? [];
+        if ($lineItems === []) {
+            return $pricing;
+        }
+
+        $isInterstate = (bool) ($pricing['is_interstate'] ?? false);
+        $totalOrderDiscount = round(
+            (float) ($pricing['discount_total'] ?? 0)
+            + (float) ($pricing['coin_discount'] ?? 0)
+            + (float) ($pricing['online_switch_discount'] ?? 0),
+            2
+        );
+
+        $totalRoom = 0.0;
+        $totalGross = 0.0;
+        foreach ($lineItems as $li) {
+            $totalRoom += max(0.0, (float) ($li['discount_room'] ?? $li['gross_payable'] ?? 0));
+            $totalGross += max(0.0, (float) ($li['gross_payable'] ?? 0));
+        }
+        $totalOrderDiscount = min($totalOrderDiscount, $totalGross);
+
+        $weightBase = $totalRoom > 0 ? $totalRoom : $totalGross;
+        $allocatedSoFar = 0.0;
+        $lastEligibleIndex = null;
+        foreach ($lineItems as $idx => $li) {
+            $w = $totalRoom > 0
+                ? max(0.0, (float) ($li['discount_room'] ?? 0))
+                : max(0.0, (float) ($li['gross_payable'] ?? 0));
+            if ($w > 0) {
+                $lastEligibleIndex = $idx;
+            }
+        }
+
+        $netTaxableSum = 0.0;
+        $netTaxSum = 0.0;
+        $cgstSum = 0.0;
+        $sgstSum = 0.0;
+        $igstSum = 0.0;
+        $includedGstSum = 0.0;
+        $hasInclusive = false;
+        $hasExclusiveShown = false;
+
+        foreach ($lineItems as $idx => &$li) {
+            $gross = max(0.0, (float) ($li['gross_payable'] ?? 0));
+            $room = max(0.0, (float) ($li['discount_room'] ?? $gross));
+            $rate = max(0.0, (float) ($li['tax_percent'] ?? 0));
+
+            $lineDiscount = 0.0;
+            if ($totalOrderDiscount > 0 && $weightBase > 0) {
+                if ($idx === $lastEligibleIndex) {
+                    $lineDiscount = round(max(0.0, min($gross, $totalOrderDiscount - $allocatedSoFar)), 2);
+                } else {
+                    $w = $totalRoom > 0 ? $room : $gross;
+                    $lineDiscount = round(min($room, $totalOrderDiscount * ($w / $weightBase)), 2);
+                    $allocatedSoFar += $lineDiscount;
+                }
+            }
+
+            $netPayable = max(0.0, round($gross - $lineDiscount, 2));
+            $isInclusiveLine = (bool) ($li['is_inclusive_tax'] ?? false);
+
+            if ($isInclusiveLine) {
+                $hasInclusive = true;
+            } else {
+                $hasExclusiveShown = true;
+            }
+
+            if ($lineDiscount <= 0.0001 && ! $isInclusiveLine && isset($li['pre_discount_taxable'], $li['pre_discount_tax'])) {
+                $netTaxable = round((float) $li['pre_discount_taxable'], 2);
+                $netTax = round((float) $li['pre_discount_tax'], 2);
+            } elseif ($rate > 0 && $netPayable > 0) {
+                $netTaxable = round($netPayable / (1 + ($rate / 100)), 2);
+                $netTax = round($netPayable - $netTaxable, 2);
+            } else {
+                $netTaxable = $netPayable;
+                $netTax = 0.0;
+            }
+
+            if ($isInterstate) {
+                $lineCgst = 0.0;
+                $lineSgst = 0.0;
+                $lineIgst = $netTax;
+            } else {
+                $lineCgst = round($netTax / 2, 2);
+                $lineSgst = round($netTax - $lineCgst, 2);
+                $lineIgst = 0.0;
+            }
+
+            $qty = max(1, (int) ($li['quantity'] ?? 1));
+            $li['discount_amount'] = $lineDiscount;
+            $li['net_taxable_value'] = $netTaxable;
+            $li['net_unit_price'] = round($netTaxable / $qty, 2);
+            $li['net_line_total'] = $netPayable;
+            $li['tax_amount'] = $netTax;
+            $li['cgst_amount'] = $lineCgst;
+            $li['sgst_amount'] = $lineSgst;
+            $li['igst_amount'] = $lineIgst;
+
+            $netTaxableSum += $netTaxable;
+            $netTaxSum += $netTax;
+            $cgstSum += $lineCgst;
+            $sgstSum += $lineSgst;
+            $igstSum += $lineIgst;
+            if ($isInclusiveLine) {
+                $includedGstSum += $netTax;
+            }
+        }
+        unset($li);
+
+        $pricing['line_items'] = $lineItems;
+        $pricing['net_taxable_total'] = round($netTaxableSum, 2);
+        $pricing['tax_total'] = round($netTaxSum, 2);
+        $pricing['gst_total'] = round($netTaxSum, 2);
+        $pricing['cgst_total'] = round($cgstSum, 2);
+        $pricing['sgst_total'] = round($sgstSum, 2);
+        $pricing['igst_total'] = round($igstSum, 2);
+        $pricing['included_gst_total'] = round($includedGstSum, 2);
+        $pricing['gst_display_mode'] = ($hasInclusive && $hasExclusiveShown)
+            ? 'mixed'
+            : ($hasInclusive ? 'inclusive' : 'exclusive');
+
+        return $pricing;
     }
 
     /**
@@ -352,6 +564,41 @@ class PricingService
         $pricing['online_switch_discount_type'] = self::onlineSwitchDiscountType();
         $pricing['bottom_price_cap_applied'] = (bool) ($pricing['bottom_price_cap_applied'] ?? false);
         $pricing['grand_total'] = max(0.0, round($grandTotal, 2));
+
+        // Recompute post-discount GST when online-switch discount reduced the payable amount.
+        if ($switchDiscount > 0 && ! empty($pricing['line_items'])) {
+            $pricing = $this->recomputePostDiscountTaxes($pricing);
+        }
+
+        // Potential prepaid switch savings for the COD-confirm nudge modal (computed without mutating totals).
+        $preDiscountGrandTotal = max(0.0, (float) ($pricing['grand_total'] - $codFee + $switchDiscount));
+        $potentialSwitchDiscount = 0.0;
+        if (self::onlineSwitchDiscountEnabled()) {
+            $rawSwitchValue = self::onlineSwitchDiscountAmount();
+            $computedPotential = self::onlineSwitchDiscountType() === 'percentage'
+                ? round(($preDiscountGrandTotal * min(100.0, $rawSwitchValue)) / 100, 2)
+                : $rawSwitchValue;
+
+            $maxSwitchRoom = $preDiscountGrandTotal;
+            if (array_key_exists('remaining_bottom_price_discount_room', $pricing)
+                && $pricing['remaining_bottom_price_discount_room'] !== null) {
+                $maxSwitchRoom = min($maxSwitchRoom, max(0.0, (float) $pricing['remaining_bottom_price_discount_room']));
+            }
+            $potentialSwitchDiscount = round(min($computedPotential, $maxSwitchRoom), 2);
+        }
+
+        $potentialCodFeeSaved = round($codFee, 2);
+        $potentialTotalSavings = round($potentialSwitchDiscount + $potentialCodFeeSaved, 2);
+        $pricing['online_switch_offer'] = [
+            'enabled' => self::onlineSwitchDiscountEnabled() && $potentialSwitchDiscount > 0,
+            'type' => self::onlineSwitchDiscountType(),
+            'amount' => self::onlineSwitchDiscountAmount(),
+            'estimated_discount' => $potentialSwitchDiscount,
+            'cod_fee_saved' => $potentialCodFeeSaved,
+            'total_savings' => $potentialTotalSavings,
+            'cod_total' => round($preDiscountGrandTotal + $potentialCodFeeSaved, 2),
+            'prepaid_total' => max(0.0, round($preDiscountGrandTotal - $potentialSwitchDiscount, 2)),
+        ];
 
         return $pricing;
     }
@@ -425,14 +672,14 @@ class PricingService
         ?string $shippingState = null,
         bool $amountIncludesTax = false
     ): array {
-        $product->loadMissing('taxRate');
-        $taxRate = $product->taxRate;
-        $taxPercent = ($taxRate && ($taxRate->is_active ?? true)) ? max(0.0, (float) $taxRate->rate) : 0.0;
+        $taxProfile = self::resolveProductTaxProfile($product);
+        $taxPercent = $taxProfile['tax_percent'];
+        $effectiveAmountIncludesTax = $amountIncludesTax || $taxProfile['is_price_inclusive'];
         $isInterstate = ! self::isSameState($shippingState);
 
         $gross = max(0.0, round($amount, 2));
         if ($taxPercent > 0) {
-            if ($amountIncludesTax) {
+            if ($effectiveAmountIncludesTax) {
                 $subtotal = round($gross / (1 + ($taxPercent / 100)), 2);
                 $taxAmount = round($gross - $subtotal, 2);
                 $grandTotal = $gross;
@@ -460,13 +707,14 @@ class PricingService
         return [
             'subtotal' => $subtotal,
             'tax_percent' => $taxPercent,
-            'tax_code' => $taxRate?->code,
+            'tax_code' => $taxProfile['tax_code'],
             'tax_amount' => $taxAmount,
             'cgst_total' => $cgst,
             'sgst_total' => $sgst,
             'igst_total' => $igst,
             'grand_total' => $grandTotal,
             'is_interstate' => $isInterstate,
+            'is_inclusive_tax' => $effectiveAmountIncludesTax,
             'hsn_code' => (string) ($product->hsn_code ?: '210690'),
         ];
     }

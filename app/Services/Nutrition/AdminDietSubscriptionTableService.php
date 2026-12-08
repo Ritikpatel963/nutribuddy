@@ -23,8 +23,12 @@ class AdminDietSubscriptionTableService
 
         $query = DietSubscription::query()->with([
             'user:id,name,email',
+            'child:id,name',
             'subscriptionPlan:id,name',
         ]);
+        if ($admin = auth('admin')->user()) {
+            app(NutritionAccessService::class)->scopeSubscriptionQueryToAdmin($query, $admin);
+        }
         $recordsTotal = (clone $query)->count();
 
         if (! empty($filters['status'])) {
@@ -64,7 +68,7 @@ class AdminDietSubscriptionTableService
         }
 
         $recordsFiltered = (clone $query)->count();
-        $columns = ['user_id', 'user_id', 'subscription_plan_id', 'amount_paid', 'status', 'payment_status', 'starts_at', 'expires_at', 'id'];
+        $columns = ['user_id', 'child_id', 'subscription_plan_id', 'amount_paid', 'status', 'payment_status', 'starts_at', 'expires_at', 'id'];
         $orderIndex = (int) data_get($request->all(), 'order.0.column', 8);
         $orderColumn = $columns[$orderIndex] ?? 'id';
         $direction = data_get($request->all(), 'order.0.dir') === 'asc' ? 'asc' : 'desc';
@@ -79,6 +83,7 @@ class AdminDietSubscriptionTableService
                 'id' => $subscription->id,
                 'user' => $subscription->user?->name ?? 'Guest',
                 'email' => $subscription->user?->email ?? '',
+                'child' => $subscription->child?->name ?? 'Profile pending',
                 'plan' => $subscription->model ?: ($subscription->subscriptionPlan?->name ?? 'Unknown'),
                 'amount_paid' => (float) $subscription->amount_paid,
                 'status' => (string) $subscription->status,

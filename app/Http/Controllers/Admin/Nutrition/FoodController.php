@@ -56,6 +56,7 @@ class FoodController extends Controller
             }
 
             $food->delete();
+            $this->foodTable->clearFilterOptionsCache();
 
             return response()->json([
                 'success' => true,
@@ -82,6 +83,9 @@ class FoodController extends Controller
     public function bulkUploadStore(FoodBulkUploadRequest $request): JsonResponse
     {
         $result = $this->foodImporter->import($request->file('file'));
+        if ($result['success'] ?? false) {
+            $this->foodTable->clearFilterOptionsCache();
+        }
 
         return response()->json($result, $result['success'] ? 200 : 500);
     }

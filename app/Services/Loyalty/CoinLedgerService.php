@@ -253,10 +253,97 @@ class CoinLedgerService
 
             $newAmount = (int) $lot->amount - $now;
             $lot->update($newAmount > 0
-                ? ['amount' => $newAmount, 'description' => $lot->description.' | '.$shouldBeCancelled.' coins cancelled for returned items']
-                : ['amount' => 0, 'status' => self::STATUS_CANCELLED, 'description' => 'Coins cancelled: order fully returned']);
+                ? [
+                    'amount' => $newAmount,
+                    'reversed_amount' => (int) ($lot->reversed_amount ?? 0) + $now,
+                    'description' => $lot->description.' | '.$shouldBeCancelled.' coins cancelled for returned items',
+                ]
+                : [
+                    'amount' => 0,
+                    'reversed_amount' => $original,
+                    'remaining' => 0,
+                    'status' => self::STATUS_CANCELLED,
+                    'description' => "Cancelled {$original} pending coins: order #{$order->order_number} fully returned",
+                ]);
 
             return $now;
+        });
+    }
+
+    /**
+     * Reverses pending/earned reward coins AND refunds redeemed coins back to user balance when an order is cancelled.
+     * Safe and idempotent to call inside an order lock transaction.
+     *
+     * @return array{cancelled_pending: int, refunded_redeemed: int}
+     */
+    public function reverseForCancelledOrder(Order $order): array
+    {
+        return DB::transaction(function () use ($order): array {
+            $cancelledPending = 0;
+            $refundedRedeemed = 0;
+
+            $earnedLots = CoinTransaction::query()
+                ->where('order_id', $order->id)
+                ->where('type', 'earned')
+                ->whereIn('status', [self::STATUS_PENDING, self::STATUS_AVAILABLE])
+                ->lockForUpdate()
+                ->get();
+
+            $user = User::query()->whereKey($order->user_id)->lockForUpdate()->first();
+
+            foreach ($earnedLots as $lot) {
+                $lotAmount = (int) $lot->amount;
+                if ($lot->status === self::STATUS_AVAILABLE && (int) $lot->remaining > 0 && $user) {
+                    $clawback = min((int) $lot->remaining, max(0, (int) $user->coins_balance));
+                    if ($clawback > 0) {
+                        $user->decrement('coins_balance', $clawback);
+                    }
+                }
+
+                if ($lotAmount > 0 || $lot->status === self::STATUS_PENDING) {
+                    $originalAmount = $lotAmount > 0
+                        ? $lotAmount
+                        : (int) data_get($order->pricing_snapshot, 'coins_earned', 0);
+                    $cancelledPending += $originalAmount;
+                    $lot->update([
+                        'amount' => 0,
+                        'reversed_amount' => $originalAmount,
+                        'remaining' => 0,
+                        'status' => self::STATUS_CANCELLED,
+                        'description' => "Cancelled {$originalAmount} coins: order #{$order->order_number} cancelled",
+                    ]);
+                }
+            }
+
+            $coinsRedeemed = (int) $order->coins_redeemed;
+            if ($coinsRedeemed > 0 && $user) {
+                $refundKey = 'refund_redeem:'.$order->id;
+                $alreadyRefunded = CoinTransaction::query()->where('idempotency_key', $refundKey)->exists();
+
+                if (! $alreadyRefunded) {
+                    $now = Carbon::now();
+                    CoinTransaction::create([
+                        'user_id' => $user->id,
+                        'order_id' => $order->id,
+                        'type' => 'refunded',
+                        'amount' => $coinsRedeemed,
+                        'reversed_amount' => 0,
+                        'status' => self::STATUS_AVAILABLE,
+                        'remaining' => $coinsRedeemed,
+                        'available_at' => $now,
+                        'expires_at' => $now->copy()->addMonths(self::expiryMonths()),
+                        'idempotency_key' => $refundKey,
+                        'description' => "Refunded {$coinsRedeemed} redeemed coins for cancelled order #{$order->order_number}",
+                    ]);
+                    $user->increment('coins_balance', $coinsRedeemed);
+                    $refundedRedeemed = $coinsRedeemed;
+                }
+            }
+
+            return [
+                'cancelled_pending' => $cancelledPending,
+                'refunded_redeemed' => $refundedRedeemed,
+            ];
         });
     }
 

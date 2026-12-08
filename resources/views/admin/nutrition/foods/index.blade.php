@@ -8,6 +8,8 @@
 @endpush
 
 @section('content')
+    @include('admin.nutrition.partials.subnav')
+
     <div class="card food-admin-card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>

@@ -30,6 +30,29 @@ class FoodFilterPipeline
     }
 
     /**
+     * Lightweight food-option loader for Admin Lead Review pickers: selects only
+     * safety-filter & display columns (~16 columns instead of 60+ nutrition columns).
+     */
+    public function getEligibleFoodOptions(ChildAssessment $assessment, array $dislikedFoods = []): Collection
+    {
+        $profile = ['diet_type' => $assessment->diet_type, 'allergies' => $assessment->allergies ?? []];
+
+        $safePool = FoodMaster::query()
+            ->select([
+                'id', 'dish_name', 'slot', 'also_suitable_for', 'diet_type', 'food_group',
+                'is_veg', 'is_vegan', 'is_jain_ok',
+                'contains_dairy', 'contains_egg', 'contains_nuts', 'contains_gluten',
+                'contains_soy', 'contains_sesame', 'contains_honey',
+            ])
+            ->orderBy('dish_name')
+            ->get()
+            ->filter(fn (FoodMaster $food) => $this->allowsSafe($food, $profile))
+            ->values();
+
+        return $this->applyDislikes($safePool, $dislikedFoods);
+    }
+
+    /**
      * Returns true when the food passes HARD safety rules (diet type + allergies).
      * Dislikes are NOT checked here; they are applied later so fallback is possible.
      */

@@ -110,8 +110,9 @@
                 <table class="table bordered-table mb-0">
                     <thead>
                         <tr>
-                            <th>Customer Details</th>
-                            <th>Contact Info</th>
+                            <th>Customer</th>
+                            <th>Email</th>
+                            <th>Phone</th>
                             <th>Location</th>
                             <th>NB Coins</th>
                             <th>Status</th>
@@ -139,14 +140,23 @@
                                 <td>
                                     <div class="d-flex flex-column">
                                         <a href="{{ route('admin.ecommerce.customers.show', $customer) }}" class="text-md fw-semibold text-primary-600">{{ $customer->name }}</a>
-                                        <small class="text-secondary-light">ID: #{{ $customer->id }} · {{ $customer->orders_count ?? 0 }} {{ ($customer->orders_count ?? 0) === 1 ? 'order' : 'orders' }}</small>
+                                        <small class="text-secondary-light">
+                                            ID: #{{ $customer->id }} · {{ $customer->orders_count ?? 0 }} {{ ($customer->orders_count ?? 0) === 1 ? 'order' : 'orders' }}
+                                            @if ($customer->hasPlaceholderName() && $customer->phone)
+                                                · {{ $customer->phone }}
+                                            @endif
+                                        </small>
                                     </div>
                                 </td>
                                 <td>
-                                    <div class="d-flex flex-column">
+                                    @if ($customer->email)
                                         <span class="text-sm text-dark fw-medium">{{ $customer->email }}</span>
-                                        <small class="text-secondary-light">{{ $customer->phone ?: ($displayAddress?->phone ?? 'No Phone') }}</small>
-                                    </div>
+                                    @else
+                                        <span class="text-xs text-secondary-light">No email</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="text-sm text-dark fw-medium">{{ $customer->phone ?: ($displayAddress?->phone ?? 'No phone') }}</span>
                                 </td>
                                 <td>
                                     <div class="d-flex flex-column">
@@ -162,9 +172,15 @@
                                     </div>
                                 </td>
                                 <td>
-                                    <div class="d-flex align-items-center gap-1 fw-bold text-warning-main">
-                                        <iconify-icon icon="solar:medal-ribbon-star-bold" class="text-xl"></iconify-icon>
-                                        {{ number_format($customer->coins_balance ?? 0) }}
+                                    @php $pendingCoins = (int) ($customer->pending_coins_balance ?? 0); @endphp
+                                    <div class="d-flex flex-column">
+                                        <div class="d-flex align-items-center gap-1 fw-bold text-warning-main">
+                                            <iconify-icon icon="solar:medal-ribbon-star-bold" class="text-xl"></iconify-icon>
+                                            {{ number_format($customer->coins_balance ?? 0) }}
+                                        </div>
+                                        @if ($pendingCoins > 0)
+                                            <small class="text-xs text-info-600 fw-semibold">+{{ number_format($pendingCoins) }} pending</small>
+                                        @endif
                                     </div>
                                 </td>
                                 <td>
@@ -203,7 +219,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center py-5">
+                                <td colspan="8" class="text-center py-5">
                                     <div class="text-secondary-light mb-2">No customers matched the selected filters.</div>
                                     @if ($hasActiveFilters)
                                         <a href="{{ route('admin.ecommerce.customers.index') }}" class="btn btn-sm btn-outline-primary-600 radius-8">Clear Filters</a>

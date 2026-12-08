@@ -108,7 +108,14 @@ class UserOrderController extends Controller
 
     public function cancel(CancelOrderRequest $request, Order $order, OrderWorkflowService $workflow): JsonResponse
     {
-        if (! $workflow->cancelByCustomer($order, (int) $request->user()->id)) {
+        $validated = $request->validated();
+
+        if (! $workflow->cancelByCustomer(
+            $order,
+            (int) $request->user()->id,
+            $validated['reason'] ?? null,
+            $validated['comments'] ?? null
+        )) {
             return response()->json([
                 'message' => 'This order cannot be cancelled at the current stage.',
             ], 422);

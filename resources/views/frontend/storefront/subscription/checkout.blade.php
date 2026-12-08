@@ -23,12 +23,16 @@
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:32px;">
             {{-- Left Column: Shipping Address & Mandate Authorization --}}
             <div style="background:#fff;border-radius:16px;padding:28px;box-shadow:0 4px 20px rgba(0,0,0,0.04);border:1px solid #f1f5f9;">
-                <h2 style="font-size:1.2rem;color:#1e293b;font-weight:800;margin:0 0 20px;">1. Shipping &amp; Billing Details</h2>
+                <h2 style="font-size:1.2rem;color:#1e293b;font-weight:800;margin:0 0 20px;">1. Billing &amp; Shipping Details</h2>
 
                 <form id="subscribeForm" method="POST" action="{{ route('subscribe.initiate') }}">
                     @csrf
                     <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                     <input type="hidden" name="variant_id" value="{{ $variant->id }}">
+
+                    @php
+                        $prefillName = $user->hasPlaceholderName() ? '' : ($user->name ?? '');
+                    @endphp
 
                     @if (! $user->email)
                         <div style="margin-bottom:18px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:12px;">
@@ -37,57 +41,129 @@
                         </div>
                     @endif
 
-                    @if ($addresses->isNotEmpty())
-                        <div style="margin-bottom:18px;">
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                                <label style="font-size:0.85rem;font-weight:700;color:#475569;">Choose Saved Address:</label>
-                                <label style="font-size:0.8rem;font-weight:700;color:#6b21a8;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
-                                    <input type="checkbox" id="useNewAddressToggle" name="use_new_address" value="1">
-                                    Use new address
-                                </label>
-                            </div>
-                            <div id="savedAddressList" style="display:flex;flex-direction:column;gap:10px;">
-                                @foreach ($addresses as $addr)
-                                    <label style="display:flex;align-items:flex-start;gap:12px;padding:12px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;">
-                                        <input type="radio" name="address_id" value="{{ $addr->id }}" data-state="{{ $addr->state }}" @checked(($selectedAddressId ?? $addresses->first()->id) === $addr->id) style="margin-top:3px;">
-                                        <span style="font-size:0.88rem;color:#334155;line-height:1.4;">
-                                            <strong>{{ $addr->full_name ?: $user->name }}</strong> ({{ $addr->phone }})<br>
-                                            {{ $addr->address_line_1 }}{{ $addr->address_line_2 ? ', '.$addr->address_line_2 : '' }}, {{ $addr->city }}, {{ $addr->state }} - {{ $addr->postal_code }}
-                                        </span>
-                                    </label>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endif
+                    {{-- Billing Address --}}
+                    <div style="margin-bottom:18px;">
+                        <div style="font-size:0.86rem;font-weight:800;color:#1e293b;margin-bottom:10px;text-transform:uppercase;letter-spacing:0.04em;">Billing Address</div>
 
-                    <div id="newAddressFields" style="{{ $addresses->isNotEmpty() ? 'display:none;' : '' }}">
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
-                            <div>
-                                <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Full Name *</label>
-                                <input type="text" name="shipping_name" value="{{ $user->name }}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                        @if ($addresses->isNotEmpty())
+                            <div style="margin-bottom:14px;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                    <label style="font-size:0.85rem;font-weight:700;color:#475569;">Choose Saved Billing Address:</label>
+                                    <label style="font-size:0.8rem;font-weight:700;color:#6b21a8;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+                                        <input type="checkbox" id="useNewBillingAddressToggle" name="use_new_billing_address" value="1">
+                                        Use new address
+                                    </label>
+                                </div>
+                                <div id="savedBillingAddressList" style="display:flex;flex-direction:column;gap:10px;">
+                                    @foreach ($addresses as $addr)
+                                        <label style="display:flex;align-items:flex-start;gap:12px;padding:12px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;">
+                                            <input type="radio" name="billing_address_id" value="{{ $addr->id }}" data-state="{{ $addr->state }}" @checked(($selectedAddressId ?? $addresses->first()->id) === $addr->id) style="margin-top:3px;">
+                                            <span style="font-size:0.88rem;color:#334155;line-height:1.4;">
+                                                <strong>{{ $addr->full_name ?: $prefillName }}</strong> ({{ $addr->phone }})<br>
+                                                {{ $addr->address_line_1 }}{{ $addr->address_line_2 ? ', '.$addr->address_line_2 : '' }}, {{ $addr->city }}, {{ $addr->state }} - {{ $addr->postal_code }}
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
                             </div>
-                            <div>
-                                <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Phone Number *</label>
-                                <input type="tel" name="shipping_phone" inputmode="numeric" pattern="[0-9]*" value="{{ $user->phone }}" required style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
-                                <input type="tel" name="shipping_phone" value="{{ $user->phone }}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                        @endif
+
+                        <div id="newBillingAddressFields" style="{{ $addresses->isNotEmpty() ? 'display:none;' : '' }}">
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Full Name *</label>
+                                    <input type="text" name="billing_name" value="{{ $prefillName }}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Phone Number *</label>
+                                    <input type="tel" name="billing_phone" inputmode="numeric" pattern="[0-9]*" value="{{ $user->phone }}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
+                            </div>
+                            <div style="margin-bottom:14px;">
+                                <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Street Address *</label>
+                                <input type="text" name="billing_address_line_1" placeholder="Flat / House no / Street" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px;">
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">City *</label>
+                                    <input type="text" name="billing_city" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">State *</label>
+                                    <input type="text" name="billing_state" id="newBillingState" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Pincode *</label>
+                                    <input type="text" name="billing_postal_code" pattern="[0-9]{6}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
                             </div>
                         </div>
-                        <div style="margin-bottom:14px;">
-                            <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Street Address *</label>
-                            <input type="text" name="shipping_address_line_1" placeholder="Flat / House no / Street" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
-                        </div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px;">
-                            <div>
-                                <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">City *</label>
-                                <input type="text" name="shipping_city" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                    </div>
+
+                    {{-- Same as Billing Toggle --}}
+                    <div style="margin-bottom:18px;padding:12px 14px;background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;">
+                        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:0.88rem;font-weight:700;color:#1e293b;">
+                            <input type="hidden" name="shipping_same_as_billing" value="0">
+                            <input type="checkbox" id="subShippingSameAsBilling" name="shipping_same_as_billing" value="1" checked style="width:17px;height:17px;accent-color:#6b21a8;">
+                            <span>Shipping address is same as billing address</span>
+                        </label>
+                    </div>
+
+                    {{-- Separate Shipping Address --}}
+                    <div id="subShippingSection" style="display:none;margin-bottom:18px;padding-top:14px;border-top:1px dashed #cbd5e1;">
+                        <div style="font-size:0.86rem;font-weight:800;color:#1e293b;margin-bottom:10px;text-transform:uppercase;letter-spacing:0.04em;">Shipping Address</div>
+
+                        @if ($addresses->isNotEmpty())
+                            <div style="margin-bottom:14px;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                    <label style="font-size:0.85rem;font-weight:700;color:#475569;">Choose Saved Shipping Address:</label>
+                                    <label style="font-size:0.8rem;font-weight:700;color:#6b21a8;cursor:pointer;display:inline-flex;align-items:center;gap:5px;">
+                                        <input type="checkbox" id="useNewAddressToggle" name="use_new_address" value="1">
+                                        Use new address
+                                    </label>
+                                </div>
+                                <div id="savedAddressList" style="display:flex;flex-direction:column;gap:10px;">
+                                    @foreach ($addresses as $addr)
+                                        <label style="display:flex;align-items:flex-start;gap:12px;padding:12px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;">
+                                            <input type="radio" name="address_id" value="{{ $addr->id }}" data-state="{{ $addr->state }}" @checked(($selectedAddressId ?? $addresses->first()->id) === $addr->id) style="margin-top:3px;">
+                                            <span style="font-size:0.88rem;color:#334155;line-height:1.4;">
+                                                <strong>{{ $addr->full_name ?: $prefillName }}</strong> ({{ $addr->phone }})<br>
+                                                {{ $addr->address_line_1 }}{{ $addr->address_line_2 ? ', '.$addr->address_line_2 : '' }}, {{ $addr->city }}, {{ $addr->state }} - {{ $addr->postal_code }}
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
                             </div>
-                            <div>
-                                <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">State *</label>
-                                <input type="text" name="shipping_state" id="newShippingState" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                        @endif
+
+                        <div id="newAddressFields" style="{{ $addresses->isNotEmpty() ? 'display:none;' : '' }}">
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Full Name *</label>
+                                    <input type="text" name="shipping_name" value="{{ $prefillName }}" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Phone Number *</label>
+                                    <input type="tel" name="shipping_phone" inputmode="numeric" pattern="[0-9]*" value="{{ $user->phone }}" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
                             </div>
-                            <div>
-                                <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Pincode *</label>
-                                <input type="text" name="shipping_postal_code" pattern="[0-9]{6}" @if($addresses->isEmpty()) required @endif style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                            <div style="margin-bottom:14px;">
+                                <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Street Address *</label>
+                                <input type="text" name="shipping_address_line_1" placeholder="Flat / House no / Street" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px;">
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">City *</label>
+                                    <input type="text" name="shipping_city" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">State *</label>
+                                    <input type="text" name="shipping_state" id="newShippingState" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:0.82rem;font-weight:700;color:#475569;margin-bottom:4px;">Pincode *</label>
+                                    <input type="text" name="shipping_postal_code" pattern="[0-9]{6}" style="width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.9rem;">
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -136,26 +212,37 @@
                 @endif
 
                 <div style="display:flex;flex-direction:column;gap:10px;font-size:0.9rem;color:#334155;margin-bottom:18px;">
-                    <div style="display:flex;justify-content:space-between;">
-                        <span>Month 1 Price</span>
-                        <strong>₹{{ number_format($month1Pricing['subtotal'], 2) }}</strong>
-                    </div>
-                    @if ($month1Pricing['tax_amount'] > 0)
-                        <div style="display:flex;justify-content:space-between;color:#475569;font-size:0.85rem;">
-                            <span id="gstLabel">
-                                @if ($month1Pricing['is_interstate'])
-                                    IGST ({{ number_format($month1Pricing['tax_percent'], 0) }}%)
-                                @else
-                                    CGST + SGST ({{ number_format($month1Pricing['tax_percent'], 0) }}%)
-                                @endif
-                            </span>
-                            <strong>₹{{ number_format($month1Pricing['tax_amount'], 2) }}</strong>
+                    @if (!empty($month1Pricing['is_inclusive_tax']))
+                        <div style="display:flex;justify-content:space-between;">
+                            <span>Month 1 Price</span>
+                            <strong>₹{{ number_format($month1Pricing['grand_total'], 2) }}</strong>
                         </div>
-                    @else
                         <div style="display:flex;justify-content:space-between;color:#64748b;font-size:0.82rem;">
                             <span>GST</span>
                             <span>Inclusive</span>
                         </div>
+                    @else
+                        <div style="display:flex;justify-content:space-between;">
+                            <span>Month 1 Price</span>
+                            <strong>₹{{ number_format($month1Pricing['subtotal'], 2) }}</strong>
+                        </div>
+                        @if ($month1Pricing['tax_amount'] > 0)
+                            <div style="display:flex;justify-content:space-between;color:#475569;font-size:0.85rem;">
+                                <span id="gstLabel">
+                                    @if ($month1Pricing['is_interstate'])
+                                        IGST ({{ number_format($month1Pricing['tax_percent'], 0) }}%)
+                                    @else
+                                        CGST + SGST ({{ number_format($month1Pricing['tax_percent'], 0) }}%)
+                                    @endif
+                                </span>
+                                <strong>₹{{ number_format($month1Pricing['tax_amount'], 2) }}</strong>
+                            </div>
+                        @else
+                            <div style="display:flex;justify-content:space-between;color:#64748b;font-size:0.82rem;">
+                                <span>GST</span>
+                                <span>Inclusive</span>
+                            </div>
+                        @endif
                     @endif
                     <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid #e2e8f0;font-size:0.98rem;">
                         <strong>Month 1 Total Due Today</strong>
@@ -190,6 +277,11 @@
 <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
 <script>
 (function () {
+    const newBillingToggle = document.getElementById('useNewBillingAddressToggle');
+    const savedBillingList = document.getElementById('savedBillingAddressList');
+    const newBillingFields = document.getElementById('newBillingAddressFields');
+    const sameAsBillingToggle = document.getElementById('subShippingSameAsBilling');
+    const shippingSection = document.getElementById('subShippingSection');
     const newAddrToggle = document.getElementById('useNewAddressToggle');
     const savedList = document.getElementById('savedAddressList');
     const newAddrFields = document.getElementById('newAddressFields');
@@ -197,17 +289,50 @@
     const errorBox = document.getElementById('subscribeErrorBox');
     const originalBtnText = submitBtn ? submitBtn.textContent : '';
 
-    if (newAddrToggle && savedList && newAddrFields) {
-        newAddrToggle.addEventListener('change', function () {
-            const useNew = this.checked;
-            savedList.style.opacity = useNew ? '0.45' : '1';
-            savedList.querySelectorAll('input[type="radio"]').forEach(r => { r.disabled = useNew; });
-            newAddrFields.style.display = useNew ? 'block' : 'none';
-            newAddrFields.querySelectorAll('input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]').forEach(el => {
+    function bindAddressBlock(toggleEl, savedEl, newFieldsEl, requiredSelector) {
+        if (!toggleEl || !savedEl || !newFieldsEl) return;
+        const sync = () => {
+            const useNew = toggleEl.checked;
+            savedEl.style.opacity = useNew ? '0.45' : '1';
+            savedEl.querySelectorAll('input[type="radio"]').forEach(r => { r.disabled = useNew; });
+            newFieldsEl.style.display = useNew ? 'block' : 'none';
+            newFieldsEl.querySelectorAll(requiredSelector).forEach(el => {
                 el.required = useNew;
             });
-        });
+            refreshActiveGstState();
+        };
+        toggleEl.addEventListener('change', sync);
+        sync();
     }
+
+    bindAddressBlock(
+        newBillingToggle,
+        savedBillingList,
+        newBillingFields,
+        'input[name="billing_name"],input[name="billing_phone"],input[name="billing_address_line_1"],input[name="billing_city"],input[name="billing_state"],input[name="billing_postal_code"]'
+    );
+    bindAddressBlock(
+        newAddrToggle,
+        savedList,
+        newAddrFields,
+        'input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]'
+    );
+
+    function syncShippingVisibility() {
+        if (!sameAsBillingToggle || !shippingSection) return;
+        const same = sameAsBillingToggle.checked;
+        shippingSection.style.display = same ? 'none' : 'block';
+        if (same) {
+            newAddrFields?.querySelectorAll('input').forEach(el => { el.required = false; });
+        } else if (!newAddrToggle || newAddrToggle.checked || !savedList) {
+            newAddrFields?.querySelectorAll('input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]').forEach(el => {
+                el.required = true;
+            });
+        }
+        refreshActiveGstState();
+    }
+
+    sameAsBillingToggle?.addEventListener('change', syncShippingVisibility);
 
     const storeState = @json(strtolower(trim($storeState ?? 'Gujarat')));
     const taxPercent = @json((float) ($month1Pricing['tax_percent'] ?? 0));
@@ -220,18 +345,35 @@
         gstLabelEl.textContent = (isSame ? 'CGST + SGST' : 'IGST') + ' (' + Math.round(taxPercent) + '%)';
     }
 
-    document.querySelectorAll('input[name="address_id"]').forEach(radio => {
-        radio.addEventListener('change', function () {
-            updateGstLabel(this.dataset.state || '');
-        });
+    function refreshActiveGstState() {
+        const useBillingForState = !sameAsBillingToggle || sameAsBillingToggle.checked;
+        if (useBillingForState) {
+            const useNewBill = (newBillingToggle && newBillingToggle.checked) || !savedBillingList;
+            if (useNewBill) {
+                updateGstLabel(document.getElementById('newBillingState')?.value || '');
+            } else {
+                const checked = document.querySelector('input[name="billing_address_id"]:checked');
+                updateGstLabel(checked?.dataset.state || '');
+            }
+            return;
+        }
+        const useNewShip = (newAddrToggle && newAddrToggle.checked) || !savedList;
+        if (useNewShip) {
+            updateGstLabel(document.getElementById('newShippingState')?.value || '');
+        } else {
+            const checked = document.querySelector('input[name="address_id"]:checked');
+            updateGstLabel(checked?.dataset.state || '');
+        }
+    }
+
+    document.querySelectorAll('input[name="billing_address_id"], input[name="address_id"]').forEach(radio => {
+        radio.addEventListener('change', refreshActiveGstState);
     });
 
-    const newStateInput = document.getElementById('newShippingState');
-    if (newStateInput) {
-        newStateInput.addEventListener('input', function () {
-            updateGstLabel(this.value);
-        });
-    }
+    ['newBillingState', 'newShippingState'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', refreshActiveGstState);
+    });
+    syncShippingVisibility();
 
     function showError(msg) {
         if (errorBox) {

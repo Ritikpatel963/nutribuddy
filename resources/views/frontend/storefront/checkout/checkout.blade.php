@@ -22,10 +22,13 @@
             addressesUrl: '/user/addresses',
             checkoutSummaryUrl: '/user/checkout/summary',
             placeOrderUrl: '/user/checkout/place-order',
+            paymentFailedUrl: '/user/checkout/payment-failed',
             sendCodOtpUrl: '/user/checkout/cod/send-otp',
             csrfTokenUrl: @json(route('csrf.token')),
         },
         codOtpEnabled: @json(\App\Models\Setting::get('cod_otp_enabled', '1') === '1'),
+        paymentFailedBanner: @json(request()->boolean('payment_failed') ? (session('error') ?: 'Your online payment was not completed. Your cart items are safe — please try again.') : (request()->boolean('payment_conflict') ? (session('error') ?: 'An item sold out during payment.') : '')),
+        paymentConflict: @json(request()->boolean('payment_conflict')),
     };
 </script>
 
@@ -78,7 +81,7 @@
         <div class="topbar-steps">
             <div class="ts-arrow">›</div>
             <div class="ts active" id="step-addr">
-                <div class="ts-num">1</div> Delivery Address
+                <div class="ts-num">1</div> Billing &amp; Shipping
             </div>
             <div class="ts-arrow">›</div>
             <div class="ts" id="step-pay">
@@ -101,7 +104,7 @@
                 <div class="card-head">
                     <div class="card-head-left">
                         <div class="step-badge" id="addrBadge">1</div>
-                        <h3>Delivery Address</h3>
+                        <h3>Billing &amp; Shipping Address</h3>
                     </div>
                     @auth
                     <span style="font-size:.78rem;color:var(--text-light)" id="savedAddrCount">
@@ -110,6 +113,7 @@
                     @endauth
                 </div>
                 <div class="card-body">
+                    <div style="font-size:.82rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#4b5563;margin-bottom:10px;">Billing Address</div>
 
                     @auth
                     @if($savedAddresses->count() > 0)
@@ -195,6 +199,102 @@
                                             <button class="addr-type-btn active" data-type="Home" onclick="toggleAddrType(this)">🏠 Home</button>
                                             <button class="addr-type-btn" data-type="Work" onclick="toggleAddrType(this)">💼 Work</button>
                                             <button class="addr-type-btn" data-type="Other" onclick="toggleAddrType(this)">📍 Other</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-grid single" style="margin-top:16px">
+                        <label for="shippingSameAsBilling" style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:12px;background:#faf8ff;cursor:pointer;font-weight:800;font-size:.9rem;color:#1A0A3E;">
+                            <input type="checkbox" id="shippingSameAsBilling" checked onchange="toggleShippingSameAsBilling(this.checked)" style="width:18px;height:18px;accent-color:#7C3AED;cursor:pointer;">
+                            <span>Shipping address is same as billing address</span>
+                        </label>
+                    </div>
+
+                    <div id="shippingAddressSection" style="display:none;margin-top:18px;padding-top:16px;border-top:1.5px dashed #e5e7eb;">
+                        <div style="font-size:.82rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#4b5563;margin-bottom:10px;">Shipping Address</div>
+
+                        @auth
+                        @if($savedAddresses->count() > 0)
+                        <div class="addr-tabs">
+                            <button type="button" class="addr-tab active" id="tabShipSaved" onclick="switchShipAddrTab('saved')">📍 Saved Addresses</button>
+                            <button type="button" class="addr-tab" id="tabShipNew" onclick="switchShipAddrTab('new')">➕ Add New</button>
+                        </div>
+
+                        <div id="savedShipAddrPanel">
+                            <div class="saved-addresses" id="savedShippingAddressList">
+                                @foreach($savedAddresses as $addr)
+                                <div class="addr-item {{ $loop->first ? 'selected' : '' }}"
+                                     data-address-id="{{ $addr->id }}"
+                                     data-state="{{ $addr->state }}"
+                                     onclick="selectSavedShippingAddress(this, '{{ $addr->id }}')">
+                                    <div class="addr-radio"></div>
+                                    <div class="addr-info" style="flex:1">
+                                        <div class="addr-name">
+                                            {{ $addr->full_name }}
+                                            <span class="addr-type-tag">{{ $addr->label ?? 'Home' }}</span>
+                                        </div>
+                                        <div class="addr-line">
+                                            {{ $addr->address_line_1 }}{{ $addr->address_line_2 ? ', '.$addr->address_line_2 : '' }}{{ $addr->landmark ? ', Near '.$addr->landmark : '' }}
+                                        </div>
+                                        <div class="addr-line">
+                                            {{ $addr->city }}, {{ $addr->state }} — {{ $addr->postal_code }}
+                                        </div>
+                                        <div class="addr-phone">📱 {{ $addr->phone }}</div>
+                                    </div>
+                                </div>
+                                @endforeach
+                            </div>
+                            <button type="button" class="add-addr-btn" onclick="switchShipAddrTab('new')" style="margin-top:8px">
+                                <span>➕</span> Add a New Shipping Address
+                            </button>
+                        </div>
+                        @endif
+                        @endauth
+
+                        <div id="newShipAddrPanel" @auth @if($savedAddresses->count() > 0) style="display:none" @endif @endauth>
+                            <div class="new-addr-form show">
+                                <div class="form-grid">
+                                    <div class="form-group"><label>Recipient First Name *</label><input type="text" id="shipFirstName" placeholder="e.g. Priya"></div>
+                                    <div class="form-group"><label>Recipient Last Name *</label><input type="text" id="shipLastName" placeholder="e.g. Sharma"></div>
+                                </div>
+                                <div class="form-grid single" style="margin-top:14px">
+                                    <div class="form-group"><label>Recipient Mobile Number *</label><input type="tel" id="shipAddressPhone" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="91XXXXXXXXXX" autocomplete="tel"></div>
+                                </div>
+                                <div class="form-grid single" style="margin-top:14px">
+                                    <div class="form-group"><label>Flat / House / Apartment *</label><input type="text" id="shipAddressLine1" placeholder="e.g. 42, Sunshine Residency"></div>
+                                </div>
+                                <div class="form-grid single" style="margin-top:14px">
+                                    <div class="form-group"><label>Street / Area / Colony *</label><input type="text" id="shipAddressLine2" placeholder="e.g. HSR Layout, Sector 3"></div>
+                                </div>
+                                <div class="form-grid" style="margin-top:14px">
+                                    <div class="form-group">
+                                        <label>State *</label>
+                                        <div class="checkout-combobox">
+                                            <input type="text" id="shipStateField" placeholder="Type or select state" autocomplete="off">
+                                            <input type="hidden" id="shipStateCodeField">
+                                            <div class="checkout-combobox-menu" id="shipStateDropdown" hidden></div>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>City *</label>
+                                        <div class="checkout-combobox checkout-city-select-wrap">
+                                            <input type="text" id="shipCityField" placeholder="Select state first" autocomplete="off" disabled>
+                                            <div class="checkout-combobox-menu" id="shipCityDropdown" hidden></div>
+                                            <span class="checkout-city-spinner" id="shipCitySpinner" aria-hidden="true"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="form-grid" style="margin-top:14px">
+                                    <div class="form-group"><label>Pincode *</label><input type="text" maxlength="6" placeholder="6-digit pincode" id="shipNewPincode" oninput="autoFillCity('shipping')"></div>
+                                    <div class="form-group">
+                                        <label>Address Type</label>
+                                        <div class="addr-type-row">
+                                            <button type="button" class="addr-type-btn ship-addr-type-btn active" data-type="Home" onclick="toggleShipAddrType(this)">🏠 Home</button>
+                                            <button type="button" class="addr-type-btn ship-addr-type-btn" data-type="Work" onclick="toggleShipAddrType(this)">💼 Work</button>
+                                            <button type="button" class="addr-type-btn ship-addr-type-btn" data-type="Other" onclick="toggleShipAddrType(this)">📍 Other</button>
                                         </div>
                                     </div>
                                 </div>
@@ -376,12 +476,12 @@
                         <span class="pb-label">Product Discount</span>
                         <span class="pb-val green" id="pbProductDiscount">− ₹0</span>
                     </div>
-                    <div class="pb-row">
+                    <div class="pb-row" id="pbDeliveryRow">
                         <span class="pb-label">Delivery Charges</span>
                         <span class="pb-val green" id="pbDelivery">FREE 🎉</span>
                     </div>
-                    <div class="pb-row">
-                        <span class="pb-label">GST (Applied on top)</span>
+                    <div class="pb-row" id="pbGstRow">
+                        <span class="pb-label" id="pbGstLabel">GST (Applied on top)</span>
                         <span class="pb-val" id="pbGst">₹0</span>
                     </div>
                     <div class="pb-row" id="couponRow2" style="display:none">
@@ -430,6 +530,41 @@
         </div>
 
     </main>
+
+    <!-- ══════════════════════════════
+         COD TO PREPAID SWITCH MODAL
+    ══════════════════════════════ -->
+    <div class="cod-otp-overlay" id="codSwitchOverlay" style="display: none;">
+        <div class="cod-otp-backdrop" onclick="closeCodSwitchModal()"></div>
+        <div class="cod-otp-card">
+            <button type="button" class="cod-otp-close" onclick="closeCodSwitchModal()" aria-label="Close">&times;</button>
+            <div class="cod-otp-icon" aria-hidden="true" style="background:linear-gradient(135deg,#ecfdf5 0%,#ede9fe 100%);color:#059669;border-color:#a7f3d0;">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                </svg>
+            </div>
+            <h3 class="cod-otp-title" id="codSwitchTitle">Switch to Prepaid &amp; Save!</h3>
+            <p class="cod-otp-subtitle" id="codSwitchSubtitle">
+                Pay online with UPI, Cards, or NetBanking and unlock instant savings on this order.
+            </p>
+            <div id="codSwitchComparison" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;text-align:left;">
+                <div style="background:#f9fafb;border:1.5px solid #e5e7eb;border-radius:14px;padding:12px;">
+                    <div style="font-size:.75rem;font-weight:700;color:#6b7280;">Cash on Delivery</div>
+                    <div id="codSwitchCodTotal" style="font-size:1.15rem;font-weight:800;color:#111827;margin-top:2px;">₹0</div>
+                </div>
+                <div style="background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:14px;padding:12px;">
+                    <div style="font-size:.75rem;font-weight:700;color:#047857;">Prepaid Online</div>
+                    <div id="codSwitchOnlineTotal" style="font-size:1.15rem;font-weight:800;color:#065f46;margin-top:2px;">₹0</div>
+                </div>
+            </div>
+            <button type="button" class="cod-otp-submit-btn" id="codSwitchAcceptBtn" onclick="acceptCodPrepaidSwitch()">
+                ⚡ Switch to Prepaid &amp; Save ₹0
+            </button>
+            <button type="button" id="codSwitchRejectBtn" onclick="continueWithCodAfterNudge()" style="margin-top:12px;width:100%;height:44px;background:#f8f7fc;border:1.5px solid #e5dff5;border-radius:12px;color:#4b5563;font-family:'Nunito',sans-serif;font-weight:800;font-size:.92rem;cursor:pointer;">
+                Continue with COD Instead
+            </button>
+        </div>
+    </div>
 
     <!-- ══════════════════════════════
          COD OTP VERIFICATION MODAL
@@ -632,6 +767,34 @@
     <!-- ══════════════════════════════
                      PHONE / OTP MODAL
                 ══════════════════════════════ -->
+    <div class="cod-otp-overlay" id="paymentFailedOverlay" style="display: {{ request()->boolean('payment_failed') || request()->boolean('payment_conflict') ? 'flex' : 'none' }};">
+        <div class="cod-otp-backdrop" onclick="closePaymentFailedModal()"></div>
+        <div class="cod-otp-card" role="dialog" aria-modal="true" aria-labelledby="paymentFailedTitle">
+            <button type="button" class="cod-otp-close" aria-label="Close" onclick="closePaymentFailedModal()">&times;</button>
+            <div class="cod-otp-icon" style="background:linear-gradient(135deg,#fff1f2 0%,#ffe4e6 100%);border-color:#fecdd3;color:#e11d48;">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="15" y1="9" x2="9" y2="15"></line>
+                    <line x1="9" y1="9" x2="15" y2="15"></line>
+                </svg>
+            </div>
+            <h3 class="cod-otp-title" id="paymentFailedTitle">{{ request()->boolean('payment_conflict') ? 'Stock Changed During Payment' : 'Payment Not Completed' }}</h3>
+            <p class="cod-otp-subtitle" id="paymentFailedMessage">
+                {{ session('error') ?: 'No order was placed and your cart items are still saved. You can retry placing your order or choose another payment method.' }}
+            </p>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+                @if (! request()->boolean('payment_conflict'))
+                    <button type="button" class="cod-otp-submit-btn" id="retryPaymentBtn" onclick="retryCheckoutPayment()">
+                        Retry Payment &amp; Place Order
+                    </button>
+                @endif
+                <button type="button" class="cod-otp-submit-btn" style="background:#f8fafc;color:#1e293b;border:1.5px solid #e2e8f0;box-shadow:none;" onclick="switchPaymentMethodFromFailure()">
+                    Change Payment Method / Review Cart
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div class="success-overlay" id="successOverlay">
         <div class="success-box">
             <span class="success-icon">🎉</span>

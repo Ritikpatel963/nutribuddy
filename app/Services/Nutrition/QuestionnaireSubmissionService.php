@@ -159,6 +159,16 @@ class QuestionnaireSubmissionService
                 );
             }
 
+            if (! empty($validated['parental_consent'])) {
+                app(ParentalConsentService::class)->record(
+                    $user,
+                    $child->id,
+                    'questionnaire',
+                    null,
+                    isset($validated['consent_version']) ? (string) $validated['consent_version'] : null
+                );
+            }
+
             return ['child_id' => $child->id, 'assessment_id' => $assessment->id];
         });
 

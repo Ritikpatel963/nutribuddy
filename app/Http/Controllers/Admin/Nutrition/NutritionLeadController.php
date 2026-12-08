@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\BulkAssignNutritionLeadsRequest;
 use App\Models\NutritionLead;
 use App\Models\User;
 use App\Services\Nutrition\AdminNutritionLeadTableService;
+use App\Services\Nutrition\NutritionAccessService;
 use App\Services\Nutrition\NutritionLeadAssignmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
@@ -18,16 +19,22 @@ class NutritionLeadController extends Controller
 {
     public function index(Request $request): View
     {
+        abort_unless(app(NutritionAccessService::class)->isSuperAdmin(auth('admin')->user()), 403);
+
         return view('admin.nutrition.leads.index', ['nutritionists' => $this->nutritionists()]);
     }
 
     public function data(Request $request, AdminNutritionLeadTableService $table): JsonResponse
     {
+        abort_unless(app(NutritionAccessService::class)->isSuperAdmin(auth('admin')->user()), 403);
+
         return response()->json($table->paginate($request));
     }
 
     public function assign(AssignNutritionLeadRequest $request, NutritionLead $lead, NutritionLeadAssignmentService $assignments): RedirectResponse|JsonResponse
     {
+        abort_unless(app(NutritionAccessService::class)->isSuperAdmin(auth('admin')->user()), 403);
+
         $assignments->assign($lead, (int) $request->validated('assigned_to'));
 
         if ($request->expectsJson()) {
@@ -46,6 +53,8 @@ class NutritionLeadController extends Controller
 
     public function bulkAssign(BulkAssignNutritionLeadsRequest $request, NutritionLeadAssignmentService $assignments): RedirectResponse|JsonResponse
     {
+        abort_unless(app(NutritionAccessService::class)->isSuperAdmin(auth('admin')->user()), 403);
+
         $validated = $request->validated();
         $updated = $assignments->bulkAssign($validated['lead_ids'], (int) $validated['assigned_to']);
 
@@ -61,7 +70,7 @@ class NutritionLeadController extends Controller
 
     private function nutritionists()
     {
-        return User::where('role', 'admin')->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        return app(NutritionAccessService::class)->assignableNutritionists();
     }
 
 }

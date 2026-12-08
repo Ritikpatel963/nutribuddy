@@ -356,6 +356,9 @@
                 <div class="ir"><span class="ik">Plan</span><span class="iv gr"
                     id="ptPlan">{{ $assessment?->model_level ? ucfirst($assessment->model_level) . " \u{2713}" : $notProvided }}</span>
                 </div>
+                <div class="ir"><span class="ik">Parental Consent</span><span class="iv"
+                    id="ptConsent">{{ !empty($parentalConsent) ? 'v' . $parentalConsent->consent_version . ' · ' . ($parentalConsent->consented_at?->format('d M Y') ?? 'Recorded') : 'Recorded on submit' }}</span>
+                </div>
               </div>
             </div>
             <div style="display:flex;flex-direction:column;gap:14px;" id="cpNutrientGaps">
@@ -429,6 +432,41 @@
                   </div>
                 </div>
               @endif
+
+              <div class="gap-card" id="cpPrivacyPortability">
+                <div class="gap-head">
+                  <div class="cp-panel-head-title">
+                    <span class="cp-panel-icon is-sage" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      </svg>
+                    </span>
+                    <span>Consent, Export &amp; Privacy</span>
+                  </div>
+                  @if(!empty($parentalConsent))
+                    <span class="cp-panel-chip is-met">v{{ $parentalConsent->consent_version }}</span>
+                  @endif
+                </div>
+                <div style="padding: 12px 16px 16px; display:flex; flex-direction:column; gap:10px; font-size:0.86rem; color:#4b5563;">
+                  <div>
+                    <strong>Parental Consent:</strong>
+                    @if(!empty($parentalConsent))
+                      Granted v{{ $parentalConsent->consent_version }} on {{ $parentalConsent->consented_at?->format('d M Y, h:i A') }}
+                    @else
+                      Verified upon questionnaire / subscription submission
+                    @endif
+                  </div>
+                  <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;">
+                    <a href="{{ route('child-profile.export', $child->id) }}" class="cp-outline-btn" style="font-size:0.82rem;">
+                      Download Health Data (ZIP/JSON)
+                    </a>
+                    <button type="button" class="cp-outline-btn" onclick="openChildDeleteModal()" style="font-size:0.82rem; border-color:#fca5a5; color:#b91c1c;">
+                      Request Data Deletion
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -502,6 +540,41 @@
         </form>
       </div>
     </div>
+
+    <div class="cp-edit-modal" id="cpDeleteDataModal" role="dialog" aria-modal="true" aria-labelledby="cpDeleteDataModalTitle" hidden>
+      <div class="cp-edit-modal-backdrop" onclick="closeChildDeleteModal()"></div>
+      <div class="cp-edit-modal-dialog">
+        <div class="cp-edit-modal-head">
+          <h2 id="cpDeleteDataModalTitle">Delete {{ $child->name }}'s Health Data</h2>
+          <button type="button" class="cp-edit-modal-close" onclick="closeChildDeleteModal()" aria-label="Close">&times;</button>
+        </div>
+
+        <form method="POST" action="{{ route('child-profile.delete', $child->id) }}" class="cp-edit-modal-form">
+          @csrf
+          <p style="font-size:0.88rem;color:#4b5563;margin:0 0 12px;">
+            This will withdraw parental consent and permanently erase {{ $child->name }}'s child profile, health assessments, questionnaire responses, generated diet charts, and uploaded lab/blood report files. Any active recurring diet subscription will be cancelled, while statutory GST invoice records remain safely retained without child health details.
+          </p>
+
+          <div class="cp-edit-field">
+            <label for="cpDeleteReason">Reason (optional)</label>
+            <textarea id="cpDeleteReason" name="reason" rows="2" maxlength="500" placeholder="Why are you requesting deletion?">{{ old('reason') }}</textarea>
+          </div>
+
+          <div class="cp-edit-field" style="margin-top:8px;">
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:0.86rem;">
+              <input type="checkbox" name="confirm_deletion" value="1" required style="margin-top:3px;width:16px;height:16px;">
+              <span>I confirm that I am the parent or legal guardian and want to permanently delete all health data for {{ $child->name }}.</span>
+            </label>
+            @error('confirm_deletion')<span class="cp-edit-err">{{ $message }}</span>@enderror
+          </div>
+
+          <div class="cp-edit-modal-actions">
+            <button type="button" class="cp-outline-btn" onclick="closeChildDeleteModal()">Cancel</button>
+            <button type="submit" class="cp-primary-cta" style="background:#dc2626;border-color:#dc2626;">Permanently Delete Data</button>
+          </div>
+        </form>
+      </div>
+    </div>
   @endif
 
   @push('scripts')
@@ -534,14 +607,31 @@
         document.body.style.overflow = '';
       }
 
+      function openChildDeleteModal() {
+        const modal = document.getElementById('cpDeleteDataModal');
+        if (!modal) return;
+        modal.hidden = false;
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeChildDeleteModal() {
+        const modal = document.getElementById('cpDeleteDataModal');
+        if (!modal) return;
+        modal.hidden = true;
+        document.body.style.overflow = '';
+      }
+
       document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') {
           closeChildEditModal();
-          closeChildAddModal();
+          closeChildDeleteModal();
+          if (typeof closeChildAddModal === 'function') closeChildAddModal();
         }
       });
 
-      @if($errors->any())
+      @if($errors->has('confirm_deletion'))
+        openChildDeleteModal();
+      @elseif($errors->any())
         openChildEditModal();
       @endif
 

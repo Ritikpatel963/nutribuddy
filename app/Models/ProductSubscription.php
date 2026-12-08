@@ -17,7 +17,10 @@ class ProductSubscription extends Model
         'product_id',
         'variant_id',
         'address_id',
+        'billing_address_id',
         'shipping_address',
+        'billing_same_as_shipping',
+        'billing_address',
         'cashfree_subscription_id',
         'cf_sub_reference',
         'cashfree_plan_id',
@@ -42,6 +45,8 @@ class ProductSubscription extends Model
 
     protected $casts = [
         'shipping_address' => 'array',
+        'billing_address' => 'array',
+        'billing_same_as_shipping' => 'boolean',
         'cycles_completed' => 'integer',
         'max_cycles' => 'integer',
         'month_1_price' => 'decimal:2',
@@ -76,6 +81,11 @@ class ProductSubscription extends Model
     public function address(): BelongsTo
     {
         return $this->belongsTo(CustomerAddress::class, 'address_id');
+    }
+
+    public function billingAddress(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAddress::class, 'billing_address_id');
     }
 
     public function orders(): HasMany

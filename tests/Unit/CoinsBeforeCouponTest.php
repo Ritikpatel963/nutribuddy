@@ -78,8 +78,13 @@ class CoinsBeforeCouponTest extends TestCase
         $this->assertSame($couponOnly['discount_total'], $both['discount_total']);
         $this->assertSame(100.0, (float) $both['coin_discount']);
         $this->assertSame(
-            round($both['subtotal'] + $both['tax_total'] + $both['shipping_total'] - $both['discount_total'] - $both['coin_discount'], 0),
+            round($both['subtotal'] + $both['pre_discount_tax_total'] + $both['shipping_total'] - $both['discount_total'] - $both['coin_discount'], 0),
             (float) $both['grand_total']
+        );
+        $this->assertEqualsWithDelta(
+            $both['net_taxable_total'] + $both['tax_total'] + $both['shipping_total'],
+            $both['grand_total'],
+            0.02
         );
     }
 
@@ -93,7 +98,8 @@ class CoinsBeforeCouponTest extends TestCase
 
         $this->assertSame(1000, $result['coins_redeemed']);
         $this->assertGreaterThanOrEqual(0.0, $result['grand_total']);
-        $this->assertEqualsWithDelta($result['subtotal'] + $result['tax_total'], $result['discount_total'] + $result['coin_discount'], 1.0);
+        $this->assertEqualsWithDelta($result['subtotal'] + $result['pre_discount_tax_total'], $result['discount_total'] + $result['coin_discount'], 1.0);
+        $this->assertSame(0.0, (float) $result['tax_total']);
     }
 
     public function test_coupon_alone_and_coins_alone_are_unchanged(): void

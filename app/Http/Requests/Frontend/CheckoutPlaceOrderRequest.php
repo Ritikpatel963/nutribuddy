@@ -24,12 +24,34 @@ class CheckoutPlaceOrderRequest extends FormRequest
             $gst = strtoupper(trim((string) $this->input('customer_gstin')));
             $this->merge(['customer_gstin' => $gst !== '' ? $gst : null]);
         }
+
+        // Preserve backward compatibility with callers sending only `address_id` while
+        // supporting billing-first checkout (`billing_address_id` + `shipping_same_as_billing`).
+        $sameAsBilling = $this->has('shipping_same_as_billing')
+            ? $this->boolean('shipping_same_as_billing')
+            : (! $this->filled('billing_address_id') || ! $this->filled('address_id'));
+
+        if ($this->filled('billing_address_id') && $sameAsBilling) {
+            $this->merge([
+                'shipping_same_as_billing' => true,
+                'address_id' => $this->input('billing_address_id'),
+            ]);
+        } elseif ($this->filled('address_id') && ! $this->filled('billing_address_id')) {
+            $this->merge([
+                'shipping_same_as_billing' => true,
+                'billing_address_id' => $this->input('address_id'),
+            ]);
+        } else {
+            $this->merge(['shipping_same_as_billing' => $sameAsBilling]);
+        }
     }
 
     public function rules(): array
     {
         return [
             'address_id' => ['required', 'integer', 'exists:customer_addresses,id'],
+            'billing_address_id' => ['required', 'integer', 'exists:customer_addresses,id'],
+            'shipping_same_as_billing' => ['nullable', 'boolean'],
             'coupon_code' => ['nullable', 'string', 'max:100'],
             'coins_to_redeem' => ['nullable', 'integer', 'min:0'],
             'customer_note' => ['nullable', 'string', 'max:2000'],

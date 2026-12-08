@@ -40,8 +40,16 @@ class StockService
      */
     public function availableQuantityForProduct(Product $product, ?ProductVariant $variant = null): ?int
     {
+        if (! $product->is_active) {
+            return 0;
+        }
+
+        if ($variant !== null && ! $variant->is_active) {
+            return 0;
+        }
+
         if ($product->is_combo) {
-            $product->loadMissing('comboItems.childVariant');
+            $product->loadMissing('comboItems.childVariant.product');
             if ($product->comboItems->isEmpty()) {
                 return 0;
             }
@@ -49,8 +57,8 @@ class StockService
             $minComboUnits = null;
             foreach ($product->comboItems as $comboItem) {
                 $childVariant = $comboItem->childVariant;
-                if (! $childVariant) {
-                    continue;
+                if (! $childVariant || ! $childVariant->is_active || ! $childVariant->product?->is_active) {
+                    return 0;
                 }
 
                 $childAvailable = $this->availableQuantityForSku(
@@ -95,7 +103,22 @@ class StockService
     /** Computes live sellable stock for one concrete SKU (respecting expiry rules if batch-tracked). */
     public function availableQuantityForSku(int $productId, ?int $variantId, bool $lock = false): ?int
     {
+        $product = Product::query()->select(['id', 'is_active', 'is_variant_enabled', 'is_combo'])->find($productId);
+        if (! $product || ! $product->is_active) {
+            return 0;
+        }
+
         $resolvedVariantId = $this->resolveSimpleVariantIdIfNeeded($productId, $variantId);
+        if ($resolvedVariantId !== null) {
+            $variantActive = ProductVariant::query()
+                ->where('id', $resolvedVariantId)
+                ->where('product_id', $productId)
+                ->value('is_active');
+            if ($variantActive === false || $variantActive === 0 || $variantActive === null) {
+                return 0;
+            }
+        }
+
         $inventory = $this->findInventoryRow($productId, $resolvedVariantId, $lock);
 
         if (! $inventory && $resolvedVariantId !== null) {
@@ -103,8 +126,12 @@ class StockService
             $resolvedVariantId = null;
         }
 
-        if (! $inventory || ! $inventory->track_stock) {
+        if (! $inventory) {
             return null;
+        }
+
+        if (! $inventory->track_stock) {
+            return $inventory->is_in_stock === false ? 0 : null;
         }
 
         if ($inventory->is_batch_tracked) {
@@ -123,6 +150,101 @@ class StockService
         }
 
         return max(0, (int) $inventory->stock_qty - max(0, (int) $inventory->reserved_qty));
+    }
+
+    /**
+     * Validates aggregated inventory demand across item specifications (`['product_id', 'variant_id', 'quantity', 'label']`).
+     *
+     * @param  iterable<int, array<string, mixed>>  $demands
+     */
+    public function assertLineDemandsAvailable(iterable $demands, bool $lock = true): void
+    {
+        $skuDemands = [];
+
+        foreach ($demands as $entry) {
+            $productId = (int) ($entry['product_id'] ?? 0);
+            $variantId = isset($entry['variant_id']) && $entry['variant_id'] ? (int) $entry['variant_id'] : null;
+            $quantity = max(1, (int) ($entry['quantity'] ?? 1));
+            $label = trim((string) ($entry['label'] ?? 'Item'));
+
+            $product = Product::with('comboItems.childVariant.product')->find($productId);
+            if (! $product || ! $product->is_active) {
+                abort(422, "Product '{$label}' is currently unavailable or out of stock.");
+            }
+
+            if ($variantId !== null) {
+                $variant = ProductVariant::query()
+                    ->where('id', $variantId)
+                    ->where('product_id', $productId)
+                    ->first();
+                if (! $variant || ! $variant->is_active) {
+                    abort(422, "Selected variant for '{$product->name}' is unavailable or out of stock.");
+                }
+            }
+
+            if ($product->is_combo) {
+                if ($product->comboItems->isEmpty()) {
+                    abort(422, "Combo '{$product->name}' is currently out of stock.");
+                }
+                foreach ($product->comboItems as $comboItem) {
+                    $childVariant = $comboItem->childVariant;
+                    if (! $childVariant || ! $childVariant->is_active || ! $childVariant->product?->is_active) {
+                        abort(422, "One of the items in combo '{$product->name}' is currently unavailable.");
+                    }
+                    $key = $childVariant->product_id.':'.$childVariant->id;
+                    if (! isset($skuDemands[$key])) {
+                        $skuDemands[$key] = [
+                            'product_id' => (int) $childVariant->product_id,
+                            'variant_id' => (int) $childVariant->id,
+                            'qty' => 0,
+                            'message' => "Item '{$childVariant->name}' in combo '{$product->name}' is out of stock.",
+                        ];
+                    }
+                    $skuDemands[$key]['qty'] += max(1, (int) $comboItem->quantity) * $quantity;
+                }
+
+                continue;
+            }
+
+            $key = $productId.':'.($variantId ?? 'base');
+            if (! isset($skuDemands[$key])) {
+                $skuDemands[$key] = [
+                    'product_id' => $productId,
+                    'variant_id' => $variantId,
+                    'qty' => 0,
+                    'message' => "Insufficient stock for '{$product->name}'.",
+                ];
+            }
+            $skuDemands[$key]['qty'] += $quantity;
+        }
+
+        foreach ($skuDemands as $demand) {
+            $available = $this->availableQuantityForSku($demand['product_id'], $demand['variant_id'], $lock);
+            if ($available !== null && $available < $demand['qty']) {
+                abort(422, $demand['message']);
+            }
+        }
+    }
+
+    /**
+     * Ensures an unshipped order being confirmed/re-activated has valid available stock when stock was not yet deducted
+     * (or has valid active product/variant/batch state).
+     */
+    public function assertOrderItemsAvailableForConfirmation(\App\Models\Order $order, bool $stockAlreadyHeld): void
+    {
+        if ($stockAlreadyHeld) {
+            return;
+        }
+
+        $order->loadMissing('items');
+        $demands = $order->items->map(fn (OrderItem $item) => [
+            'product_id' => (int) $item->product_id,
+            'variant_id' => $item->product_variant_id ? (int) $item->product_variant_id : null,
+            'quantity' => (int) $item->quantity,
+            'label' => $item->product_name,
+        ])->all();
+
+        $this->assertLineDemandsAvailable($demands, true);
     }
 
     private function adjustStock(OrderItem $item, string $action): void
@@ -254,7 +376,12 @@ class StockService
             return;
         }
 
-        // Standard non-batch inventory adjustment
+        // Standard non-batch inventory adjustment (guard return against duplicate execution)
+        $snapshot = $item->item_snapshot ?? [];
+        if ($action === 'return' && ! empty($snapshot['stock_returned_at'])) {
+            return;
+        }
+
         $multiplier = ($action === 'deduct') ? -1 : 1;
         $newQty = (int) $inventory->stock_qty + ($qty * $multiplier);
 
@@ -266,6 +393,14 @@ class StockService
             'stock_qty' => max(0, $newQty),
             'is_in_stock' => $newQty > 0,
         ]);
+
+        if ($action === 'return') {
+            $snapshot['stock_returned_at'] = now()->toIso8601String();
+            $item->updateQuietly(['item_snapshot' => $snapshot]);
+        } elseif ($action === 'deduct' && isset($snapshot['stock_returned_at'])) {
+            unset($snapshot['stock_returned_at']);
+            $item->updateQuietly(['item_snapshot' => $snapshot]);
+        }
 
         Log::info("Stock {$action}ed for Product #{$productId} (Variant #{$resolvedVariantId}): {$qty}. New Qty: {$newQty}");
 

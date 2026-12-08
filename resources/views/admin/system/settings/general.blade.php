@@ -116,6 +116,32 @@
                             <p class="text-xs text-secondary-light mt-8">Separated by commas.</p>
                         </div>
 
+                        <hr class="my-4">
+
+                        <div class="col-12">
+                            <h6 class="mb-1">Custom Scripts &amp; Styles (Storefront Only)</h6>
+                            <p class="text-xs text-secondary-light mb-3">Inject analytics pixels, verification tags, or custom CSS/JS across customer storefront pages. Not executed inside the Admin Panel.</p>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label">Custom CSS (<code>&lt;head&gt;</code>)</label>
+                            <textarea name="custom_head_css" class="form-control font-monospace text-sm" rows="4" placeholder="/* Example: body { --nb-accent: #7C3AED; } */">{{ old('custom_head_css', $settings['custom_head_css'] ?? '') }}</textarea>
+                            @error('custom_head_css')<span class="text-danger small">{{ $message }}</span>@enderror
+                            <p class="text-xs text-secondary-light mt-1">Write raw CSS rules (auto-wrapped in <code>&lt;style&gt;</code>) or include your own <code>&lt;style&gt;</code> tag.</p>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label">Custom Header Scripts / Meta Tags (Before <code>&lt;/head&gt;</code>)</label>
+                            <textarea name="custom_head_scripts" class="form-control font-monospace text-sm" rows="4" placeholder="<!-- Google Tag Manager, Meta Pixel, Search Console meta tag, etc. -->">{{ old('custom_head_scripts', $settings['custom_head_scripts'] ?? '') }}</textarea>
+                            @error('custom_head_scripts')<span class="text-danger small">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label">Custom Footer Scripts (Before <code>&lt;/body&gt;</code>)</label>
+                            <textarea name="custom_body_scripts" class="form-control font-monospace text-sm" rows="4" placeholder="<!-- Chat widget or footer tracking script -->">{{ old('custom_body_scripts', $settings['custom_body_scripts'] ?? '') }}</textarea>
+                            @error('custom_body_scripts')<span class="text-danger small">{{ $message }}</span>@enderror
+                        </div>
+
                         <div class="col-12 mt-4">
                             <button type="submit" class="btn btn-primary-600 px-32">Save All Settings</button>
                         </div>

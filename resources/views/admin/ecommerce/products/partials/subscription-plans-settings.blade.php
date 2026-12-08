@@ -50,11 +50,15 @@
     $syncedDefaultMappings = ! $isCreatePage
         ? \App\Models\ProductCashfreeSubscriptionPlan::where('product_id', $currentProduct->id)->get()->keyBy('plan_id')
         : collect();
+    $hasPendingGatewaySync = ! $isCreatePage && (
+        $currentProduct->subscriptionPlans->contains(fn ($p) => $p->is_active && ! $p->cashfree_plan_synced_at)
+        || ($currentProduct->subscriptionPlans->isEmpty() && $storewideDefaultPlans->contains(fn ($d) => ! $syncedDefaultMappings->get($d->id)?->cashfree_plan_synced_at))
+    );
 @endphp
 
 <!-- SUBSCRIBE & SAVE PLANS CONFIGURATION -->
 <div class="card border-0 radius-12 mb-24 shadow-sm">
-    <div class="card-header bg-base border-bottom d-flex justify-content-between align-items-center py-16 px-24">
+    <div class="card-header bg-base border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 py-16 px-24">
         <div class="d-flex align-items-center gap-3">
             <span class="badge bg-success-50 text-success-600 p-2 rounded-2 d-flex align-items-center justify-content-center" style="width:36px;height:36px;">
                 <iconify-icon icon="solar:calendar-date-bold-duotone" class="fs-4"></iconify-icon>
@@ -63,10 +67,19 @@
                 <h5 class="card-title mb-0">Subscribe & Save Plans</h5>
             </div>
         </div>
-        <div class="form-check form-switch d-flex align-items-center gap-2 m-0">
-            <input type="hidden" name="has_custom_subscriptions" value="0">
-            <input class="form-check-input m-0 float-none" type="checkbox" name="has_custom_subscriptions" value="1" id="hasCustomSubToggle" {{ $hasCustomSubscriptions ? 'checked' : '' }}>
-            <label class="form-check-label m-0 fw-bold cursor-pointer" for="hasCustomSubToggle">Custom Product Plans</label>
+        <div class="d-flex align-items-center gap-3">
+            @if ($hasPendingGatewaySync)
+                <button type="button"
+                    class="btn btn-warning btn-sm px-3 d-inline-flex align-items-center gap-1 fw-semibold"
+                    onclick="nbSubmitPlanSync('{{ route('admin.ecommerce.products.subscription-plans.sync', $currentProduct) }}')">
+                    <iconify-icon icon="lucide:refresh-cw"></iconify-icon> Sync Pending Plans
+                </button>
+            @endif
+            <div class="form-check form-switch d-flex align-items-center gap-2 m-0">
+                <input type="hidden" name="has_custom_subscriptions" value="0">
+                <input class="form-check-input m-0 float-none" type="checkbox" name="has_custom_subscriptions" value="1" id="hasCustomSubToggle" {{ $hasCustomSubscriptions ? 'checked' : '' }}>
+                <label class="form-check-label m-0 fw-bold cursor-pointer" for="hasCustomSubToggle">Custom Product Plans</label>
+            </div>
         </div>
     </div>
 
@@ -164,6 +177,19 @@
 </div>
 
 <script>
+function nbSubmitPlanSync(actionUrl) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = actionUrl;
+    const tokenInput = document.createElement('input');
+    tokenInput.type = 'hidden';
+    tokenInput.name = '_token';
+    tokenInput.value = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    form.appendChild(tokenInput);
+    document.body.appendChild(form);
+    form.submit();
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     const hasCustomSubToggle = document.getElementById('hasCustomSubToggle');
     const storewideNotice = document.getElementById('storewidePlansNotice');
