@@ -31,6 +31,9 @@ class CustomerController extends Controller
 
         $query = User::where('role', 'customer')
             ->withCount('orders')
+            ->withSum([
+                'coinTransactions as pending_coins_balance' => fn ($q) => $q->where('type', 'earned')->where('status', 'pending'),
+            ], 'amount')
             ->with([
                 'customerAddresses' => fn ($q) => $q->orderByDesc('is_default_shipping')->latest('id'),
                 'orders' => fn ($q) => $q->latest('id')->select(['id', 'user_id', 'shipping_city', 'shipping_state']),
@@ -124,7 +127,8 @@ class CustomerController extends Controller
             'returns' => OrderReturn::whereHas('order', fn ($q) => $q->where('user_id', $customer->id))->count(),
             'support_tickets' => $customer->supportTickets()->count(),
             'reviews' => ProductReview::where('user_id', $customer->id)->count(),
-            'coins_earned' => (int) $customer->coinTransactions()->where('type', 'earned')->sum('amount'),
+            'coins_earned' => (int) $customer->coinTransactions()->where('type', 'earned')->where('status', '!=', 'cancelled')->sum('amount'),
+            'pending_coins' => (int) $customer->coinTransactions()->where('type', 'earned')->where('status', 'pending')->sum('amount'),
         ];
 
         $orders = $customer->orders()
@@ -153,6 +157,12 @@ class CustomerController extends Controller
                 );
             });
 
+        $productSubscriptions = $customer->productSubscriptions()
+            ->with(['plan:id,duration_months,badge_text', 'product:id,name', 'variant:id,name'])
+            ->withCount('orders')
+            ->orderByDesc('id')
+            ->get();
+
         $reviews = ProductReview::where('user_id', $customer->id)
             ->with('product:id,name')
             ->orderByDesc('id')
@@ -169,7 +179,7 @@ class CustomerController extends Controller
             ->take(5);
 
         return view('admin.crm.customers.show', compact(
-            'customer', 'stats', 'orders', 'coinTransactions', 'subscriptions', 'reviews', 'orderAddresses'
+            'customer', 'stats', 'orders', 'coinTransactions', 'subscriptions', 'productSubscriptions', 'reviews', 'orderAddresses'
         ));
     }
 

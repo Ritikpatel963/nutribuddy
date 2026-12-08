@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\CheckoutIntent;
 use App\Models\CustomerAddress;
 use App\Models\Inventory;
 use App\Models\Order;
@@ -104,7 +105,61 @@ class CheckoutPlaceOrderPaymentFailureTest extends TestCase
             ->assertJsonPath('payment.mode', 'sandbox')
             ->assertJsonPath('payment.payment_session_id', 'session_xyz_789');
 
+        // Payment is only initiated — Order must NOT be persisted and Cart must remain intact.
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('checkout_intents', 1);
+        $this->assertSame(1, $this->user->cart->items()->count());
+
+        $intent = CheckoutIntent::firstOrFail();
+
+        // Simulate failed/abandoned Cashfree return -> still no Order, cart intact, redirect back to checkout with retry flag.
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/orders/' . $intent->gateway_order_ref => Http::response([
+                'order_id' => $intent->gateway_order_ref,
+                'order_amount' => 9799.00,
+                'order_currency' => 'INR',
+                'order_status' => 'ACTIVE',
+            ], 200),
+            'https://sandbox.cashfree.com/pg/orders' => Http::response([
+                'order_id' => 'NB-RETRY-2',
+                'cf_order_id' => 654321,
+                'payment_session_id' => 'session_retry_ok',
+                'order_status' => 'ACTIVE',
+            ], 200),
+        ]);
+
+        $this->get(route('cashfree.return', ['order_id' => $intent->gateway_order_ref]))
+            ->assertRedirect(route('checkout.index', ['payment_failed' => 1, 'intent' => $intent->uuid]));
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame('failed', $intent->fresh()->status);
+        $this->assertSame(1, $this->user->cart->items()->count());
+
+        // Retry after failure creates a retryable session and upon PAID confirms 1 Order and clears Cart.
+        $retryResponse = $this->postJson(route('user.checkout.place-order'), [
+            'address_id' => $this->address->id,
+            'payment_method' => 'cashfree',
+            'checkout_token' => $summary['checkout_token'],
+        ])->assertOk();
+
+        $retryIntent = CheckoutIntent::where('uuid', $retryResponse->json('intent_uuid'))->firstOrFail();
+        $this->assertNotEquals($intent->id, $retryIntent->id);
+
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/orders/' . $retryIntent->gateway_order_ref => Http::response([
+                'order_id' => $retryIntent->gateway_order_ref,
+                'cf_order_id' => 654321,
+                'order_amount' => (float) $retryIntent->amount,
+                'order_currency' => 'INR',
+                'order_status' => 'PAID',
+            ], 200),
+        ]);
+
+        $this->get(route('cashfree.return', ['order_id' => $retryIntent->gateway_order_ref]))
+            ->assertRedirect();
+
         $this->assertDatabaseCount('orders', 1);
+        $this->assertSame(0, $this->user->cart->items()->count());
     }
 
     public function test_place_order_handles_cashfree_401_gracefully_without_500(): void

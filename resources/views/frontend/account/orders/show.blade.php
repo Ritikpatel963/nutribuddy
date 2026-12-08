@@ -74,6 +74,12 @@
             <div class="order-cancelled-notice">
                 <h4 class="m-0">Order Cancelled</h4>
                 <p class="cancelled-notice-text">This order has been cancelled and will not be delivered.</p>
+                @if ($order->cancellation_reason)
+                    <p style="margin:6px 0 0;font-size:0.85rem;color:#7f1d1d;">
+                        <strong>Reason:</strong> {{ $order->cancellation_reason }}
+                        @if ($order->cancellation_note) — {{ $order->cancellation_note }} @endif
+                    </p>
+                @endif
             </div>
             @endif
 
@@ -82,6 +88,12 @@
                     {{ strtoupper($order->status) }}
                 </span>
                 <span class="order-pill">{{ strtoupper($order->payment_method ?? "cod") }}</span>
+
+                @if(in_array($order->status, ["pending", "confirmed", "processing", "packed"], true))
+                    <button type="button" class="act-btn act-cancel" style="margin-left:auto;" onclick="openCancelModal('{{ $order->order_number }}', {{ $order->id }})">
+                        Cancel Order
+                    </button>
+                @endif
                 
                 @if($order->status === "delivered" && $returnableItems->isNotEmpty())
                     <button class="btn-return-items" onclick="openOrderDetailReturnModal()">
@@ -98,7 +110,7 @@
         @include('frontend.account.orders.partials.shipment-tracking')
         <!-- FULL DETAILS (ADDRESS & PAYMENT) -->
         <div class="grid-layout-cards">
-            <!-- Shipping Details -->
+            <!-- Shipping & Billing Details -->
             <div class="orders-card fade-in d2 order-detail-card mb-0">
                 <h3 class="card-title order-card-title">Shipping Address</h3>
                 <div class="order-card-text">
@@ -110,6 +122,25 @@
                     {{ $order->shipping_country }}<br>
                     <strong class="inline-block mt-8">Phone:</strong> {{ $order->shipping_phone }}
                 </div>
+
+                <hr class="dashed-hr" style="margin:14px 0;">
+                <h3 class="card-title order-card-title" style="margin-bottom:8px;">
+                    Billing Address
+                    @if($order->billing_same_as_shipping ?? true)
+                        <span style="font-size:11px;font-weight:700;color:#64748b;background:#f1f5f9;padding:2px 8px;border-radius:999px;margin-left:6px;">Same as shipping</span>
+                    @endif
+                </h3>
+                <div class="order-card-text">
+                    <strong class="order-card-strong">{{ $order->billing_name ?: $order->shipping_name }}</strong>
+                    {{ $order->billing_address_line_1 ?: $order->shipping_address_line_1 }}<br>
+                    @php
+                        $billLine2 = $order->billing_address_line_1 ? $order->billing_address_line_2 : $order->shipping_address_line_2;
+                    @endphp
+                    @if($billLine2){{ $billLine2 }}<br>@endif
+                    {{ $order->billing_city ?: $order->shipping_city }}, {{ $order->billing_state ?: $order->shipping_state }} {{ $order->billing_postal_code ?: $order->shipping_postal_code }}<br>
+                    {{ $order->billing_country ?: $order->shipping_country }}<br>
+                    <strong class="inline-block mt-8">Phone:</strong> {{ $order->billing_phone ?: $order->shipping_phone }}
+                </div>
             </div>
 
             <!-- Payment Details -->
@@ -117,44 +148,77 @@
                 <h3 class="card-title order-card-title">Payment Summary</h3>
                 <div class="payment-summary-text">
                     @php
+                        $isPostDiscountTaxed = (bool) data_get($order->pricing_snapshot, 'post_discount_tax_engine', false);
                         $couponDiscount = (float) $order->discount_total;
                         $coinDiscount = (float) $order->coin_discount;
+                        $onlineSwitchDiscount = (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0);
+                        $codFee = (float) data_get($order->pricing_snapshot, 'cod_fee', 0);
+                        $totalDiscounts = $couponDiscount + $coinDiscount + $onlineSwitchDiscount;
+                        $grossItemsDisplay = (float) data_get($order->pricing_snapshot, 'display_subtotal', (float) $order->subtotal);
                         $orderPayment = $order->payments->firstWhere("status", "paid")
                             ?? $order->payments->sortByDesc("created_at")->first();
                         $orderPaymentId = $orderPayment?->gateway_payment_id ?: $orderPayment?->gateway_order_id;
                     @endphp
 
-                    <div class="flex-between">
-                        <span>Subtotal:</span>
-                        <span>{{ number_format((float) $order->subtotal, 2) }}</span>
-                    </div>
-                    
-                    @if($couponDiscount > 0)
+                    @if($isPostDiscountTaxed)
+                        @if($totalDiscounts > 0.01)
+                            <div class="flex-between">
+                                <span>Items Total (Pre-Discount):</span>
+                                <span>₹{{ number_format($grossItemsDisplay, 2) }}</span>
+                            </div>
+                        @endif
+                        <div class="flex-between">
+                            <span>{{ $totalDiscounts > 0.01 ? 'Taxable Subtotal (After Discounts):' : 'Subtotal:' }}</span>
+                            <span>₹{{ number_format((float) $order->subtotal, 2) }}</span>
+                        </div>
+                    @else
+                        <div class="flex-between">
+                            <span>Subtotal:</span>
+                            <span>₹{{ number_format((float) $order->subtotal, 2) }}</span>
+                        </div>
+                    @endif
+
+                    @if($couponDiscount > 0.01)
                     <div class="flex-between text-mn">
-                        <span>Coupon Discount:</span>
-                        <span>{{ number_format($couponDiscount, 2) }}</span>
+                        <span>Coupon Discount{{ $order->coupon_code ? ' (' . $order->coupon_code . ')' : '' }}:</span>
+                        <span>- ₹{{ number_format($couponDiscount, 2) }}</span>
                     </div>
                     @endif
 
-                    @if($coinDiscount > 0)
+                    @if($coinDiscount > 0.01)
                     <div class="flex-between text-or">
                         <span>NB Coins Discount{{ (int) $order->coins_redeemed > 0 ? " (" . number_format((int) $order->coins_redeemed) . " coins)" : "" }}:</span>
-                        <span>{{ number_format($coinDiscount, 2) }}</span>
+                        <span>- ₹{{ number_format($coinDiscount, 2) }}</span>
+                    </div>
+                    @endif
+
+                    @if($onlineSwitchDiscount > 0.01)
+                    <div class="flex-between text-mn">
+                        <span>Online Payment Discount:</span>
+                        <span>- ₹{{ number_format($onlineSwitchDiscount, 2) }}</span>
                     </div>
                     @endif
 
                     <div class="flex-between">
                         <span>Tax (GST):</span>
-                        <span>{{ number_format($order->tax_total, 2) }}</span>
+                        <span>₹{{ number_format((float) $order->tax_total, 2) }}</span>
                     </div>
+                    @if((float) $order->shipping_total > 0.01 || $codFee <= 0.01)
                     <div class="flex-between">
                         <span>Shipping:</span>
-                        <span>{{ number_format($order->shipping_total, 2) }}</span>
+                        <span>{{ (float) $order->shipping_total > 0.01 ? '₹' . number_format((float) $order->shipping_total, 2) : 'FREE' }}</span>
                     </div>
+                    @endif
+                    @if($codFee > 0.01)
+                    <div class="flex-between">
+                        <span>COD Fee:</span>
+                        <span>+ ₹{{ number_format($codFee, 2) }}</span>
+                    </div>
+                    @endif
                     <hr class="dashed-hr">
                     <div class="flex-between total-row">
                         <span>Grand Total:</span>
-                        <span>{{ number_format($order->grand_total, 2) }}</span>
+                        <span>₹{{ number_format((float) $order->grand_total, 2) }}</span>
                     </div>
                     <div class="payment-method-box">
                         <strong>Method:</strong> {{ strtoupper($order->payment_method) }}<br>
@@ -212,11 +276,16 @@
                         }
                     }
 
+                    $snapshotNetTaxable = data_get($item->item_snapshot, "net_taxable_value");
+                    $baseTaxable = $snapshotNetTaxable !== null
+                        ? (float) $snapshotNetTaxable
+                        : (float) $item->line_total;
+
                     return [
                         "item" => $item,
                         "variant_label" => $showVariantLine ? $vName : "",
                         "specs" => $specs,
-                        "line_total_with_tax" => (float) $item->line_total + (float) $item->tax_amount,
+                        "line_total_with_tax" => $baseTaxable + (float) $item->tax_amount,
                     ];
                 });
             @endphp
@@ -401,6 +470,20 @@
                         <label class="nb-ret-file-label">Upload Images/Videos (Optional, Max 10MB)</label>
                         <input type="file" name="attachments[]" accept="image/*,video/*" multiple class="nb-ret-input nb-ret-file">
                     </div>
+
+                    @if (strtolower((string) $order->payment_method) === 'cod')
+                        @php $payoutSummary = auth()->user()?->maskedRefundPayoutSummary(); @endphp
+                        <div style="margin-bottom:14px;padding:10px 12px;border-radius:10px;background:{{ $payoutSummary ? '#f0fdf4' : '#fff7ed' }};border:1px solid {{ $payoutSummary ? '#bbf7d0' : '#fed7aa' }};font-size:0.8rem;line-height:1.45;">
+                            @if ($payoutSummary)
+                                <strong style="color:#166534;">COD Refund Destination:</strong> {{ $payoutSummary }}
+                                (<a href="{{ route('personal-info') }}" style="color:#15803d;font-weight:700;">Edit in Profile</a>)
+                            @else
+                                <strong style="color:#9a3412;">COD Refund Tip:</strong> Please add your UPI ID or Bank Account in
+                                <a href="{{ route('personal-info') }}" style="color:#c2410c;font-weight:800;text-decoration:underline;">Personal Info &rarr; COD Refund Details</a>
+                                so refunds can be transferred once approved.
+                            @endif
+                        </div>
+                    @endif
                     
                     <div class="flex-gap-10">
                         <button type="submit" class="nb-ret-submit-btn btn-flex-1">Submit Request</button>
@@ -410,5 +493,78 @@
             </div>
         </div>
     </div>
+    @include('frontend.account.orders.partials.cancel-modal')
 @endsection
+
+@push('scripts')
+<script>
+    let detailCancelOrderId = null;
+
+    function toggleCancelOtherNote() {
+        const reason = document.getElementById('cancelReasonSelect')?.value || '';
+        const reqMark = document.getElementById('cancelCommentsRequiredMark');
+        if (reqMark) reqMark.style.display = reason === 'Other' ? 'inline' : 'none';
+    }
+
+    function openCancelModal(orderNumber, orderId) {
+        detailCancelOrderId = orderId;
+        const idEl = document.getElementById('cancelOrderId');
+        if (idEl) idEl.textContent = '#' + orderNumber;
+        document.getElementById('cancelReasonSelect').value = '';
+        document.getElementById('cancelCommentsInput').value = '';
+        document.getElementById('cancelConfirmCheckbox').checked = false;
+        const errEl = document.getElementById('cancelModalError');
+        if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+        toggleCancelOtherNote();
+        document.getElementById('cancelModal').classList.add('show');
+    }
+
+    function closeModal() {
+        detailCancelOrderId = null;
+        document.getElementById('cancelModal')?.classList.remove('show');
+    }
+
+    async function confirmCancel() {
+        if (!detailCancelOrderId) return;
+        const reason = document.getElementById('cancelReasonSelect')?.value || '';
+        const comments = (document.getElementById('cancelCommentsInput')?.value || '').trim();
+        const confirmed = Boolean(document.getElementById('cancelConfirmCheckbox')?.checked);
+        const errEl = document.getElementById('cancelModalError');
+        const btn = document.getElementById('confirmCancelBtn');
+        const showErr = (msg) => {
+            if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+        };
+
+        if (!reason) return showErr('Please select a cancellation reason.');
+        if (reason === 'Other' && !comments) return showErr('Please enter brief details for selecting "Other".');
+        if (!confirmed) return showErr('Please tick the confirmation checkbox to proceed.');
+
+        if (errEl) errEl.style.display = 'none';
+        if (btn) { btn.disabled = true; btn.textContent = 'Cancelling...'; }
+
+        try {
+            const url = @json(route('user.orders.cancel', ['order' => '__ORDER_ID__'])).replace('__ORDER_ID__', detailCancelOrderId);
+            const response = await fetch(url, {
+                method: 'PATCH',
+                headers: {
+                    'X-CSRF-TOKEN': @json(csrf_token()),
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ cancel_form_rendered: 1, reason, comments: comments || null })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const firstError = payload.errors ? Object.values(payload.errors).flat()[0] : null;
+                return showErr(firstError || payload.message || 'Could not cancel order.');
+            }
+            window.location.reload();
+        } catch (_) {
+            showErr('Network error while cancelling order. Please try again.');
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Yes, Cancel Order'; }
+        }
+    }
+</script>
+@endpush
 

@@ -86,16 +86,29 @@
                                             <br><small>Order: #{{ $trx->order->order_number }}</small>
                                         @endif
                                     </td>
+                                    @php
+                                        $isCancelledLot = $trx->status === 'cancelled';
+                                        $cancelledDisplayAmt = $isCancelledLot
+                                            ? max((int) ($trx->reversed_amount ?? 0), (int) $trx->amount)
+                                            : (int) $trx->amount;
+                                        $isPositiveType = in_array($trx->type, ['earned', 'refunded', 'bonus'], true);
+                                    @endphp
                                     <td>
-                                        <span class="status-badge {{ $trx->type === 'earned' ? 's-delivered' : 's-cancelled' }}"
+                                        <span class="status-badge {{ $isCancelledLot ? 's-cancelled' : ($isPositiveType ? 's-delivered' : 's-cancelled') }}"
                                             style="font-size: 0.7rem;">
-                                            {{ $trx->status === 'pending' ? 'PENDING' : ($trx->status === 'cancelled' ? 'CANCELLED' : ($trx->reason === 'expired' ? 'EXPIRED' : strtoupper($trx->type))) }}
+                                            {{ $trx->status === 'pending' ? 'PENDING' : ($isCancelledLot ? 'CANCELLED' : ($trx->reason === 'expired' ? 'EXPIRED' : strtoupper($trx->type))) }}
                                         </span>
                                     </td>
                                     <td>
-                                        <strong style="color: {{ $trx->type === 'earned' ? '#00a870' : '#e11d48' }};">
-                                            {{ $trx->type === 'earned' ? '+' : '-' }} {{ $trx->amount }}
-                                        </strong>
+                                        @if ($isCancelledLot)
+                                            <strong style="color: #94a3b8; text-decoration: line-through;">
+                                                {{ $cancelledDisplayAmt > 0 ? '- ' . $cancelledDisplayAmt : 'Cancelled' }}
+                                            </strong>
+                                        @else
+                                            <strong style="color: {{ $isPositiveType ? '#00a870' : '#e11d48' }};">
+                                                {{ $isPositiveType ? '+' : '-' }} {{ $trx->amount }}
+                                            </strong>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty

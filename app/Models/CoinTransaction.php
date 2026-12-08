@@ -15,6 +15,7 @@ class CoinTransaction extends Model
         'order_id',
         'type',
         'amount',
+        'reversed_amount',
         'description',
         'status',
         'reason',
@@ -25,6 +26,7 @@ class CoinTransaction extends Model
     ];
 
     protected $casts = [
+        'reversed_amount' => 'integer',
         'available_at' => 'datetime',
         'expires_at' => 'datetime',
     ];

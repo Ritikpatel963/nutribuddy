@@ -40,6 +40,17 @@ class Order extends Model
         'shipping_state',
         'shipping_postal_code',
         'shipping_country',
+        'billing_address_id',
+        'billing_same_as_shipping',
+        'billing_name',
+        'billing_phone',
+        'billing_address_line_1',
+        'billing_address_line_2',
+        'billing_landmark',
+        'billing_city',
+        'billing_state',
+        'billing_postal_code',
+        'billing_country',
         'subtotal',
         'tax_total',
         'gst_total',
@@ -52,6 +63,10 @@ class Order extends Model
         'pricing_snapshot',
         'customer_note',
         'admin_note',
+        'cancellation_reason',
+        'cancellation_note',
+        'cancelled_at',
+        'cancelled_by',
         'placed_at',
         'cod_verified_at',
         'coins_redeemed',
@@ -72,11 +87,23 @@ class Order extends Model
             'grand_total' => 'decimal:2',
             'pricing_snapshot' => 'array',
             'placed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'cod_verified_at' => 'datetime',
             'coins_redeemed' => 'integer',
             'coin_discount' => 'decimal:2',
             'subscription_cycle' => 'integer',
+            'billing_same_as_shipping' => 'boolean',
         ];
+    }
+
+    public function billingAddress(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAddress::class, 'billing_address_id');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function user(): BelongsTo

@@ -2,18 +2,7 @@
 @section('title', 'My Orders — NutriBuddy Kids')
 @section('panel-page-class', 'panel-order')
 @section('panel-content')
-    <!-- Cancel Confirm Modal -->
-    <div class="modal-backdrop" id="cancelModal">
-        <div class="modal">
-            <h3>Cancel Order? 🤔</h3>
-            <p>Are you sure you want to cancel order <strong id="cancelOrderId"></strong>? This action cannot be undone.
-            </p>
-            <div class="modal-btns">
-                <button class="m-btn-cancel" onclick="closeModal()">Keep Order</button>
-                <button class="m-btn-confirm" onclick="confirmCancel()">Yes, Cancel</button>
-            </div>
-        </div>
-    </div>
+    @include('frontend.account.orders.partials.cancel-modal')
     <!-- ════════════ MAIN ════════════ -->
     <div class="page">
         <!-- SUMMARY STRIP -->
@@ -343,10 +332,25 @@
             let pendingCancel = null;
             let pendingCancelOrderId = null;
 
+            function toggleCancelOtherNote() {
+                const reason = document.getElementById('cancelReasonSelect')?.value || '';
+                const reqMark = document.getElementById('cancelCommentsRequiredMark');
+                if (reqMark) reqMark.style.display = reason === 'Other' ? 'inline' : 'none';
+            }
+
             function openCancelModal(orderNumber, orderId) {
                 pendingCancel = orderNumber;
                 pendingCancelOrderId = orderId;
-                document.getElementById('cancelOrderId').textContent = orderNumber;
+                document.getElementById('cancelOrderId').textContent = '#' + orderNumber;
+                const reasonEl = document.getElementById('cancelReasonSelect');
+                const commentsEl = document.getElementById('cancelCommentsInput');
+                const confirmEl = document.getElementById('cancelConfirmCheckbox');
+                const errEl = document.getElementById('cancelModalError');
+                if (reasonEl) reasonEl.value = '';
+                if (commentsEl) commentsEl.value = '';
+                if (confirmEl) confirmEl.checked = false;
+                if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+                toggleCancelOtherNote();
                 document.getElementById('cancelModal').classList.add('show');
             }
 
@@ -358,18 +362,58 @@
 
             async function confirmCancel() {
                 if (!pendingCancelOrderId) return;
-                const url = apiConfig.cancelUrlTemplate.replace('__ORDER_ID__', pendingCancelOrderId);
-                const response = await fetch(url, {
-                    method: 'PATCH',
-                    headers: {
-                        'X-CSRF-TOKEN': apiConfig.csrfToken,
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
+                const reason = document.getElementById('cancelReasonSelect')?.value || '';
+                const comments = (document.getElementById('cancelCommentsInput')?.value || '').trim();
+                const confirmed = Boolean(document.getElementById('cancelConfirmCheckbox')?.checked);
+                const errEl = document.getElementById('cancelModalError');
+                const btn = document.getElementById('confirmCancelBtn');
+
+                const showErr = (msg) => {
+                    if (errEl) {
+                        errEl.textContent = msg;
+                        errEl.style.display = 'block';
                     }
-                });
-                closeModal();
-                if (response.ok) {
+                };
+
+                if (!reason) {
+                    showErr('Please select a cancellation reason.');
+                    return;
+                }
+                if (reason === 'Other' && !comments) {
+                    showErr('Please enter brief details for selecting "Other".');
+                    return;
+                }
+                if (!confirmed) {
+                    showErr('Please tick the confirmation checkbox to proceed.');
+                    return;
+                }
+                if (errEl) errEl.style.display = 'none';
+                if (btn) { btn.disabled = true; btn.textContent = 'Cancelling...'; }
+
+                try {
+                    const url = apiConfig.cancelUrlTemplate.replace('__ORDER_ID__', pendingCancelOrderId);
+                    const response = await fetch(url, {
+                        method: 'PATCH',
+                        headers: {
+                            'X-CSRF-TOKEN': apiConfig.csrfToken,
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ cancel_form_rendered: 1, reason, comments: comments || null })
+                    });
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                        const firstError = payload.errors ? Object.values(payload.errors).flat()[0] : null;
+                        showErr(firstError || payload.message || 'Could not cancel order.');
+                        return;
+                    }
+                    closeModal();
+                    if (typeof nbToast === 'function') nbToast('Order cancelled successfully.', 'success');
                     await loadOrders();
+                } catch (_) {
+                    showErr('Network error while cancelling order. Please try again.');
+                } finally {
+                    if (btn) { btn.disabled = false; btn.textContent = 'Yes, Cancel Order'; }
                 }
             }
             // close modal on backdrop click

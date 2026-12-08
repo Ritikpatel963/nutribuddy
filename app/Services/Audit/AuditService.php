@@ -22,6 +22,9 @@ class AuditService
         'two_factor_recovery_codes',
         'gateway_signature',
         'gateway_payload',
+        'refund_upi_id',
+        'refund_bank_account_number',
+        'refund_payout_snapshot',
         // Setting keys that hold secrets (matched by substring on the key column value)
         // — handled separately in maskSettingRow().
     ];

@@ -184,53 +184,29 @@ class CartService
         ?int $variantId,
         int $targetQuantity
     ): void {
-        $cart->loadMissing('items.product.comboItems.childVariant');
-
-        $skuDemands = [];
-        $accumulateSku = function (int $pId, ?int $vId, int $qty, string $label) use (&$skuDemands): void {
-            $key = $pId.':'.($vId ?? 'base');
-            if (! isset($skuDemands[$key])) {
-                $skuDemands[$key] = ['product_id' => $pId, 'variant_id' => $vId, 'qty' => 0, 'label' => $label];
-            }
-            $skuDemands[$key]['qty'] += $qty;
-        };
-
-        $collectLine = function (int $pId, ?int $vId, int $qty) use ($accumulateSku): void {
-            $product = Product::with('comboItems.childVariant')->find($pId);
-            if ($product && $product->is_combo && $product->comboItems->isNotEmpty()) {
-                foreach ($product->comboItems as $comboItem) {
-                    $childVariant = $comboItem->childVariant;
-                    if (! $childVariant) {
-                        continue;
-                    }
-                    $accumulateSku(
-                        (int) $childVariant->product_id,
-                        (int) $childVariant->id,
-                        max(1, (int) $comboItem->quantity) * $qty,
-                        "Item '{$childVariant->name}' in this combo does not have enough stock."
-                    );
-                }
-
-                return;
-            }
-
-            $accumulateSku($pId, $vId, $qty, 'Requested quantity is not available in stock.');
-        };
+        $cart->loadMissing('items.product');
+        $demands = [];
 
         foreach ($cart->items as $existingItem) {
             if ($replacingItemId !== null && (int) $existingItem->id === $replacingItemId) {
                 continue;
             }
-            $collectLine((int) $existingItem->product_id, $existingItem->product_variant_id ? (int) $existingItem->product_variant_id : null, (int) $existingItem->quantity);
+            $demands[] = [
+                'product_id' => (int) $existingItem->product_id,
+                'variant_id' => $existingItem->product_variant_id ? (int) $existingItem->product_variant_id : null,
+                'quantity' => (int) $existingItem->quantity,
+                'label' => $existingItem->product?->name ?? 'Cart item',
+            ];
         }
 
-        $collectLine($productId, $variantId, $targetQuantity);
+        $targetProduct = Product::query()->select(['id', 'name'])->find($productId);
+        $demands[] = [
+            'product_id' => $productId,
+            'variant_id' => $variantId,
+            'quantity' => $targetQuantity,
+            'label' => $targetProduct?->name ?? 'Requested item',
+        ];
 
-        foreach ($skuDemands as $demand) {
-            $available = $this->stock()->availableQuantityForSku($demand['product_id'], $demand['variant_id']);
-            if ($available !== null && $available < $demand['qty']) {
-                abort(422, $demand['label']);
-            }
-        }
+        $this->stock()->assertLineDemandsAvailable($demands, true);
     }
 }

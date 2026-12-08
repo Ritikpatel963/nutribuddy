@@ -208,9 +208,17 @@ SCRIPT;
                     <div class="card-body p-20">
                         <p class="text-sm nb-muted fw-bold mb-8">Revenue</p>
                         <h5 id="kpiRevenue" class="mb-8 fw-bold">₹{{ number_format($stats['sales_in_period'], 0) }}</h5>
-                        <span class="badge {{ $salesDelta['class'] }} rounded-pill fw-bold">
-                            <i class="{{ $salesDelta['arrow'] }}"></i> {{ number_format($salesDelta['value'], 1) }}%
-                        </span>
+                        @php
+                            $salesAbs = (float) ($abs_deltas['sales'] ?? 0);
+                            $salesPrev = (float) ($previous['sales'] ?? 0);
+                        @endphp
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge {{ $salesDelta['class'] }} rounded-pill fw-bold">
+                                <i class="{{ $salesDelta['arrow'] }}"></i>
+                                {{ $salesAbs >= 0 ? '+' : '-' }}₹{{ number_format(abs($salesAbs), 0) }} ({{ number_format($salesDelta['value'], 1) }}%)
+                            </span>
+                            <span class="text-xs nb-muted">vs ₹{{ number_format($salesPrev, 0) }} prev</span>
+                        </div>
                         <div class="nb-kpi-spark" id="sparkRevenue"></div>
                     </div>
                 </div>
@@ -222,9 +230,17 @@ SCRIPT;
                     <div class="card-body p-20">
                         <p class="text-sm nb-muted fw-bold mb-8">Orders</p>
                         <h5 id="kpiOrders" class="mb-8 fw-bold">{{ number_format($stats['orders_in_period']) }}</h5>
-                        <span class="badge {{ $ordersDelta['class'] }} rounded-pill fw-bold">
-                            <i class="{{ $ordersDelta['arrow'] }}"></i> {{ number_format($ordersDelta['value'], 1) }}%
-                        </span>
+                        @php
+                            $ordersAbs = (int) ($abs_deltas['orders'] ?? 0);
+                            $ordersPrev = (int) ($previous['orders'] ?? 0);
+                        @endphp
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge {{ $ordersDelta['class'] }} rounded-pill fw-bold">
+                                <i class="{{ $ordersDelta['arrow'] }}"></i>
+                                {{ $ordersAbs >= 0 ? '+' : '-' }}{{ number_format(abs($ordersAbs)) }} ({{ number_format($ordersDelta['value'], 1) }}%)
+                            </span>
+                            <span class="text-xs nb-muted">vs {{ number_format($ordersPrev) }} prev</span>
+                        </div>
                         <div class="nb-kpi-spark" id="sparkOrders"></div>
                     </div>
                 </div>
@@ -236,9 +252,17 @@ SCRIPT;
                     <div class="card-body p-20">
                         <p class="text-sm nb-muted fw-bold mb-8">Avg. Order Value</p>
                         <h5 id="kpiAov" class="mb-8 fw-bold">₹{{ number_format($stats['average_order_value'], 0) }}</h5>
-                        <span class="badge {{ $aovDelta['class'] }} rounded-pill fw-bold">
-                            <i class="{{ $aovDelta['arrow'] }}"></i> {{ number_format($aovDelta['value'], 1) }}%
-                        </span>
+                        @php
+                            $aovAbs = (float) ($abs_deltas['average_order_value'] ?? 0);
+                            $aovPrev = (float) ($previous['average_order_value'] ?? 0);
+                        @endphp
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge {{ $aovDelta['class'] }} rounded-pill fw-bold">
+                                <i class="{{ $aovDelta['arrow'] }}"></i>
+                                {{ $aovAbs >= 0 ? '+' : '-' }}₹{{ number_format(abs($aovAbs), 0) }} ({{ number_format($aovDelta['value'], 1) }}%)
+                            </span>
+                            <span class="text-xs nb-muted">vs ₹{{ number_format($aovPrev, 0) }} prev</span>
+                        </div>
                         <div class="nb-kpi-spark" id="sparkAov"></div>
                     </div>
                 </div>
@@ -250,9 +274,13 @@ SCRIPT;
                     <div class="card-body p-20">
                         <p class="text-sm nb-muted fw-bold mb-8">Active Subscriptions</p>
                         <h5 id="kpiSubscriptions" class="mb-8 fw-bold">{{ number_format($stats['active_subscriptions']) }}</h5>
+                        @php
+                            $subAbs = (int) ($abs_deltas['subscriptions'] ?? 0);
+                        @endphp
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="badge {{ $subscriptionDelta['class'] }} rounded-pill fw-bold">
-                                <i class="{{ $subscriptionDelta['arrow'] }}"></i> {{ number_format($subscriptionDelta['value'], 1) }}%
+                                <i class="{{ $subscriptionDelta['arrow'] }}"></i>
+                                {{ $subAbs >= 0 ? '+' : '-' }}{{ number_format(abs($subAbs)) }} ({{ number_format($subscriptionDelta['value'], 1) }}%)
                             </span>
                             <span class="text-xs nb-muted">
                                 {{ number_format($stats['active_product_subscriptions'] ?? 0) }} Product · {{ number_format($stats['active_diet_subscriptions'] ?? 0) }} Diet

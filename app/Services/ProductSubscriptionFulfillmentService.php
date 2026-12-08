@@ -58,7 +58,27 @@ class ProductSubscriptionFulfillmentService
             $variant = $lockedSubscription->variant ?: ProductVariant::with('product.taxRate')->find($lockedSubscription->variant_id);
             $product = $lockedSubscription->product ?: $variant->product;
             $plan = $lockedSubscription->plan;
+
+            $cycleDemands = [[
+                'product_id' => (int) $product->id,
+                'variant_id' => $variant?->id ? (int) $variant->id : null,
+                'quantity' => 1,
+                'label' => $product->name,
+            ]];
+            if ($cycleNumber === 1 && $plan && $plan->free_gift_variant_id) {
+                $giftVariantCheck = ProductVariant::with('product')->find($plan->free_gift_variant_id);
+                if ($giftVariantCheck) {
+                    $cycleDemands[] = [
+                        'product_id' => (int) $giftVariantCheck->product_id,
+                        'variant_id' => (int) $giftVariantCheck->id,
+                        'quantity' => 1,
+                        'label' => $giftVariantCheck->product?->name ?? 'Subscription Gift',
+                    ];
+                }
+            }
+            $this->stockService->assertLineDemandsAvailable($cycleDemands, true);
             $address = $lockedSubscription->shipping_address ?: [];
+            $billingAddress = $lockedSubscription->billing_address ?: $address;
             $pricing = ($this->pricingService ?? app(PricingService::class))
                 ->calculateSubscriptionCharge($product, $chargedAmount, $address['state'] ?? null, true);
 
@@ -77,9 +97,9 @@ class ProductSubscriptionFulfillmentService
                 'payment_status' => 'paid',
                 'payment_method' => 'cashfree_subscription',
                 'currency' => 'INR',
-                'customer_name' => $address['name'] ?? $user->name,
+                'customer_name' => $billingAddress['name'] ?? ($address['name'] ?? $user->name),
                 'customer_email' => $user->email,
-                'customer_phone' => $address['phone'] ?? $user->phone,
+                'customer_phone' => $billingAddress['phone'] ?? ($address['phone'] ?? $user->phone),
                 'shipping_name' => $address['name'] ?? $user->name,
                 'shipping_phone' => $address['phone'] ?? $user->phone,
                 'shipping_address_line_1' => $address['address_line_1'] ?? 'Address line 1',
@@ -88,6 +108,16 @@ class ProductSubscriptionFulfillmentService
                 'shipping_state' => $address['state'] ?? 'State',
                 'shipping_postal_code' => $address['postal_code'] ?? '000000',
                 'shipping_country' => $address['country'] ?? 'India',
+                'billing_address_id' => $lockedSubscription->billing_address_id ?: $lockedSubscription->address_id,
+                'billing_same_as_shipping' => (bool) ($lockedSubscription->billing_same_as_shipping ?? true),
+                'billing_name' => $billingAddress['name'] ?? ($address['name'] ?? $user->name),
+                'billing_phone' => $billingAddress['phone'] ?? ($address['phone'] ?? $user->phone),
+                'billing_address_line_1' => $billingAddress['address_line_1'] ?? ($address['address_line_1'] ?? 'Address line 1'),
+                'billing_address_line_2' => $billingAddress['address_line_2'] ?? ($address['address_line_2'] ?? null),
+                'billing_city' => $billingAddress['city'] ?? ($address['city'] ?? 'City'),
+                'billing_state' => $billingAddress['state'] ?? ($address['state'] ?? 'State'),
+                'billing_postal_code' => $billingAddress['postal_code'] ?? ($address['postal_code'] ?? '000000'),
+                'billing_country' => $billingAddress['country'] ?? ($address['country'] ?? 'India'),
                 'subtotal' => $pricing['subtotal'],
                 'tax_total' => $pricing['tax_amount'],
                 'gst_total' => $pricing['tax_amount'],

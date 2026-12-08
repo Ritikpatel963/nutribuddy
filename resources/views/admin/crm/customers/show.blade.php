@@ -71,7 +71,12 @@
             <div class="card border-0 radius-12 h-100"><div class="card-body p-20">
                 <span class="text-sm text-secondary-light d-block">NB Coins balance</span>
                 <h5 class="mb-0">{{ number_format((int) $customer->coins_balance) }}</h5>
-                <small class="text-secondary-light">{{ number_format($stats['coins_earned']) }} earned in total</small>
+                <small class="text-secondary-light">
+                    {{ number_format($stats['coins_earned']) }} earned
+                    @if (($stats['pending_coins'] ?? 0) > 0)
+                        · <span class="text-info-600 fw-semibold">{{ number_format($stats['pending_coins']) }} pending</span>
+                    @endif
+                </small>
             </div></div>
         </div>
     </div>
@@ -185,12 +190,25 @@
                             </thead>
                             <tbody>
                                 @forelse ($coinTransactions as $transaction)
+                                    @php
+                                        $isCancelledCoin = $transaction->status === 'cancelled';
+                                        $isPositiveCoin = in_array($transaction->type, ['earned', 'refunded', 'bonus'], true);
+                                        $cancelledAmt = max((int) ($transaction->reversed_amount ?? 0), (int) $transaction->amount);
+                                    @endphp
                                     <tr>
                                         <td class="text-sm text-secondary-light">{{ optional($transaction->created_at)->format('d M Y') }}</td>
                                         <td>
-                                            <span class="badge {{ $transaction->type === 'earned' ? 'bg-success-100 text-success-600' : 'bg-warning-100 text-warning-600' }}">{{ ucfirst($transaction->type) }}</span>
+                                            <span class="badge {{ $isCancelledCoin ? 'bg-danger-100 text-danger-600' : ($isPositiveCoin ? 'bg-success-100 text-success-600' : 'bg-warning-100 text-warning-600') }}">
+                                                {{ $isCancelledCoin ? 'Cancelled' : ucfirst($transaction->type) }}
+                                            </span>
                                         </td>
-                                        <td class="fw-semibold">{{ $transaction->type === 'earned' ? '+' : '' }}{{ number_format((int) $transaction->amount) }}</td>
+                                        <td class="fw-semibold">
+                                            @if ($isCancelledCoin)
+                                                <span class="text-secondary-light text-decoration-line-through">{{ $cancelledAmt > 0 ? '-' . number_format($cancelledAmt) : 'Cancelled' }}</span>
+                                            @else
+                                                {{ $isPositiveCoin ? '+' : '-' }}{{ number_format((int) $transaction->amount) }}
+                                            @endif
+                                        </td>
                                         <td class="text-sm text-secondary-light">
                                             {{ $transaction->description }}
                                             @if ($transaction->order)
@@ -243,6 +261,85 @@
                         </table>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Product Subscriptions (AutoPay) --}}
+    <div class="card border-0 radius-12 mb-24">
+        <div class="card-header bg-base border-bottom py-16 px-24 d-flex justify-content-between align-items-center">
+            <h6 class="mb-0">Product Subscriptions (AutoPay)</h6>
+            <small class="text-secondary-light">{{ $productSubscriptions->count() }} {{ \Illuminate\Support\Str::plural('subscription', $productSubscriptions->count()) }}</small>
+        </div>
+        <div class="card-body p-24">
+            <div class="table-responsive">
+                <table class="table bordered-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>Reference</th>
+                            <th>Product &amp; Plan</th>
+                            <th>Status</th>
+                            <th>Cycles</th>
+                            <th>Next Billing</th>
+                            <th class="text-end">Amount</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($productSubscriptions as $productSub)
+                            @php
+                                $subStatus = strtoupper((string) $productSub->status);
+                                $subBadge = match ($subStatus) {
+                                    'ACTIVE', 'COMPLETED' => 'bg-success-100 text-success-600',
+                                    'BANK_APPROVAL_PENDING', 'INITIALIZED', 'PENDING' => 'bg-warning-100 text-warning-600',
+                                    'PAUSED', 'CUSTOMER_PAUSED', 'ON_HOLD' => 'bg-info-100 text-info-600',
+                                    default => 'bg-danger-100 text-danger-600',
+                                };
+                            @endphp
+                            <tr>
+                                <td>
+                                    <span class="fw-semibold text-dark">{{ $productSub->cf_sub_reference }}</span>
+                                    <span class="d-block text-xs text-secondary-light">{{ optional($productSub->created_at)->format('d M Y') }}</span>
+                                </td>
+                                <td>
+                                    <div class="fw-medium">{{ $productSub->product->name ?? 'Product removed' }}</div>
+                                    <div class="text-xs text-secondary-light">
+                                        {{ $productSub->variant->name ?? 'Default' }} &middot;
+                                        @if ($productSub->plan)
+                                            {{ $productSub->plan->duration_months }} {{ \Illuminate\Support\Str::plural('Month', $productSub->plan->duration_months) }}
+                                            @if ($productSub->plan->badge_text)
+                                                ({{ $productSub->plan->badge_text }})
+                                            @endif
+                                        @else
+                                            Custom Plan
+                                        @endif
+                                    </div>
+                                </td>
+                                <td><span class="badge {{ $subBadge }}">{{ str_replace('_', ' ', $subStatus) }}</span></td>
+                                <td class="text-sm">
+                                    {{ (int) $productSub->cycles_completed }} / {{ (int) $productSub->max_cycles }}
+                                    <span class="d-block text-xs text-secondary-light">{{ (int) ($productSub->orders_count ?? 0) }} {{ \Illuminate\Support\Str::plural('order', (int) ($productSub->orders_count ?? 0)) }}</span>
+                                </td>
+                                <td class="text-sm text-secondary-light">
+                                    {{ $productSub->next_billing_at ? $productSub->next_billing_at->format('d M Y') : '—' }}
+                                </td>
+                                <td class="text-end text-sm">
+                                    <div class="fw-semibold">{{ $money($productSub->month_1_price) }} <span class="text-xs text-secondary-light">(M1)</span></div>
+                                    <div class="text-xs text-secondary-light">{{ $money($productSub->recurring_price) }} / cycle</div>
+                                </td>
+                                <td class="text-end">
+                                    @if ($canViewOrders)
+                                        <a href="{{ route('admin.ecommerce.product-subscriptions.show', $productSub) }}" class="btn btn-sm btn-outline-primary-600">View</a>
+                                    @else
+                                        <span class="text-xs text-secondary-light">—</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="7" class="text-center text-secondary-light py-4">No product subscriptions yet.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

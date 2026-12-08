@@ -2,7 +2,10 @@
 
 namespace App\Services\Payments;
 
+use App\Models\CheckoutIntent;
 use App\Models\Order;
+use App\Models\User;
+use App\Services\Checkout\OrderPlacementService;
 use App\Services\Notifications\AiSensyService;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +17,160 @@ class CashfreePaymentService
 {
     public function __construct(private readonly AiSensyService $aiSensy)
     {
+    }
+
+    public function createOrderForIntent(CheckoutIntent $intent, User $user): array
+    {
+        $amount = round((float) $intent->amount, 2);
+        if ($amount <= 0) {
+            throw new \InvalidArgumentException('Order amount must be greater than zero.');
+        }
+
+        $this->validateConfiguration();
+
+        if ($intent->gateway_session_id && $intent->status === 'initiated') {
+            return [
+                'payment_session_id' => $intent->gateway_session_id,
+                'cashfree_order' => ['order_id' => $intent->gateway_order_ref, 'payment_session_id' => $intent->gateway_session_id],
+                'mode' => $this->environment(),
+            ];
+        }
+
+        $snapshot = $intent->payload_snapshot ?? [];
+        $billing = is_array($snapshot['billing_snapshot'] ?? null) ? $snapshot['billing_snapshot'] : [];
+        $shipping = is_array($snapshot['shipping_snapshot'] ?? null) ? $snapshot['shipping_snapshot'] : [];
+
+        $payload = [
+            'order_id' => $intent->gateway_order_ref,
+            'order_amount' => $amount,
+            'order_currency' => $intent->currency ?: 'INR',
+            'customer_details' => array_filter([
+                'customer_id' => 'user_' . $user->id,
+                'customer_name' => $billing['full_name'] ?? ($shipping['full_name'] ?? ($user->name ?: 'Customer')),
+                'customer_email' => ($snapshot['customer_email'] ?? $user->email) ?: null,
+                'customer_phone' => preg_replace('/\D+/', '', (string) ($billing['phone'] ?? ($shipping['phone'] ?? $user->phone))) ?: '9999999999',
+            ], fn ($value) => $value !== null && $value !== ''),
+            'order_meta' => [
+                'return_url' => route('cashfree.return') . '?order_id={order_id}',
+                'notify_url' => route('cashfree.webhook'),
+            ],
+            'order_note' => 'NutriBuddy checkout ' . $intent->gateway_order_ref,
+            'order_tags' => [
+                'intent_uuid' => (string) $intent->uuid,
+                'user_id' => (string) $user->id,
+            ],
+        ];
+
+        $cashfreeOrder = $this->postCashfreeOrder($payload, 'cashfree-intent:' . $intent->gateway_order_ref, $intent->id);
+
+        $intent->forceFill([
+            'gateway_session_id' => $cashfreeOrder['payment_session_id'],
+        ])->save();
+
+        return [
+            'payment_session_id' => $cashfreeOrder['payment_session_id'],
+            'cashfree_order' => $cashfreeOrder,
+            'mode' => $this->environment(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function postCashfreeOrder(array $payload, string $idempotencySeed, int $localRefId): array
+    {
+        $response = $this->client()
+            ->withHeaders(['x-idempotency-key' => hash('sha256', $idempotencySeed)])
+            ->post($this->baseUrl() . '/orders', $payload);
+
+        if (! $response->successful()) {
+            $body = $response->json() ?: $response->body();
+            Log::error('Cashfree order creation failed.', [
+                'ref_id' => $localRefId,
+                'status' => $response->status(),
+                'body' => is_array($body) ? $body : ['raw' => (string) $body],
+            ]);
+
+            $gatewayMessage = is_array($body) && ! empty($body['message'])
+                ? $body['message']
+                : 'Unable to start Cashfree payment. Please try again.';
+
+            throw new RuntimeException($gatewayMessage);
+        }
+
+        $cashfreeOrder = $response->json();
+        if (! is_array($cashfreeOrder)
+            || empty($cashfreeOrder['order_id'])
+            || empty($cashfreeOrder['payment_session_id'])) {
+            throw new RuntimeException('Cashfree did not return a usable payment session. Please try again.');
+        }
+
+        return $cashfreeOrder;
+    }
+
+    public function syncIntentStatus(CheckoutIntent $intent, OrderPlacementService $placement, ?array $cashfreeOrder = null): array
+    {
+        $cashfreeOrder ??= $this->fetchOrder($intent->gateway_order_ref);
+        $status = strtoupper((string) ($cashfreeOrder['order_status'] ?? ''));
+
+        if ($status === 'PAID') {
+            $gatewayAmount = (int) round((float) ($cashfreeOrder['order_amount'] ?? -1) * 100);
+            $localAmount = (int) round((float) $intent->amount * 100);
+            $gatewayCurrency = strtoupper((string) ($cashfreeOrder['order_currency'] ?? ''));
+            $localCurrency = strtoupper((string) ($intent->currency ?: 'INR'));
+
+            if (($cashfreeOrder['order_id'] ?? null) !== $intent->gateway_order_ref
+                || $gatewayAmount !== $localAmount
+                || $gatewayCurrency !== $localCurrency) {
+                Log::warning('Cashfree payment does not match checkout intent.', [
+                    'intent_id' => $intent->id,
+                    'cashfree_order_id' => $cashfreeOrder['order_id'] ?? null,
+                    'cashfree_currency' => $gatewayCurrency,
+                ]);
+
+                return [
+                    'status' => 'failed',
+                    'intent' => $intent->fresh(),
+                    'message' => 'Payment amount or order reference mismatch.',
+                ];
+            }
+
+            $result = $placement->finalizePaidIntent($intent, 'cashfree', [
+                'gateway_order_id' => $cashfreeOrder['order_id'] ?? $intent->gateway_order_ref,
+                'gateway_payment_id' => isset($cashfreeOrder['cf_order_id']) ? (string) $cashfreeOrder['cf_order_id'] : null,
+                'gateway_payload' => ['verified_order' => $cashfreeOrder],
+                'notes' => 'Cashfree payment successful',
+            ]);
+
+            if ($result['status'] === 'completed' && ! empty($result['order'])) {
+                $payment = $result['order']->payments()->where('provider', 'cashfree')->latest()->first();
+                $paymentPayload = $payment?->gateway_payload ?? [];
+                if ($payment && empty($paymentPayload['aisensy_order_paid_sent_at']) && $this->aiSensy->sendOrderPaid($result['order'])) {
+                    $payment->forceFill([
+                        'gateway_payload' => array_merge($paymentPayload, [
+                            'aisensy_order_paid_sent_at' => now()->toIso8601String(),
+                        ]),
+                    ])->save();
+                }
+            }
+
+            return $result;
+        }
+
+        $reason = in_array($status, ['EXPIRED', 'TERMINATED', 'TERMINATION_REQUESTED'], true)
+            ? 'Cashfree payment ' . strtolower($status) . '.'
+            : 'Payment was cancelled or not completed (' . ($status ?: 'pending') . ').';
+
+        if ($intent->status !== 'completed') {
+            $intent->forceFill([
+                'status' => 'failed',
+                'failure_reason' => $reason,
+            ])->save();
+        }
+
+        return [
+            'status' => 'failed',
+            'intent' => $intent->fresh(),
+            'message' => $reason,
+        ];
     }
 
     public function createOrder(Order $order): array

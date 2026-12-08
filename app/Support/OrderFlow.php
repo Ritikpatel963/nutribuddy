@@ -103,6 +103,15 @@ class OrderFlow
         'Others',
     ];
 
+    public const CANCEL_REASONS = [
+        'Ordered by mistake',
+        'Found a better price elsewhere',
+        'Delivery taking too long',
+        'Need to change delivery address or items',
+        'Want to change payment method',
+        'Other',
+    ];
+
     public const STATUS_TRANSITIONS = [
         'pending' => ['confirmed', 'cancelled'],
         'confirmed' => ['processing', 'cancelled'],

@@ -5,8 +5,11 @@
     $coinsEarned = (int) data_get($order->pricing_snapshot, 'coins_earned', 0);
     $codFee = (float) data_get($order->pricing_snapshot, 'cod_fee', 0);
     $onlineSwitchDiscount = (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0);
-    $grossTotal = (float) $order->subtotal + (float) $order->tax_total + (float) $order->shipping_total;
+    $isPostDiscountTaxed = (bool) data_get($order->pricing_snapshot, 'post_discount_tax_engine', false);
     $totalDiscount = (float) $order->discount_total + (float) $order->coin_discount + $onlineSwitchDiscount;
+    $grossTotal = $isPostDiscountTaxed
+        ? ((float) $order->subtotal + (float) $order->tax_total + (float) $order->shipping_total + $totalDiscount)
+        : ((float) $order->subtotal + (float) $order->tax_total + (float) $order->shipping_total);
 
     $statusBadgeClass = match (strtolower((string) $order->status)) {
         'delivered', 'completed' => 'success',
@@ -90,6 +93,12 @@
                         {{ strtoupper($order->payment_method) }} · {{ ucfirst(str_replace('_', ' ', $order->payment_status)) }}
                     </span>
                 </div>
+                @if ($order->status === 'cancelled' && $order->cancellation_reason)
+                    <div class="text-xs text-danger-600 mt-1 fw-medium">
+                        Cancelled: {{ $order->cancellation_reason }}
+                        @if ($order->cancellation_note) · {{ $order->cancellation_note }} @endif
+                    </div>
+                @endif
                 <div class="text-secondary-light text-sm d-flex flex-wrap gap-3">
                     <span>Placed: {{ optional($order->placed_at ?? $order->created_at)->format('d M Y, h:i A') ?? 'N/A' }}</span>
                     <span>Collect: <strong class="text-primary-600">INR {{ number_format((float) $order->grand_total, 2) }}</strong></span>
@@ -224,10 +233,13 @@
                     <h5 class="card-title mb-0">Amount Breakdown</h5>
                 </div>
                 <div class="card-body p-24">
+                    @php
+                        $isPostDiscountTaxed = (bool) data_get($order->pricing_snapshot, 'post_discount_tax_engine', false);
+                    @endphp
                     <div class="amount-flow-row">
                         <div>
-                            <span class="amount-flow-label">Products Subtotal</span>
-                            <span class="amount-flow-note">Before tax, shipping, coupons &amp; coins</span>
+                            <span class="amount-flow-label">{{ $isPostDiscountTaxed ? 'Net Taxable Value' : 'Products Subtotal' }}</span>
+                            <span class="amount-flow-note">{{ $isPostDiscountTaxed ? 'After all item discounts, before GST & shipping' : 'Before tax, shipping, coupons & coins' }}</span>
                         </div>
                         <strong>INR {{ number_format((float) $order->subtotal, 2) }}</strong>
                     </div>
@@ -421,6 +433,39 @@
                             @if ($order->customer_email)
                                 <div class="text-secondary-light">{{ $order->customer_email }}</div>
                             @endif
+                            @if (strtolower((string) $order->payment_method) === 'cod' && ($order->status === 'cancelled' || $order->payment_status === 'paid'))
+                                @php $adminCodPayout = $order->user?->fullRefundPayoutSnapshot(); @endphp
+                                @if (!empty($adminCodPayout))
+                                    <div class="mt-2 p-2 rounded bg-light border text-xs">
+                                        <div class="fw-bold text-dark">Customer COD Refund Payout</div>
+                                        @if (($adminCodPayout['method'] ?? '') === 'upi')
+                                            <div>UPI: <code>{{ $adminCodPayout['upi_id'] ?? '' }}</code></div>
+                                        @else
+                                            <div>{{ $adminCodPayout['account_name'] ?? '' }} · {{ $adminCodPayout['bank_name'] ?? '' }}</div>
+                                            <div>A/C: <code>{{ $adminCodPayout['account_number'] ?? '' }}</code> · IFSC: <code>{{ $adminCodPayout['ifsc'] ?? '' }}</code></div>
+                                        @endif
+                                    </div>
+                                @endif
+                            @endif
+                        </div>
+
+                        <div class="pt-2 border-top">
+                            <div class="text-secondary-light text-xs text-uppercase fw-bold mb-1">
+                                Billing Address
+                                @if ($order->billing_same_as_shipping ?? true)
+                                    <span class="badge bg-neutral-100 text-secondary-600 ms-1" style="font-size:10px;text-transform:none;">Same as shipping</span>
+                                @endif
+                            </div>
+                            <div class="fw-medium">{{ $order->billing_name ?: $order->shipping_name }} &middot; {{ $order->billing_phone ?: $order->shipping_phone }}</div>
+                            <div class="text-secondary">
+                                {{ $order->billing_address_line_1 ?: $order->shipping_address_line_1 }}
+                                @if ($order->billing_address_line_1 ? $order->billing_address_line_2 : $order->shipping_address_line_2)
+                                    , {{ $order->billing_address_line_1 ? $order->billing_address_line_2 : $order->shipping_address_line_2 }}
+                                @endif
+                                <br>
+                                {{ $order->billing_city ?: $order->shipping_city }}, {{ $order->billing_state ?: $order->shipping_state }} - {{ $order->billing_postal_code ?: $order->shipping_postal_code }}<br>
+                                {{ $order->billing_country ?: $order->shipping_country }}
+                            </div>
                         </div>
 
                         <div class="pt-2 border-top">

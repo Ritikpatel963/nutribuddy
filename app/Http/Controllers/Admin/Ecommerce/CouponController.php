@@ -33,8 +33,23 @@ class CouponController extends Controller
             });
         }
 
+        $status = trim((string) $request->input('status', ''));
+        $now = Carbon::now();
+        match ($status) {
+            'active' => $query->where('is_active', true)
+                ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', $now))
+                ->where(fn ($q) => $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit')),
+            'expired' => $query->where('is_active', true)->whereNotNull('ends_at')->where('ends_at', '<', $now),
+            'scheduled' => $query->where('is_active', true)->whereNotNull('starts_at')->where('starts_at', '>', $now),
+            'exhausted' => $query->where('is_active', true)->whereNotNull('usage_limit')->whereColumn('used_count', '>=', 'usage_limit'),
+            'inactive' => $query->where('is_active', false),
+            default => null,
+        };
+
         return view('admin.ecommerce.coupons.index', [
             'coupons' => $query->latest()->paginate(25)->withQueryString(),
+            'selectedStatus' => $status,
         ]);
     }
 

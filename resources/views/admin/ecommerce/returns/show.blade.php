@@ -346,6 +346,34 @@
                     </div>
                 </div>
 
+                {{-- COD Refund Payout Destination --}}
+                @if (strtolower((string) $orderReturn->order?->payment_method) === 'cod')
+                    @php
+                        $codPayout = $orderReturn->refund_payout_snapshot ?: $orderReturn->order?->user?->fullRefundPayoutSnapshot();
+                    @endphp
+                    <div class="card border-0 radius-12">
+                        <div class="card-header bg-base border-bottom py-16 px-20">
+                            <h6 class="card-title mb-0 fw-bold">COD Refund Payout Details</h6>
+                        </div>
+                        <div class="card-body p-20 text-sm">
+                            @if (!empty($codPayout))
+                                @if (($codPayout['method'] ?? '') === 'upi')
+                                    <div><span class="text-secondary-light">Method:</span> <strong>UPI</strong></div>
+                                    <div class="mt-1"><span class="text-secondary-light">UPI ID:</span> <code>{{ $codPayout['upi_id'] ?? '' }}</code></div>
+                                @else
+                                    <div><span class="text-secondary-light">Method:</span> <strong>Bank Transfer</strong></div>
+                                    <div class="mt-1"><span class="text-secondary-light">Holder:</span> <strong>{{ $codPayout['account_name'] ?? '' }}</strong></div>
+                                    <div><span class="text-secondary-light">Bank:</span> {{ $codPayout['bank_name'] ?? '' }}</div>
+                                    <div><span class="text-secondary-light">Account No:</span> <code>{{ $codPayout['account_number'] ?? '' }}</code></div>
+                                    <div><span class="text-secondary-light">IFSC:</span> <code>{{ $codPayout['ifsc'] ?? '' }}</code></div>
+                                @endif
+                            @else
+                                <span class="text-warning-600 fw-medium">Customer has not added UPI or bank refund details yet.</span>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
                 {{-- Customer & Order Summary --}}
                 <div class="card border-0 radius-12">
                     <div class="card-header bg-base border-bottom py-16 px-20">

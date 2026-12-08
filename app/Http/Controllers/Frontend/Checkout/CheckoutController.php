@@ -9,6 +9,7 @@ use App\Http\Requests\Frontend\CheckoutStoreRequest;
 use App\Http\Requests\Frontend\CheckoutSummaryRequest;
 use App\Http\Requests\Frontend\SendCodOtpRequest;
 use App\Models\Cart;
+use App\Models\CheckoutIntent;
 use App\Models\CustomerAddress;
 use App\Models\Order;
 use App\Services\Checkout\CheckoutSummaryService;
@@ -17,11 +18,19 @@ use App\Services\Checkout\OrderPlacementService;
 use App\Services\Checkout\StateCityService;
 use App\Services\Payments\CashfreePaymentService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class CheckoutController extends Controller
 {
     public function index(StateCityService $stateCityService): \Illuminate\View\View|\Illuminate\Http\RedirectResponse
     {
+        // Reset any previous checkout COD-switch state on fresh page load so Online Payment Discount
+        // never displays upfront unless the user actively switches from COD during this checkout.
+        session()->forget([
+            CheckoutSummaryService::COD_SELECTED_SESSION_KEY,
+            CheckoutSummaryService::PREPAID_SWITCH_CONFIRMED_SESSION_KEY,
+        ]);
+
         $states = $stateCityService->checkoutStates();
         $savedAddresses = collect();
 
@@ -101,16 +110,38 @@ class CheckoutController extends Controller
             $payload = $orderPlacementService->place(
                 $request->user(),
                 $request->validated(),
-                function (Order $order) use ($paymentMethod, $cashfreePaymentService, $razorpayPaymentService, &$paymentData) {
+                function ($subject) use ($request, $paymentMethod, $cashfreePaymentService, $razorpayPaymentService, &$paymentData) {
+                    if ($subject instanceof CheckoutIntent) {
+                        if ($paymentMethod === 'cashfree') {
+                            $cashfreeOrder = $cashfreePaymentService->createOrderForIntent($subject, $request->user());
+                            $paymentData = [
+                                'provider' => 'cashfree',
+                                'mode' => $cashfreePaymentService->environment(),
+                                'payment_session_id' => $cashfreeOrder['payment_session_id'],
+                                'intent_uuid' => $subject->uuid,
+                            ];
+                        } elseif ($paymentMethod === 'razorpay') {
+                            $razorpayOrder = $razorpayPaymentService->createOrderForIntent($subject, $request->user());
+                            $paymentData = [
+                                'provider' => 'razorpay',
+                                'razorpay_order_id' => $razorpayOrder['id'],
+                                'razorpay_key_id' => config('services.razorpay.key_id'),
+                                'intent_uuid' => $subject->uuid,
+                            ];
+                        }
+
+                        return;
+                    }
+
                     if ($paymentMethod === 'cashfree') {
-                        $cashfreeOrder = $cashfreePaymentService->createOrder($order);
+                        $cashfreeOrder = $cashfreePaymentService->createOrder($subject);
                         $paymentData = [
                             'provider' => 'cashfree',
                             'mode' => $cashfreePaymentService->environment(),
                             'payment_session_id' => $cashfreeOrder['payment_session_id'],
                         ];
                     } elseif ($paymentMethod === 'razorpay') {
-                        $razorpayOrder = $razorpayPaymentService->createOrder($order);
+                        $razorpayOrder = $razorpayPaymentService->createOrder($subject);
                         $paymentData = [
                             'provider' => 'razorpay',
                             'razorpay_order_id' => $razorpayOrder['id'],
@@ -132,6 +163,7 @@ class CheckoutController extends Controller
             ]);
 
             $statusCode = match (true) {
+                $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface => $e->getStatusCode(),
                 $e instanceof \InvalidArgumentException => 422,
                 $e instanceof \RuntimeException => 502,
                 default => 500,
@@ -164,5 +196,33 @@ class CheckoutController extends Controller
         }
 
         return response()->json($payload);
+    }
+
+    public function markPaymentFailed(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'intent_uuid' => ['nullable', 'string', 'max:120'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        if (! empty($validated['intent_uuid'])) {
+            $intent = CheckoutIntent::query()
+                ->where('user_id', $request->user()->id)
+                ->where('uuid', $validated['intent_uuid'])
+                ->first();
+
+            if ($intent && $intent->status === 'initiated') {
+                $intent->forceFill([
+                    'status' => 'failed',
+                    'failure_reason' => $validated['reason'] ?? 'Payment was cancelled or failed.',
+                ])->save();
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'can_retry' => true,
+            'message' => 'Your cart is preserved. You can retry payment or pick another method.',
+        ]);
     }
 }

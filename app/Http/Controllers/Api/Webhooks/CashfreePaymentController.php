@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Models\CheckoutIntent;
 use App\Models\Order;
+use App\Services\Checkout\OrderPlacementService;
 use App\Services\Payments\CashfreePaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -12,13 +14,53 @@ use Illuminate\Support\Facades\Log;
 
 class CashfreePaymentController extends Controller
 {
-    public function return(Request $request, CashfreePaymentService $cashfree): RedirectResponse
+    public function return(Request $request, CashfreePaymentService $cashfree, OrderPlacementService $placement): RedirectResponse
     {
         $cashfreeOrderId = (string) $request->query('order_id', '');
+
+        if ($intent = CheckoutIntent::where('gateway_order_ref', $cashfreeOrderId)->first()) {
+            try {
+                $cashfreeOrder = $cashfree->fetchOrder($intent->gateway_order_ref);
+                $result = $cashfree->syncIntentStatus($intent, $placement, $cashfreeOrder);
+            } catch (\Throwable $exception) {
+                Log::error('Cashfree intent return verification failed.', [
+                    'gateway_order_ref' => $cashfreeOrderId,
+                    'message' => $exception->getMessage(),
+                ]);
+
+                $intent->forceFill([
+                    'status' => 'failed',
+                    'failure_reason' => 'Unable to verify payment status. Please try again.',
+                ])->save();
+
+                return redirect()
+                    ->route('checkout.index', ['payment_failed' => 1, 'intent' => $intent->uuid])
+                    ->with('error', 'Payment could not be verified. Your cart items are still saved so you can retry.');
+            }
+
+            if ($result['status'] === 'completed' && ! empty($result['order'])) {
+                return redirect()
+                    ->route('user.orders.detail-page', $result['order'])
+                    ->with('success', 'Payment successful. Your order is confirmed.');
+            }
+
+            if ($result['status'] === 'stock_conflict') {
+                return redirect()
+                    ->route('checkout.index', ['payment_conflict' => 1, 'intent' => $intent->uuid])
+                    ->with('error', $result['message'] ?? 'Item went out of stock during payment. Our team will process a refund.');
+            }
+
+            return redirect()
+                ->route('checkout.index', ['payment_failed' => 1, 'intent' => $intent->uuid])
+                ->with('error', ($result['message'] ?? 'Payment was not completed.') . ' Your cart is saved — please retry.');
+        }
+
         $order = Order::where('order_number', $cashfreeOrderId)->first();
 
         if (! $order) {
-            return redirect()->route('checkout.index')->with('error', 'Unable to verify payment order.');
+            return redirect()
+                ->route('checkout.index', ['payment_failed' => 1])
+                ->with('error', 'Unable to verify payment order. Your cart items are preserved for retry.');
         }
 
         try {
@@ -46,7 +88,7 @@ class CashfreePaymentController extends Controller
             ->with('warning', 'Payment was not completed. Please contact support if money was deducted.');
     }
 
-    public function webhook(Request $request, CashfreePaymentService $cashfree): JsonResponse
+    public function webhook(Request $request, CashfreePaymentService $cashfree, OrderPlacementService $placement): JsonResponse
     {
         $rawBody = $request->getContent();
         $signature = $request->header('x-webhook-signature');
@@ -69,6 +111,22 @@ class CashfreePaymentController extends Controller
             ?: data_get($payload, 'order_id');
 
         if (! $cashfreeOrderId) {
+            return response()->json(['ok' => true]);
+        }
+
+        if ($intent = CheckoutIntent::where('gateway_order_ref', $cashfreeOrderId)->first()) {
+            try {
+                $cashfreeOrder = $cashfree->fetchOrder($intent->gateway_order_ref);
+                $cashfree->syncIntentStatus($intent, $placement, $cashfreeOrder);
+            } catch (\Throwable $exception) {
+                Log::error('Cashfree webhook intent sync failed.', [
+                    'intent_id' => $intent->id,
+                    'message' => $exception->getMessage(),
+                ]);
+
+                return response()->json(['ok' => false], 500);
+            }
+
             return response()->json(['ok' => true]);
         }
 

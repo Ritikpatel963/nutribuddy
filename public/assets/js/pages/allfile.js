@@ -1953,12 +1953,76 @@ window.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    /* ══ ADDRESS ══ */
+    /* ══ ADDRESS (BILLING & SHIPPING) ══ */
     const checkoutCitiesUrlTemplate = config.citiesUrlTemplate || '';
     const checkoutStateOptions = Array.isArray(config.states) ? config.states : [];
     const checkoutCitiesCache = new Map();
-    let checkoutCityOptions = [];
-    let checkoutCitiesRequestId = 0;
+    const checkoutCityOptionsMap = { billing: [], shipping: [] };
+    const checkoutCitiesRequestIdMap = { billing: 0, shipping: 0 };
+
+    const ADDR_SCOPE_FIELDS = {
+        billing: {
+            firstName: 'firstName',
+            lastName: 'lastName',
+            phone: 'addressPhone',
+            line1: 'addressLine1',
+            line2: 'addressLine2',
+            pincode: 'newPincode',
+            state: 'stateField',
+            stateCode: 'stateCodeField',
+            stateDropdown: 'stateDropdown',
+            city: 'cityField',
+            cityDropdown: 'cityDropdown',
+            citySpinner: 'citySpinner',
+            typeBtnClass: 'addr-type-btn:not(.ship-addr-type-btn)',
+            savedList: 'savedAddressList',
+        },
+        shipping: {
+            firstName: 'shipFirstName',
+            lastName: 'shipLastName',
+            phone: 'shipAddressPhone',
+            line1: 'shipAddressLine1',
+            line2: 'shipAddressLine2',
+            pincode: 'shipNewPincode',
+            state: 'shipStateField',
+            stateCode: 'shipStateCodeField',
+            stateDropdown: 'shipStateDropdown',
+            city: 'shipCityField',
+            cityDropdown: 'shipCityDropdown',
+            citySpinner: 'shipCitySpinner',
+            typeBtnClass: 'ship-addr-type-btn',
+            savedList: 'savedShippingAddressList',
+        },
+    };
+
+    function addrField(scope, key) {
+        const id = ADDR_SCOPE_FIELDS[scope]?.[key];
+        return id ? document.getElementById(id) : null;
+    }
+
+    function isShippingSameAsBilling() {
+        const el = document.getElementById('shippingSameAsBilling');
+        return el ? !!el.checked : true;
+    }
+
+    function syncResolvedSelectedAddresses() {
+        window.__selectedBillingAddressId = window.__selectedBillingAddressId || '';
+        window.__selectedShippingAddressId = window.__selectedShippingAddressId || '';
+        window.__selectedAddressId = isShippingSameAsBilling()
+            ? window.__selectedBillingAddressId
+            : window.__selectedShippingAddressId;
+    }
+
+    function toggleShippingSameAsBilling(sameChecked) {
+        const section = document.getElementById('shippingAddressSection');
+        if (section) {
+            section.style.display = sameChecked ? 'none' : 'block';
+        }
+        syncResolvedSelectedAddresses();
+        if (typeof refreshCheckoutSummary === 'function' && isLoggedIn) {
+            refreshCheckoutSummary();
+        }
+    }
 
     function normalizeLookup(value = '') {
         return String(value || '').trim().toLowerCase();
@@ -2008,46 +2072,50 @@ window.addEventListener("DOMContentLoaded", () => {
         return states.filter(state => normalizeLookup(state.name).includes(target));
     }
 
-    function matchingCities(query = '') {
+    function matchingCities(query = '', scope = 'billing') {
         const target = normalizeLookup(query);
-        if (!target) return checkoutCityOptions;
+        const options = checkoutCityOptionsMap[scope] || [];
+        if (!target) return options;
 
-        return checkoutCityOptions.filter(city => normalizeLookup(city).includes(target));
+        return options.filter(city => normalizeLookup(city).includes(target));
     }
 
-    async function selectStateOption(state) {
-        const stateEl = document.getElementById('stateField');
-        const stateCodeEl = document.getElementById('stateCodeField');
-        const cityEl = document.getElementById('cityField');
+    async function selectStateOption(state, scope = 'billing') {
+        const stateEl = addrField(scope, 'state');
+        const stateCodeEl = addrField(scope, 'stateCode');
+        const cityEl = addrField(scope, 'city');
+        const fields = ADDR_SCOPE_FIELDS[scope];
 
         if (stateEl) stateEl.value = state.name || '';
         if (stateCodeEl) stateCodeEl.value = state.code || '';
-        closeCheckoutDropdown('stateDropdown');
-        await loadCitiesForState(state.code || '');
+        closeCheckoutDropdown(fields.stateDropdown);
+        await loadCitiesForState(state.code || '', '', scope);
 
         if (cityEl && !cityEl.disabled) {
             cityEl.focus();
-            renderCheckoutDropdown('cityDropdown', matchingCities(cityEl.value), selectCityOption);
+            renderCheckoutDropdown(fields.cityDropdown, matchingCities(cityEl.value, scope), city => selectCityOption(city, scope));
         }
     }
 
-    function selectCityOption(city) {
-        const cityEl = document.getElementById('cityField');
+    function selectCityOption(city, scope = 'billing') {
+        const cityEl = addrField(scope, 'city');
+        const fields = ADDR_SCOPE_FIELDS[scope];
 
         if (cityEl) cityEl.value = city || '';
-        closeCheckoutDropdown('cityDropdown');
+        closeCheckoutDropdown(fields.cityDropdown);
     }
 
-    function getNewAddressPayload() {
-        const firstName = document.getElementById('firstName')?.value?.trim() || '';
-        const lastName = document.getElementById('lastName')?.value?.trim() || '';
-        const phoneRaw = document.getElementById('addressPhone')?.value?.trim() || '';
-        const line1 = document.getElementById('addressLine1')?.value?.trim() || '';
-        const line2 = document.getElementById('addressLine2')?.value?.trim() || '';
-        const postalCode = document.getElementById('newPincode')?.value?.trim() || '';
-        const city = document.getElementById('cityField')?.value?.trim() || '';
-        const state = document.getElementById('stateField')?.value?.trim() || '';
-        const activeTypeBtn = document.querySelector('.addr-type-btn.active');
+    function getNewAddressPayload(scope = 'billing') {
+        const fields = ADDR_SCOPE_FIELDS[scope];
+        const firstName = addrField(scope, 'firstName')?.value?.trim() || '';
+        const lastName = addrField(scope, 'lastName')?.value?.trim() || '';
+        const phoneRaw = addrField(scope, 'phone')?.value?.trim() || '';
+        const line1 = addrField(scope, 'line1')?.value?.trim() || '';
+        const line2 = addrField(scope, 'line2')?.value?.trim() || '';
+        const postalCode = addrField(scope, 'pincode')?.value?.trim() || '';
+        const city = addrField(scope, 'city')?.value?.trim() || '';
+        const state = addrField(scope, 'state')?.value?.trim() || '';
+        const activeTypeBtn = document.querySelector(`.${fields.typeBtnClass}.active`);
         const label = activeTypeBtn ? activeTypeBtn.getAttribute('data-type') : 'Home';
         const phone = phoneRaw.replace(/\D/g, '').slice(0, 12);
         const email = document.getElementById('customerEmailInput')?.value?.trim() || config.email || '';
@@ -2066,6 +2134,29 @@ window.addEventListener("DOMContentLoaded", () => {
         };
     }
 
+    function populateAddressFormFields(addressObj = {}, scope = 'billing') {
+        if (!addressObj || typeof addressObj !== 'object') return;
+        const names = String(addressObj.full_name || '').trim().split(/\s+/);
+        if (addrField(scope, 'firstName')) addrField(scope, 'firstName').value = names[0] || '';
+        if (addrField(scope, 'lastName')) addrField(scope, 'lastName').value = names.slice(1).join(' ') || '';
+        if (addrField(scope, 'phone')) addrField(scope, 'phone').value = String(addressObj.phone || '').replace(/\D/g, '').slice(0, 12);
+        const emailEl = document.getElementById('customerEmailInput');
+        if (emailEl && !emailEl.value && addressObj.email) emailEl.value = addressObj.email;
+        if (addrField(scope, 'line1')) addrField(scope, 'line1').value = addressObj.address_line_1 || '';
+        if (addrField(scope, 'line2')) addrField(scope, 'line2').value = addressObj.address_line_2 || '';
+        if (addrField(scope, 'pincode')) addrField(scope, 'pincode').value = addressObj.postal_code || '';
+        hydrateLocationFields(addressObj.state || '', addressObj.city || '', scope);
+
+        const fields = ADDR_SCOPE_FIELDS[scope];
+        if (addressObj.label) {
+            const btn = document.querySelector(`.${fields.typeBtnClass}[data-type="${addressObj.label}"]`);
+            if (btn) {
+                if (scope === 'shipping') toggleShipAddrType(btn);
+                else toggleAddrType(btn);
+            }
+        }
+    }
+
     /* ══ SAVED ADDRESS HELPERS ══ */
     function switchAddrTab(tab) {
         const savedPanel = document.getElementById('savedAddrPanel');
@@ -2078,24 +2169,61 @@ window.addEventListener("DOMContentLoaded", () => {
             if (newPanel) newPanel.style.display = 'none';
             tabSaved?.classList.add('active');
             tabNew?.classList.remove('active');
-            // Restore selected address id from the currently highlighted card
-            const sel = document.querySelector('.addr-item.selected');
-            if (sel) window.__selectedAddressId = sel.dataset.addressId || '';
+            const sel = document.querySelector('#savedAddressList .addr-item.selected');
+            if (sel) window.__selectedBillingAddressId = sel.dataset.addressId || '';
         } else {
             if (savedPanel) savedPanel.style.display = 'none';
             if (newPanel) newPanel.style.display = 'block';
             tabSaved?.classList.remove('active');
             tabNew?.classList.add('active');
-            // Clear saved selection so new form is used
-            window.__selectedAddressId = '';
+            window.__selectedBillingAddressId = '';
         }
+        syncResolvedSelectedAddresses();
+    }
+
+    function switchShipAddrTab(tab) {
+        const savedPanel = document.getElementById('savedShipAddrPanel');
+        const newPanel = document.getElementById('newShipAddrPanel');
+        const tabSaved = document.getElementById('tabShipSaved');
+        const tabNew = document.getElementById('tabShipNew');
+
+        if (tab === 'saved') {
+            if (savedPanel) savedPanel.style.display = 'block';
+            if (newPanel) newPanel.style.display = 'none';
+            tabSaved?.classList.add('active');
+            tabNew?.classList.remove('active');
+            const sel = document.querySelector('#savedShippingAddressList .addr-item.selected');
+            if (sel) window.__selectedShippingAddressId = sel.dataset.addressId || '';
+        } else {
+            if (savedPanel) savedPanel.style.display = 'none';
+            if (newPanel) newPanel.style.display = 'block';
+            tabSaved?.classList.remove('active');
+            tabNew?.classList.add('active');
+            window.__selectedShippingAddressId = '';
+        }
+        syncResolvedSelectedAddresses();
     }
 
     function selectSavedAddress(el, addressId) {
         document.querySelectorAll('#savedAddressList .addr-item')
             .forEach(a => a.classList.remove('selected'));
         el.classList.add('selected');
-        window.__selectedAddressId = String(addressId);
+        window.__selectedBillingAddressId = String(addressId);
+        syncResolvedSelectedAddresses();
+        if (isShippingSameAsBilling() && isLoggedIn) {
+            refreshCheckoutSummary();
+        }
+    }
+
+    function selectSavedShippingAddress(el, addressId) {
+        document.querySelectorAll('#savedShippingAddressList .addr-item')
+            .forEach(a => a.classList.remove('selected'));
+        el.classList.add('selected');
+        window.__selectedShippingAddressId = String(addressId);
+        syncResolvedSelectedAddresses();
+        if (!isShippingSameAsBilling() && isLoggedIn) {
+            refreshCheckoutSummary();
+        }
     }
 
     async function deleteAddress(e, addressId, btn) {
@@ -2221,38 +2349,72 @@ window.addEventListener("DOMContentLoaded", () => {
     `;
         listEl.prepend(card);
 
-        // Update count
+        // Update count and restore billing/shipping tabs cleanly
         const countEl = document.getElementById('savedAddrCount');
         if (countEl) {
             const n = listEl.querySelectorAll('.addr-item').length;
             countEl.textContent = `${n} saved ${n === 1 ? 'address' : 'addresses'}`;
         }
 
-        // Switch to saved tab
-        window.__selectedAddressId = String(address.id);
+        // Also mirror into savedShippingAddressList if it exists in DOM
+        const shipListEl = document.getElementById('savedShippingAddressList');
+        if (shipListEl && !shipListEl.querySelector(`.addr-item[data-address-id="${address.id}"]`)) {
+            const clone = card.cloneNode(true);
+            clone.classList.remove('selected');
+            clone.setAttribute('onclick', `selectSavedShippingAddress(this, '${address.id}')`);
+            const delBtn = clone.querySelector('.addr-del-btn');
+            if (delBtn) delBtn.remove();
+            shipListEl.prepend(clone);
+        }
+
+        window.__selectedBillingAddressId = String(address.id);
+        syncResolvedSelectedAddresses();
         switchAddrTab('saved');
     }
 
-    function clearNewAddressForm() {
-        ['firstName', 'lastName', 'addressPhone', 'addressLine1', 'addressLine2', 'newPincode'].forEach(id => {
-            const el = document.getElementById(id);
+    function clearNewAddressForm(scope = 'billing') {
+        ['firstName', 'lastName', 'phone', 'line1', 'line2', 'pincode'].forEach(key => {
+            const el = addrField(scope, key);
             if (el) el.value = '';
         });
-        const stateEl = document.getElementById('stateField');
-        if (stateEl) stateEl.selectedIndex = 0;
-        if (stateEl) stateEl.value = '';
-        const stateCodeEl = document.getElementById('stateCodeField');
+        const stateEl = addrField(scope, 'state');
+        if (stateEl) {
+            stateEl.selectedIndex = 0;
+            stateEl.value = '';
+        }
+        const stateCodeEl = addrField(scope, 'stateCode');
         if (stateCodeEl) stateCodeEl.value = '';
-        resetCityDropdown();
-        const activeType = document.querySelector('.addr-type-btn.active');
-        if (activeType) activeType.classList.remove('active');
-        const homeBtn = document.querySelector('.addr-type-btn[data-type="Home"]');
+        resetCityDropdown('Select State First', scope);
+        const typeClass = ADDR_SCOPE_FIELDS[scope].typeBtnClass;
+        document.querySelectorAll(`.${typeClass}`).forEach(b => b.classList.remove('active'));
+        const homeBtn = document.querySelector(`.${typeClass}[data-type="Home"]`);
         if (homeBtn) homeBtn.classList.add('active');
     }
 
     function isValidOptionalEmail(email = '') {
         const trimmed = String(email || '').trim();
         return !trimmed || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+    }
+
+    function validateNewAddressPayload(payload, labelName, scope = 'billing') {
+        if (!hasRequiredNewAddressFields(payload)) {
+            nbToast(`Please fill all required ${labelName.toLowerCase()} fields.`, 'warning');
+            return false;
+        }
+        if (!isValidCheckoutPhone(payload.phone)) {
+            nbToast(`Please enter a valid 12-digit ${labelName.toLowerCase()} mobile number (numbers only, e.g. 91XXXXXXXXXX).`, 'warning');
+            addrField(scope, 'phone')?.focus();
+            return false;
+        }
+        if (!findStateOption(payload.state)) {
+            nbToast(`Please select a valid state for ${labelName.toLowerCase()}.`, 'warning');
+            return false;
+        }
+        if (!cityExistsInOptions(payload.city, scope)) {
+            nbToast(`Please select a valid city for ${labelName.toLowerCase()}.`, 'warning');
+            return false;
+        }
+        return true;
     }
 
     async function saveAndGoToPayment() {
@@ -2263,35 +2425,30 @@ window.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        // If user selected a saved address, go straight to payment
-        if (window.__selectedAddressId) {
-            goToPayment();
-            return;
+        const sameAsBilling = isShippingSameAsBilling();
+        let billingId = window.__selectedBillingAddressId || '';
+        let shippingId = sameAsBilling ? billingId : (window.__selectedShippingAddressId || '');
+
+        let billingPayload = null;
+        if (!billingId) {
+            billingPayload = getNewAddressPayload('billing');
+            if (!validateNewAddressPayload(billingPayload, 'Billing Address', 'billing')) {
+                return;
+            }
         }
 
-        // Otherwise validate + save the new address form
-        const payload = getNewAddressPayload();
-        if (!hasRequiredNewAddressFields(payload)) {
-            nbToast('Please fill all required address fields.', 'warning');
-            return;
-        }
-        if (!isValidCheckoutPhone(payload.phone)) {
-            nbToast('Please enter a valid 12-digit mobile number (numbers only, e.g. 91XXXXXXXXXX).', 'warning');
-            document.getElementById('addressPhone')?.focus();
-            return;
-        }
-        if (!findStateOption(payload.state)) {
-            nbToast('Please select a valid state from the list.', 'warning');
-            return;
-        }
-        if (!cityExistsInOptions(payload.city)) {
-            nbToast('Please select a valid city from the list.', 'warning');
-            return;
+        let shippingPayload = null;
+        if (!sameAsBilling && !shippingId) {
+            shippingPayload = getNewAddressPayload('shipping');
+            if (!validateNewAddressPayload(shippingPayload, 'Shipping Address', 'shipping')) {
+                return;
+            }
         }
 
         if (!isLoggedIn) {
-            // Guest — keep in sessionStorage
-            sessionStorage.setItem('nb_pending_address', JSON.stringify(payload));
+            if (billingPayload) sessionStorage.setItem('nb_pending_address', JSON.stringify(billingPayload));
+            if (shippingPayload) sessionStorage.setItem('nb_pending_shipping_address', JSON.stringify(shippingPayload));
+            sessionStorage.setItem('nb_pending_shipping_same', sameAsBilling ? '1' : '0');
             goToPayment();
             return;
         }
@@ -2299,20 +2456,45 @@ window.addEventListener("DOMContentLoaded", () => {
         const btn = document.getElementById('addressContinueBtn');
         if (btn) { btn.disabled = true; btn.textContent = 'Saving address…'; }
 
-        const address = await persistNewAddress(payload);
+        try {
+            if (!billingId && billingPayload) {
+                const address = await persistNewAddress(billingPayload);
+                if (!address?.id) return;
+                appendAddressToSavedList(address);
+                clearNewAddressForm('billing');
+                billingId = String(address.id);
+                window.__selectedBillingAddressId = billingId;
+            }
 
-        if (btn) { btn.disabled = false; btn.textContent = 'Continue to Payment'; }
+            if (sameAsBilling) {
+                shippingId = billingId;
+                window.__selectedShippingAddressId = billingId;
+            } else if (!shippingId && shippingPayload) {
+                const shipAddress = await persistNewAddress(shippingPayload);
+                if (!shipAddress?.id) return;
+                window.__selectedShippingAddressId = String(shipAddress.id);
+                shippingId = String(shipAddress.id);
 
-        if (!address?.id) {
-            return;
+                const shipList = document.getElementById('savedShippingAddressList');
+                if (shipList) {
+                    const shipCard = document.createElement('div');
+                    shipCard.className = 'addr-item selected';
+                    shipCard.dataset.addressId = shipAddress.id;
+                    shipCard.setAttribute('onclick', `selectSavedShippingAddress(this, '${shipAddress.id}')`);
+                    shipCard.innerHTML = `<div class="addr-radio"></div><div class="addr-info" style="flex:1"><div class="addr-name">${escapeCheckoutText(shipAddress.full_name || '')} <span class="addr-type-tag">${escapeCheckoutText(shipAddress.label || 'Home')}</span></div><div class="addr-line">${escapeCheckoutText(shipAddress.address_line_1 || '')}</div><div class="addr-line">${escapeCheckoutText(shipAddress.city || '')}, ${escapeCheckoutText(shipAddress.state || '')} — ${escapeCheckoutText(shipAddress.postal_code || '')}</div><div class="addr-phone">📱 ${escapeCheckoutText(shipAddress.phone || '')}</div></div>`;
+                    shipList.querySelectorAll('.addr-item').forEach(a => a.classList.remove('selected'));
+                    shipList.prepend(shipCard);
+                    switchShipAddrTab('saved');
+                }
+                clearNewAddressForm('shipping');
+            }
+
+            syncResolvedSelectedAddresses();
+            await refreshCheckoutSummary();
+            goToPayment();
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Continue to Payment'; }
         }
-
-        // Add the new address to the saved list dynamically
-        appendAddressToSavedList(address);
-        clearNewAddressForm();
-
-        window.__selectedAddressId = String(address.id);
-        goToPayment();
     }
 
     function isValidCheckoutPhone(phone = '') {
@@ -2354,50 +2536,67 @@ window.addEventListener("DOMContentLoaded", () => {
 
 
     async function ensureCheckoutAddressReady() {
-        if (window.__selectedAddressId) {
-            return true;
-        }
+        syncResolvedSelectedAddresses();
 
-        const pendingAddress = getNewAddressPayload();
-        if (hasRequiredNewAddressFields(pendingAddress) && isValidCheckoutPhone(pendingAddress.phone)) {
-            const createdAddress = await persistNewAddress(pendingAddress, {
-                silent: true
-            });
-            if (createdAddress?.id) {
-                window.__selectedAddressId = String(createdAddress.id);
-                return true;
+        if (!window.__selectedBillingAddressId) {
+            const pendingBilling = getNewAddressPayload('billing');
+            if (hasRequiredNewAddressFields(pendingBilling) && isValidCheckoutPhone(pendingBilling.phone)) {
+                const created = await persistNewAddress(pendingBilling, { silent: true });
+                if (created?.id) {
+                    window.__selectedBillingAddressId = String(created.id);
+                }
             }
         }
 
-        await loadAddresses();
-        return !!window.__selectedAddressId;
+        if (!isShippingSameAsBilling() && !window.__selectedShippingAddressId) {
+            const pendingShipping = getNewAddressPayload('shipping');
+            if (hasRequiredNewAddressFields(pendingShipping) && isValidCheckoutPhone(pendingShipping.phone)) {
+                const createdShip = await persistNewAddress(pendingShipping, { silent: true });
+                if (createdShip?.id) {
+                    window.__selectedShippingAddressId = String(createdShip.id);
+                }
+            }
+        }
+
+        if (!window.__selectedBillingAddressId) {
+            await loadAddresses();
+        }
+        syncResolvedSelectedAddresses();
+        return !!(window.__selectedBillingAddressId && (isShippingSameAsBilling() || window.__selectedShippingAddressId));
     }
 
     function toggleAddrType(el) {
-        document.querySelectorAll('.addr-type-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.addr-type-btn:not(.ship-addr-type-btn)').forEach(b => b.classList.remove('active'));
         el.classList.add('active');
     }
 
-    function resetCityDropdown(message = 'Select State First') {
-        const cityEl = document.getElementById('cityField');
+    function toggleShipAddrType(el) {
+        document.querySelectorAll('.ship-addr-type-btn').forEach(b => b.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    function resetCityDropdown(message = 'Select State First', scope = 'billing') {
+        const cityEl = addrField(scope, 'city');
+        const fields = ADDR_SCOPE_FIELDS[scope];
         if (!cityEl) return;
 
-        checkoutCityOptions = [];
+        checkoutCityOptionsMap[scope] = [];
         cityEl.value = '';
         cityEl.placeholder = message;
         cityEl.disabled = true;
-        closeCheckoutDropdown('cityDropdown');
+        closeCheckoutDropdown(fields.cityDropdown);
     }
 
-    function setCityDropdownOptions(cities = [], selectedCity = '') {
-        const cityEl = document.getElementById('cityField');
+    function setCityDropdownOptions(cities = [], selectedCity = '', scope = 'billing') {
+        const cityEl = addrField(scope, 'city');
+        const fields = ADDR_SCOPE_FIELDS[scope];
         if (!cityEl) return;
 
-        checkoutCityOptions = cities;
+        checkoutCityOptionsMap[scope] = cities;
         cityEl.value = selectedCity || '';
         cityEl.placeholder = cities.length ? 'Type or select city' : 'No cities found';
         cityEl.disabled = cities.length === 0;
-        closeCheckoutDropdown('cityDropdown');
+        closeCheckoutDropdown(fields.cityDropdown);
     }
 
     function findStateOption(value = '') {
@@ -2410,28 +2609,28 @@ window.addEventListener("DOMContentLoaded", () => {
         }) || null;
     }
 
-    function cityExistsInOptions(city = '') {
+    function cityExistsInOptions(city = '', scope = 'billing') {
         const target = normalizeLookup(city);
         if (!target) return false;
 
-        return checkoutCityOptions.some(option => normalizeLookup(option) === target);
+        return (checkoutCityOptionsMap[scope] || []).some(option => normalizeLookup(option) === target);
     }
 
-    async function loadCitiesForState(stateCode, selectedCity = '') {
-        const spinner = document.getElementById('citySpinner');
-        const requestId = ++checkoutCitiesRequestId;
+    async function loadCitiesForState(stateCode, selectedCity = '', scope = 'billing') {
+        const spinner = addrField(scope, 'citySpinner');
+        const requestId = ++checkoutCitiesRequestIdMap[scope];
 
         if (!stateCode) {
-            resetCityDropdown();
+            resetCityDropdown('Select State First', scope);
             return;
         }
 
         if (checkoutCitiesCache.has(stateCode)) {
-            setCityDropdownOptions(checkoutCitiesCache.get(stateCode), selectedCity);
+            setCityDropdownOptions(checkoutCitiesCache.get(stateCode), selectedCity, scope);
             return;
         }
 
-        resetCityDropdown('Loading cities...');
+        resetCityDropdown('Loading cities...', scope);
         spinner?.classList.add('show');
 
         try {
@@ -2446,45 +2645,46 @@ window.addEventListener("DOMContentLoaded", () => {
             const cities = Array.isArray(payload.cities) ? payload.cities : [];
             checkoutCitiesCache.set(stateCode, cities);
 
-            if (requestId === checkoutCitiesRequestId) {
-                setCityDropdownOptions(cities, selectedCity);
+            if (requestId === checkoutCitiesRequestIdMap[scope]) {
+                setCityDropdownOptions(cities, selectedCity, scope);
             }
         } catch (error) {
-            if (requestId === checkoutCitiesRequestId) {
-                resetCityDropdown('Unable to load cities');
+            if (requestId === checkoutCitiesRequestIdMap[scope]) {
+                resetCityDropdown('Unable to load cities', scope);
             }
         } finally {
-            if (requestId === checkoutCitiesRequestId) {
+            if (requestId === checkoutCitiesRequestIdMap[scope]) {
                 spinner?.classList.remove('show');
             }
         }
     }
 
-    function hydrateLocationFields(stateValue = '', cityValue = '') {
+    function hydrateLocationFields(stateValue = '', cityValue = '', scope = 'billing') {
         const stateOption = findStateOption(stateValue);
-        const stateEl = document.getElementById('stateField');
-        const stateCodeEl = document.getElementById('stateCodeField');
+        const stateEl = addrField(scope, 'state');
+        const stateCodeEl = addrField(scope, 'stateCode');
 
         if (stateEl && stateOption) {
             stateEl.value = stateOption.name || '';
             if (stateCodeEl) stateCodeEl.value = stateOption.code || '';
-            loadCitiesForState(stateOption.code || '', cityValue || '');
+            loadCitiesForState(stateOption.code || '', cityValue || '', scope);
         } else {
             if (stateCodeEl) stateCodeEl.value = '';
-            resetCityDropdown();
+            resetCityDropdown('Select State First', scope);
         }
     }
 
-    function handleStateTyping() {
-        const stateEl = document.getElementById('stateField');
-        const stateCodeEl = document.getElementById('stateCodeField');
+    function handleStateTyping(scope = 'billing') {
+        const stateEl = addrField(scope, 'state');
+        const stateCodeEl = addrField(scope, 'stateCode');
+        const fields = ADDR_SCOPE_FIELDS[scope];
         const option = findStateOption(stateEl?.value || '');
 
-        renderCheckoutDropdown('stateDropdown', matchingStates(stateEl?.value || ''), selectStateOption);
+        renderCheckoutDropdown(fields.stateDropdown, matchingStates(stateEl?.value || ''), st => selectStateOption(st, scope));
 
         if (!option) {
             if (stateCodeEl) stateCodeEl.value = '';
-            resetCityDropdown('Type and select a valid state');
+            resetCityDropdown('Type and select a valid state', scope);
             return;
         }
 
@@ -2492,11 +2692,11 @@ window.addEventListener("DOMContentLoaded", () => {
         if (stateCodeEl?.value === code) return;
 
         if (stateCodeEl) stateCodeEl.value = code;
-        loadCitiesForState(code);
+        loadCitiesForState(code, '', scope);
     }
 
-    async function autoFillCity() {
-        const pinInput = document.getElementById('newPincode');
+    async function autoFillCity(scope = 'billing') {
+        const pinInput = addrField(scope, 'pincode');
         if (!pinInput) return;
 
         const pin = pinInput.value.trim();
@@ -2514,18 +2714,17 @@ window.addEventListener("DOMContentLoaded", () => {
             const matchedState = findStateOption(po.State || '');
             if (!matchedState) return;
 
-            await selectStateOption(matchedState); // loads the city list
+            await selectStateOption(matchedState, scope);
 
-            // Only fill a city that exists in our list, or city validation will fail later
             const candidates = [po.District, po.Block, po.Name].filter(Boolean);
-            const match = checkoutCityOptions.find(c =>
+            const match = (checkoutCityOptionsMap[scope] || []).find(c =>
                 candidates.some(n => normalizeLookup(n) === normalizeLookup(c))
             );
 
-            const cityEl = document.getElementById('cityField');
+            const cityEl = addrField(scope, 'city');
             if (match && cityEl) {
                 cityEl.value = match;
-                closeCheckoutDropdown('cityDropdown');
+                closeCheckoutDropdown(ADDR_SCOPE_FIELDS[scope].cityDropdown);
             }
         } catch (_) {
             // ignore postal lookup failures
@@ -2539,9 +2738,14 @@ window.addEventListener("DOMContentLoaded", () => {
     };
 
     // Pre-select first saved address if available
+    window.__selectedBillingAddressId = String(config.selectedAddressId || '');
+    window.__selectedShippingAddressId = String(config.selectedAddressId || '');
     window.__selectedAddressId = String(config.selectedAddressId || '');
     window.__checkoutToken = '';
     window.__couponCode = '';
+    window.__latestCheckoutPricing = null;
+    window.__codSwitchNudgeHandled = false;
+    window.__prepaidSwitchAccepted = false;
     let isLoggedIn = Boolean(config.isLoggedIn);
     let isApplyingCoupon = false;
     let isVerifyingOtp = false;
@@ -2891,8 +3095,30 @@ window.addEventListener("DOMContentLoaded", () => {
             if (pdRow) pdRow.style.display = genericDiscount > 0 ? 'flex' : 'none';
             productDiscount.textContent = `− ₹${genericDiscount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
         }
-        if (delivery) delivery.textContent = shipping > 0 ?
-            `₹${shipping.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : 'FREE 🎉';
+        const codFee = Number(pricing.cod_fee || 0);
+        const deliveryRow = document.getElementById('pbDeliveryRow') || delivery?.closest('.pb-row');
+        if (deliveryRow) {
+            if (shipping > 0) {
+                deliveryRow.style.display = 'flex';
+                if (delivery) {
+                    delivery.textContent = `₹${shipping.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+                    delivery.classList.remove('green');
+                }
+            } else if (codFee > 0) {
+                // Do not show "Delivery Charges: FREE 🎉" alongside an applicable COD fee
+                deliveryRow.style.display = 'none';
+            } else {
+                deliveryRow.style.display = 'flex';
+                if (delivery) {
+                    delivery.textContent = 'FREE 🎉';
+                    delivery.classList.add('green');
+                }
+            }
+        } else if (delivery) {
+            delivery.textContent = shipping > 0
+                ? `₹${shipping.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+                : 'FREE 🎉';
+        }
 
         // Coupon Discount Display
         const cRow2 = document.getElementById('couponRow2');
@@ -2909,7 +3135,6 @@ window.addEventListener("DOMContentLoaded", () => {
         }
 
         // R9: COD fee row (only when charged, non-taxable)
-        const codFee = Number(pricing.cod_fee || 0);
         const codFeeRow = document.getElementById('codFeeRow');
         if (codFeeRow) {
             codFeeRow.style.display = codFee > 0 ? 'flex' : 'none';
@@ -2960,11 +3185,18 @@ window.addEventListener("DOMContentLoaded", () => {
         }
 
         if (gstEl) {
-            const gstRow = gstEl.closest('.pb-row');
+            const gstRow = document.getElementById('pbGstRow') || gstEl.closest('.pb-row');
+            const gstLabelEl = document.getElementById('pbGstLabel');
+            const taxType = pricing.tax_type || 'GST';
+
             if (gstRow) {
+                // Included GST is only shown on the tax invoice; checkout shows the GST row only when added on top (exclusive).
                 if (gst > 0) {
                     gstRow.style.display = 'flex';
-                    gstEl.textContent = `+ ₹${gst.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+                    if (gstLabelEl) {
+                        gstLabelEl.textContent = `GST (${taxType})`;
+                    }
+                    gstEl.textContent = `+ ₹${gst.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
                 } else {
                     gstRow.style.display = 'none';
                 }
@@ -3092,9 +3324,15 @@ window.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    function selectPayMethod(el, type, userClick = false) {
+    function selectPayMethod(el, type, userClick = false, fromSwitchModal = false) {
         const methodChanged = window.__nbPayMethod !== type;
         window.__nbPayMethod = type;
+        if (userClick) {
+            window.__codSwitchNudgeHandled = false;
+            if (!fromSwitchModal) {
+                window.__prepaidSwitchAccepted = false;
+            }
+        }
         document.querySelectorAll('.pay-method').forEach(m => m.classList.remove('selected'));
         el.classList.add('selected');
 
@@ -3108,8 +3346,10 @@ window.addEventListener("DOMContentLoaded", () => {
         const placeBtn = document.querySelector('.place-order-btn');
         if (placeBtn) placeBtn.innerHTML = btnText;
 
-        // R9/R10: only a real click re-prices the order (COD fee / online-switch discount).
-        if (userClick && methodChanged) refreshCheckoutSummary();
+        // R9/R10: only a real click (or confirmed prepaid switch) re-prices the order.
+        if (userClick && (methodChanged || fromSwitchModal)) {
+            return refreshCheckoutSummary();
+        }
     }
 
     function syncPlaceBtn() {
@@ -3152,8 +3392,12 @@ window.addEventListener("DOMContentLoaded", () => {
                 coupon_code: normalizedCode || null,
                 // Always send the full balance; server caps it to the allowed % automatically
                 coins_to_redeem: window.NB_CHECKOUT_CONFIG?.userCoinsBalance || 0,
+                billing_address_id: window.__selectedBillingAddressId ? Number(window.__selectedBillingAddressId) : null,
+                shipping_same_as_billing: isShippingSameAsBilling(),
+                address_id: window.__selectedAddressId ? Number(window.__selectedAddressId) : null,
                 // R9/R10: the server prices COD fee / online-switch discount for the selected method
-                payment_method: window.__nbPayMethod || null
+                payment_method: window.__nbPayMethod || null,
+                switched_from_cod: !!window.__prepaidSwitchAccepted
             })
         });
 
@@ -3223,6 +3467,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
         const payload = tokenState.payload || {};
         const pricing = payload.pricing || {};
+        window.__latestCheckoutPricing = pricing;
         window.__couponCode = code;
         window.__checkoutToken = payload.checkout_token;
 
@@ -3445,14 +3690,85 @@ window.addEventListener("DOMContentLoaded", () => {
             await placeOrder();
         }, { googleRedirect: window.location.href });
     }
+    function findPreferredOnlinePayMethodEl() {
+        return document.getElementById('payMethodCashfree')
+            || document.getElementById('payMethodRazorpay')
+            || document.querySelector('.pay-method[data-method="cashfree"], .pay-method[data-method="razorpay"]');
+    }
+
+    function openCodSwitchModal(offer) {
+        const overlay = document.getElementById('codSwitchOverlay');
+        if (!overlay || !offer) return false;
+
+        const totalSaved = Number(offer.total_savings || 0);
+        const discountAmt = Number(offer.estimated_discount || 0);
+        const codFeeSaved = Number(offer.cod_fee_saved || 0);
+        const codTotal = Number(offer.cod_total || currentTotal || 0);
+        const prepaidTotal = Number(offer.prepaid_total || 0);
+
+        const titleEl = document.getElementById('codSwitchTitle');
+        const subEl = document.getElementById('codSwitchSubtitle');
+        const codEl = document.getElementById('codSwitchCodTotal');
+        const onlineEl = document.getElementById('codSwitchOnlineTotal');
+        const acceptBtn = document.getElementById('codSwitchAcceptBtn');
+
+        if (titleEl) {
+            titleEl.textContent = `Switch to Prepaid & Save ₹${totalSaved.toLocaleString('en-IN', { maximumFractionDigits: 0 })}!`;
+        }
+        if (subEl) {
+            const parts = [];
+            if (discountAmt > 0) parts.push(`₹${discountAmt.toLocaleString('en-IN', { maximumFractionDigits: 0 })} online payment discount`);
+            if (codFeeSaved > 0) parts.push(`₹${codFeeSaved.toLocaleString('en-IN', { maximumFractionDigits: 0 })} COD fee waived`);
+            subEl.textContent = parts.length
+                ? `Pay online and unlock ${parts.join(' + ')} immediately.`
+                : 'Pay online via UPI, Cards, or NetBanking to save on this order.';
+        }
+        if (codEl) codEl.textContent = `₹${codTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+        if (onlineEl) onlineEl.textContent = `₹${prepaidTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+        if (acceptBtn) {
+            acceptBtn.textContent = `⚡ Switch to Prepaid & Save ₹${totalSaved.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+        }
+
+        overlay.style.display = 'flex';
+        return true;
+    }
+
+    function closeCodSwitchModal() {
+        const overlay = document.getElementById('codSwitchOverlay');
+        if (overlay) overlay.style.display = 'none';
+    }
+
+    async function acceptCodPrepaidSwitch() {
+        closeCodSwitchModal();
+        const onlineEl = findPreferredOnlinePayMethodEl();
+        if (!onlineEl) return;
+
+        window.__prepaidSwitchAccepted = true;
+        const method = onlineEl.getAttribute('data-method') || 'cashfree';
+        await selectPayMethod(onlineEl, method, true, true);
+
+        const switchRow = document.getElementById('onlineSwitchRow');
+        if (switchRow) {
+            switchRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+
+    function continueWithCodAfterNudge() {
+        window.__codSwitchNudgeHandled = true;
+        closeCodSwitchModal();
+        placeOrder({ codNudgeAccepted: true });
+    }
+
     async function placeOrder(options = {}) {
         if (!isLoggedIn) {
             openOtpModal();
             return;
         }
+        syncResolvedSelectedAddresses();
         const addressId = window.__selectedAddressId;
-        if (!addressId) {
-            nbToast('Please select a delivery address to continue.', 'warning', 'Address Required');
+        const billingAddressId = window.__selectedBillingAddressId || addressId;
+        if (!addressId || !billingAddressId) {
+            nbToast('Please select a billing and shipping address to continue.', 'warning', 'Address Required');
             return;
         }
 
@@ -3493,7 +3809,24 @@ window.addEventListener("DOMContentLoaded", () => {
         const isCod = paymentMethod === 'cod';
         const codOtpEnabled = window.NB_CHECKOUT_CONFIG?.codOtpEnabled !== false;
 
-        // COD OTP verification gate: if COD is selected and OTP verification is enabled, request OTP first
+        // Prepaid switch nudge modal on "Confirm COD Order" BEFORE sending any COD OTP
+        const switchOffer = window.__latestCheckoutPricing?.online_switch_offer;
+        const onlineGatewayEl = findPreferredOnlinePayMethodEl();
+        if (isCod
+            && !options?.codOtp
+            && !options?.codNudgeAccepted
+            && !window.__codSwitchNudgeHandled
+            && switchOffer?.enabled
+            && Number(switchOffer.total_savings || 0) > 0
+            && onlineGatewayEl
+            && onlineGatewayEl.style.display !== 'none') {
+            resetBtn();
+            if (openCodSwitchModal(switchOffer)) {
+                return;
+            }
+        }
+
+        // COD OTP verification gate: ONLY triggered if user continues with COD
         if (isCod && codOtpEnabled && !options?.codOtp) {
             resetBtn();
             const overlay = document.getElementById('codOtpOverlay');
@@ -3540,6 +3873,8 @@ window.addEventListener("DOMContentLoaded", () => {
         }
 
         const requestBody = {
+            billing_address_id: Number(billingAddressId),
+            shipping_same_as_billing: isShippingSameAsBilling(),
             address_id: Number(addressId),
             coupon_code: window.__couponCode || null,
             // Always send full balance; server caps to allowed % automatically
@@ -3612,11 +3947,32 @@ window.addEventListener("DOMContentLoaded", () => {
         // On successful placement, close any open COD OTP modal
         closeCodOtpModal();
 
-        updateCsrfToken(payload.csrf_token || '');
+        if (payload.order && !payload.payment) {
+            updateCsrfToken(payload.csrf_token || '');
+        }
 
         const orderNumber = payload.order?.order_number || '';
         const orderId = payload.order?.id || '';
+        const intentUuid = payload.payment?.intent_uuid || payload.intent_uuid || '';
         const paymentSessionId = payload.payment?.payment_session_id || '';
+
+        const reportPaymentFailure = async (failedIntentUuid, reason) => {
+            if (!failedIntentUuid || !api.paymentFailedUrl) return;
+            try {
+                await fetchWithCsrfRetry(api.paymentFailedUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        ...(api.csrf ? { 'X-CSRF-TOKEN': api.csrf } : {})
+                    },
+                    body: JSON.stringify({
+                        intent_uuid: failedIntentUuid,
+                        reason: String(reason || 'Payment cancelled or failed.').slice(0, 450)
+                    })
+                });
+            } catch (_) {}
+        };
 
         if (payload.payment?.provider === 'razorpay') {
             const razorpayKeyId = payload.payment.razorpay_key_id;
@@ -3636,12 +3992,13 @@ window.addEventListener("DOMContentLoaded", () => {
                 btn.innerHTML = 'Opening Razorpay...';
             }
 
+            let razorpayHandledFailure = false;
             const options = {
                 key: razorpayKeyId,
-                amount: Math.round(Number(payload.order.grand_total) * 100),
+                amount: Math.round(Number(payload.amount || payload.order?.grand_total || 0) * 100),
                 currency: 'INR',
                 name: 'NutriBuddy',
-                description: `Order #${orderNumber}`,
+                description: intentUuid ? `Checkout #${payload.gateway_order_ref || ''}` : `Order #${orderNumber}`,
                 order_id: razorpayOrderId,
                 handler: async function (response) {
                     if (btn) btn.innerHTML = 'Verifying...';
@@ -3654,7 +4011,7 @@ window.addEventListener("DOMContentLoaded", () => {
                                 ...(api.csrf ? { 'X-CSRF-TOKEN': api.csrf } : {})
                             },
                             body: JSON.stringify({
-                                order_id: orderId,
+                                ...(intentUuid ? { intent_uuid: intentUuid } : { order_id: orderId }),
                                 razorpay_order_id: response.razorpay_order_id,
                                 razorpay_payment_id: response.razorpay_payment_id,
                                 razorpay_signature: response.razorpay_signature
@@ -3663,29 +4020,34 @@ window.addEventListener("DOMContentLoaded", () => {
 
                         const verifyPayload = await verifyRes.json().catch(() => ({}));
                         if (verifyRes.ok && verifyPayload.success) {
-                            window.location.href = `/user/orders/${orderId}/detail`;
+                            window.location.href = verifyPayload.redirect_url || `/user/orders/${verifyPayload.order_id || orderId}/detail`;
                         } else {
-                            if (typeof nbToast === 'function') {
+                            resetBtn();
+                            await reportPaymentFailure(intentUuid, verifyPayload.message || 'Payment verification failed.');
+                            if (typeof window.openPaymentFailedModal === 'function') {
+                                window.openPaymentFailedModal(verifyPayload.message || 'Payment verification failed. Your cart is preserved — please retry.', Boolean(verifyPayload.stock_conflict));
+                            } else if (typeof nbToast === 'function') {
                                 nbToast(verifyPayload.message || 'Payment verification failed.', 'error');
-                            }
-                            if (btn) {
-                                btn.disabled = false;
-                                btn.innerHTML = 'Pay Securely';
                             }
                         }
                     } catch (e) {
-                        if (typeof nbToast === 'function') nbToast('Payment verification check failed.', 'error');
-                        if (btn) {
-                            btn.disabled = false;
-                            btn.innerHTML = 'Pay Securely';
+                        resetBtn();
+                        await reportPaymentFailure(intentUuid, 'Payment verification check failed.');
+                        if (typeof window.openPaymentFailedModal === 'function') {
+                            window.openPaymentFailedModal('Payment verification could not complete. Your cart items are preserved — please retry.');
+                        } else if (typeof nbToast === 'function') {
+                            nbToast('Payment verification check failed.', 'error');
                         }
                     }
                 },
                 modal: {
-                    ondismiss: function () {
-                        if (btn) {
-                            btn.disabled = false;
-                            btn.innerHTML = 'Pay Securely';
+                    ondismiss: async function () {
+                        resetBtn();
+                        if (!razorpayHandledFailure) {
+                            await reportPaymentFailure(intentUuid, 'Payment popup closed before completion.');
+                            if (typeof window.openPaymentFailedModal === 'function') {
+                                window.openPaymentFailedModal('Payment was cancelled before completion. No order was placed and your cart is saved.');
+                            }
                         }
                     }
                 },
@@ -3700,6 +4062,17 @@ window.addEventListener("DOMContentLoaded", () => {
             };
 
             const rzp = new Razorpay(options);
+            if (typeof rzp.on === 'function') {
+                rzp.on('payment.failed', async function (failResp) {
+                    razorpayHandledFailure = true;
+                    resetBtn();
+                    const reason = failResp?.error?.description || failResp?.error?.reason || 'Payment failed.';
+                    await reportPaymentFailure(intentUuid, reason);
+                    if (typeof window.openPaymentFailedModal === 'function') {
+                        window.openPaymentFailedModal(`${reason} No order was placed and your cart items are still saved.`);
+                    }
+                });
+            }
             rzp.open();
             return;
         }
@@ -3779,23 +4152,11 @@ window.addEventListener("DOMContentLoaded", () => {
 
         // Pre-fill the form with the most recent address
         const a = addresses[0];
-        const names = a.full_name.split(' ');
-        if (document.getElementById('firstName')) document.getElementById('firstName').value = names[0] || '';
-        if (document.getElementById('lastName')) document.getElementById('lastName').value = names.slice(1).join(' ') || '';
-        if (document.getElementById('addressPhone')) document.getElementById('addressPhone').value = String(a.phone || '').replace(/\D/g, '').slice(0, 12);
-        const emailEl = document.getElementById('customerEmailInput');
-        if (emailEl && !emailEl.value && a.email) emailEl.value = a.email;
-        if (document.getElementById('addressLine1')) document.getElementById('addressLine1').value = a.address_line_1 || '';
-        if (document.getElementById('addressLine2')) document.getElementById('addressLine2').value = a.address_line_2 || '';
-        if (document.getElementById('newPincode')) document.getElementById('newPincode').value = a.postal_code || '';
-        hydrateLocationFields(a.state || '', a.city || '');
+        populateAddressFormFields(a, 'billing');
 
-        if (a.label) {
-            const btn = document.querySelector(`.addr-type-btn[data-type="${a.label}"]`);
-            if (btn) toggleAddrType(btn);
-        }
-
-        window.__selectedAddressId = String(a.id);
+        window.__selectedBillingAddressId = String(a.id);
+        window.__selectedShippingAddressId = String(a.id);
+        syncResolvedSelectedAddresses();
     }
 
     async function loadCartSummary() {
@@ -3814,6 +4175,7 @@ window.addEventListener("DOMContentLoaded", () => {
         const payload = await res.json().catch(() => ({}));
         const items = payload.cart?.items || [];
         const pricing = payload.pricing || {};
+        window.__latestCheckoutPricing = pricing;
         const totalQuantity = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
         if (totalQuantity < 1) {
             redirectEmptyCheckout();
@@ -3890,10 +4252,14 @@ window.addEventListener("DOMContentLoaded", () => {
         goToPayment,
         editSection,
         switchAddrTab,
+        switchShipAddrTab,
         selectSavedAddress,
+        selectSavedShippingAddress,
+        toggleShippingSameAsBilling,
         deleteAddress,
         saveAndGoToPayment,
         toggleAddrType,
+        toggleShipAddrType,
         autoFillCity,
         selectPayMethod,
         applyCoupon,
@@ -3901,8 +4267,102 @@ window.addEventListener("DOMContentLoaded", () => {
         placeOrder,
         closeCodOtpModal,
         resendCodOtp,
-        submitCodOtp
+        submitCodOtp,
+        closeCodSwitchModal,
+        acceptCodPrepaidSwitch,
+        continueWithCodAfterNudge
     });
+
+    function openPaymentFailedModal(message, isConflict = false) {
+        const overlay = document.getElementById('paymentFailedOverlay');
+        if (!overlay) return;
+
+        const titleEl = document.getElementById('paymentFailedTitle');
+        const msgEl = document.getElementById('paymentFailedMessage');
+        const retryBtn = document.getElementById('retryPaymentBtn');
+
+        if (titleEl) {
+            titleEl.textContent = isConflict ? 'Stock Changed During Payment' : 'Payment Not Completed';
+        }
+        if (msgEl && message) {
+            msgEl.textContent = message;
+        }
+        if (retryBtn) {
+            retryBtn.style.display = isConflict ? 'none' : 'block';
+        }
+
+        overlay.style.display = 'flex';
+    }
+
+    function closePaymentFailedModal() {
+        const overlay = document.getElementById('paymentFailedOverlay');
+        if (overlay) overlay.style.display = 'none';
+    }
+
+    async function retryCheckoutPayment() {
+        closePaymentFailedModal();
+        window.__checkoutToken = (window.crypto && typeof window.crypto.randomUUID === 'function')
+            ? window.crypto.randomUUID()
+            : `retry-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        try {
+            await refreshCheckoutSummary();
+        } catch (_) {}
+        await placeOrder();
+    }
+
+    function switchPaymentMethodFromFailure() {
+        closePaymentFailedModal();
+        const paySection = document.querySelector('.pay-methods') || document.querySelector('.place-order-btn');
+        if (paySection) {
+            paySection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+
+    Object.assign(window, {
+        openPaymentFailedModal,
+        closePaymentFailedModal,
+        retryCheckoutPayment,
+        switchPaymentMethodFromFailure
+    });
+
+    function bindScopeLocationInputs(scope) {
+        const fields = ADDR_SCOPE_FIELDS[scope];
+        const phoneEl = addrField(scope, 'phone');
+        if (phoneEl) {
+            phoneEl.addEventListener('input', function () {
+                this.value = this.value.replace(/\D/g, '').slice(0, 12);
+                this.setCustomValidity(
+                    this.value.length > 0 && !isValidCheckoutPhone(this.value)
+                        ? 'Please enter a valid 12-digit mobile number (numbers only).'
+                        : ''
+                );
+            });
+        }
+        const stateEl = addrField(scope, 'state');
+        const cityEl = addrField(scope, 'city');
+        if (stateEl) {
+            stateEl.addEventListener('input', () => handleStateTyping(scope));
+            stateEl.addEventListener('change', () => handleStateTyping(scope));
+            stateEl.addEventListener('focus', function () {
+                renderCheckoutDropdown(fields.stateDropdown, matchingStates(this.value), st => selectStateOption(st, scope));
+            });
+
+            if (stateEl.value) {
+                hydrateLocationFields(stateEl.value, cityEl?.dataset.oldCity || '', scope);
+            }
+        }
+        if (cityEl) {
+            cityEl.addEventListener('input', function () {
+                renderCheckoutDropdown(fields.cityDropdown, matchingCities(this.value, scope), city => selectCityOption(city, scope));
+            });
+            cityEl.addEventListener('focus', function () {
+                if (!this.disabled) {
+                    renderCheckoutDropdown(fields.cityDropdown, matchingCities(this.value, scope), city => selectCityOption(city, scope));
+                }
+            });
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         const codOtpInputEl = document.getElementById('codOtpInput');
         if (codOtpInputEl) {
@@ -3916,44 +4376,15 @@ window.addEventListener("DOMContentLoaded", () => {
                 }
             });
         }
-        const addressPhoneEl = document.getElementById('addressPhone');
-        if (addressPhoneEl) {
-            addressPhoneEl.addEventListener('input', function () {
-                this.value = this.value.replace(/\D/g, '').slice(0, 12);
-                this.setCustomValidity(
-                    this.value.length > 0 && !isValidCheckoutPhone(this.value)
-                        ? 'Please enter a valid 12-digit mobile number (numbers only).'
-                        : ''
-                );
-            });
-        }
-        const stateEl = document.getElementById('stateField');
-        const cityEl = document.getElementById('cityField');
-        if (stateEl) {
-            stateEl.addEventListener('input', handleStateTyping);
-            stateEl.addEventListener('change', handleStateTyping);
-            stateEl.addEventListener('focus', function () {
-                renderCheckoutDropdown('stateDropdown', matchingStates(this.value), selectStateOption);
-            });
+        bindScopeLocationInputs('billing');
+        bindScopeLocationInputs('shipping');
 
-            if (stateEl.value) {
-                hydrateLocationFields(stateEl.value, cityEl?.dataset.oldCity || '');
-            }
-        }
-        if (cityEl) {
-            cityEl.addEventListener('input', function () {
-                renderCheckoutDropdown('cityDropdown', matchingCities(this.value), selectCityOption);
-            });
-            cityEl.addEventListener('focus', function () {
-                if (!this.disabled) {
-                    renderCheckoutDropdown('cityDropdown', matchingCities(this.value), selectCityOption);
-                }
-            });
-        }
         document.addEventListener('mousedown', function (event) {
             if (!event.target.closest('.checkout-combobox')) {
                 closeCheckoutDropdown('stateDropdown');
                 closeCheckoutDropdown('cityDropdown');
+                closeCheckoutDropdown('shipStateDropdown');
+                closeCheckoutDropdown('shipCityDropdown');
             }
         });
 
@@ -3964,27 +4395,29 @@ window.addEventListener("DOMContentLoaded", () => {
         }
         loadCartSummary();
 
-        // Restore pending address if user was logged in midway
+        // Restore pending billing & shipping addresses if user logged in midway
         const pending = sessionStorage.getItem('nb_pending_address');
         if (pending) {
             try {
-                const a = JSON.parse(pending);
-                const names = (a.full_name || '').split(' ');
-                if (document.getElementById('firstName')) document.getElementById('firstName').value = names[0] || '';
-                if (document.getElementById('lastName')) document.getElementById('lastName').value = names.slice(1).join(' ') || '';
-                if (document.getElementById('addressPhone')) document.getElementById('addressPhone').value = String(a.phone || '').replace(/\D/g, '').slice(0, 12);
-        const emailEl = document.getElementById('customerEmailInput');
-        if (emailEl && !emailEl.value && a.email) emailEl.value = a.email;
-                if (document.getElementById('addressLine1')) document.getElementById('addressLine1').value = a.address_line_1 || '';
-                if (document.getElementById('addressLine2')) document.getElementById('addressLine2').value = a.address_line_2 || '';
-                if (document.getElementById('newPincode')) document.getElementById('newPincode').value = a.postal_code || '';
-                hydrateLocationFields(a.state || '', a.city || '');
-                if (a.label) {
-                    const btn = document.querySelector(`.addr-type-btn[data-type="${a.label}"]`);
-                    if (btn) toggleAddrType(btn);
-                }
+                populateAddressFormFields(JSON.parse(pending), 'billing');
                 sessionStorage.removeItem('nb_pending_address');
             } catch (e) { }
+        }
+        const pendingShip = sessionStorage.getItem('nb_pending_shipping_address');
+        const pendingSame = sessionStorage.getItem('nb_pending_shipping_same');
+        if (pendingSame === '0') {
+            const sameCheckbox = document.getElementById('shippingSameAsBilling');
+            if (sameCheckbox) {
+                sameCheckbox.checked = false;
+                toggleShippingSameAsBilling(false);
+            }
+            if (pendingShip) {
+                try {
+                    populateAddressFormFields(JSON.parse(pendingShip), 'shipping');
+                    sessionStorage.removeItem('nb_pending_shipping_address');
+                } catch (e) { }
+            }
+            sessionStorage.removeItem('nb_pending_shipping_same');
         }
 
         const initialPayMethod = document.querySelector('.pay-method.selected') || document.querySelector('.pay-method');
