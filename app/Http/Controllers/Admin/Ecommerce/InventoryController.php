@@ -30,7 +30,8 @@ class InventoryController extends Controller
         $expiryStatus = $request->string('expiry_status')->toString() ?: 'all';
 
         $today = Carbon::today()->toDateString();
-        $soonThreshold = Carbon::today()->addDays(30)->toDateString();
+        $expiringBatchIds = $batchService->expiringBatchIds(false);
+        $expiringWithStockIds = $batchService->expiringBatchIds(true);
 
         $masterBatches = ManufacturingBatch::query()
             ->withCount('items')
@@ -70,10 +71,10 @@ class InventoryController extends Controller
                         ->orWhereHas('productVariant', fn ($vq) => $vq->where('name', 'like', $like)->orWhere('sku', 'like', $like));
                 });
             })
-            ->when($expiryStatus !== 'all', function ($q) use ($expiryStatus, $today, $soonThreshold) {
+            ->when($expiryStatus !== 'all', function ($q) use ($expiryStatus, $today, $expiringBatchIds) {
                 match ($expiryStatus) {
                     'valid' => $q->active()->whereDate('expiry_date', '>', $today),
-                    'expiring_soon' => $q->active()->whereDate('expiry_date', '>', $today)->whereDate('expiry_date', '<=', $soonThreshold),
+                    'expiring_soon' => $q->whereIn('id', $expiringBatchIds === [] ? [0] : $expiringBatchIds),
                     'expired' => $q->whereDate('expiry_date', '<=', $today),
                     'quarantined' => $q->where(function ($qq) {
                         $qq->where('is_active', false)
@@ -90,7 +91,7 @@ class InventoryController extends Controller
         $kpis = [
             'active_batches' => InventoryBatch::active()->notExpired()->where('qty_available', '>', 0)->count(),
             'sellable_units' => (int) InventoryBatch::active()->notExpired()->sum('qty_available'),
-            'expiring_soon' => InventoryBatch::active()->expiringSoon(30)->where('qty_available', '>', 0)->count(),
+            'expiring_soon' => count($expiringWithStockIds),
             'expired_units' => (int) InventoryBatch::expired()->sum('qty_available'),
             'master_batches' => ManufacturingBatch::where('is_active', true)->count(),
         ];

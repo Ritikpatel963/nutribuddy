@@ -26,6 +26,7 @@ class ProductVariantService
             'price' => $data['price'],
             'compare_at_price' => $data['compare_at_price'] ?? null,
             'cost_price' => $data['cost_price'] ?? null,
+            'bottom_price' => isset($data['bottom_price']) && $data['bottom_price'] !== '' ? round((float) $data['bottom_price'], 2) : null,
             'currency' => 'INR',
             'is_default' => $isDefault,
             'is_active' => (bool) ($data['is_active'] ?? true),
@@ -64,6 +65,9 @@ class ProductVariantService
             'price' => $data['price'],
             'compare_at_price' => $data['compare_at_price'] ?? null,
             'cost_price' => $data['cost_price'] ?? null,
+            'bottom_price' => array_key_exists('bottom_price', $data)
+                ? (isset($data['bottom_price']) && $data['bottom_price'] !== '' ? round((float) $data['bottom_price'], 2) : null)
+                : $variant->bottom_price,
             'is_default' => $isDefault,
             'is_active' => (bool) ($data['is_active'] ?? false),
             'position' => $data['position'] ?? 0,

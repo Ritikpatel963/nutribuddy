@@ -72,6 +72,7 @@
                                             data-bs-toggle="modal" data-bs-target="#editVariantModal"
                                             data-id="{{ $variant->id }}" data-name="{{ $variant->name }}"
                                             data-sku="{{ $variant->sku }}" data-price="{{ $variant->price }}"
+                                            data-bottom_price="{{ $variant->bottom_price ?? '' }}"
                                             data-attributes='{{ $variant->attributes ? json_encode($variant->attributes) : "" }}'
                                             data-is_default="{{ $variant->is_default }}"
                                             data-is_active="{{ $variant->is_active }}"
@@ -146,6 +147,16 @@
                                 </div>
                             </div>
                             <div class="col-md-6">
+                                <label class="form-label">Bottom Price (Incl. GST ₹)</label>
+                                <div class="icon-field">
+                                    <span class="icon">
+                                        <iconify-icon icon="lucide:shield-check"></iconify-icon>
+                                    </span>
+                                    <input type="number" step="0.01" min="0" name="bottom_price" id="edit_variant_bottom_price"
+                                        class="form-control" placeholder="Optional floor">
+                                </div>
+                            </div>
+                            <div class="col-md-12">
                                 <label class="form-label">Attributes (JSON)</label>
                                 <div class="icon-field">
                                     <span class="icon">
@@ -226,6 +237,7 @@
                     const name = button.getAttribute('data-name');
                     const sku = button.getAttribute('data-sku');
                     const price = button.getAttribute('data-price');
+                    const bottomPrice = button.getAttribute('data-bottom_price');
                     const attributes = button.getAttribute('data-attributes');
                     const isDefault = button.getAttribute('data-is_default');
                     const isActive = button.getAttribute('data-is_active');
@@ -240,6 +252,7 @@
                     editModal.querySelector('#edit_variant_name').value = name;
                     editModal.querySelector('#edit_variant_sku').value = sku;
                     editModal.querySelector('#edit_variant_price').value = price;
+                    editModal.querySelector('#edit_variant_bottom_price').value = bottomPrice || '';
                     editModal.querySelector('#edit_variant_attributes').value = attributes;
 
                     editModal.querySelector('#edit_variant_is_default').checked = isDefault == '1';

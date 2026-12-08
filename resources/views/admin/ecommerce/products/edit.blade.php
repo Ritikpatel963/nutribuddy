@@ -117,6 +117,34 @@
                                     <input type="number" step="0.01" min="0" name="shipping_price" value="{{ old('shipping_price', $product->shipping_price ?? 0) }}" class="form-control border-start-0" placeholder="0.00">
                                 </div>
                             </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-primary-600">Bottom Price (Incl. GST ₹)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light border-end-0">₹</span>
+                                    <input type="number" step="0.01" min="0" name="bottom_price" value="{{ old('bottom_price', $product->bottom_price) }}" class="form-control border-start-0" placeholder="Optional floor">
+                                </div>
+                                <small class="text-muted">Min. selling price after all discounts</small>
+                                @error('bottom_price')<span class="text-danger small d-block">{{ $message }}</span>@enderror
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">Low Stock Alert Threshold</label>
+                                <input type="number" min="0" name="low_stock_threshold" value="{{ old('low_stock_threshold', $product->low_stock_threshold ?? $product->inventory?->low_stock_threshold ?? 5) }}" class="form-control" placeholder="5">
+                                <small class="text-muted">Alert when sellable stock ≤ threshold</small>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">Expiry Alert (Days)</label>
+                                <input type="number" min="1" max="3650" name="expiry_alert_days" value="{{ old('expiry_alert_days', $product->expiry_alert_days ?? 30) }}" class="form-control" placeholder="30">
+                                <small class="text-muted">Warn before batch expiry</small>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold">Reorder Cycle (Days)</label>
+                                <input type="number" min="1" max="365" name="reorder_cycle_days" value="{{ old('reorder_cycle_days', $product->reorder_cycle_days ?? 30) }}" class="form-control" placeholder="30">
+                                <small class="text-muted">Flags due customers for retention</small>
+                            </div>
                             
                             <div class="col-md-6" id="parentStockGroup">
                                 <label class="form-label fw-bold">Combined Available Batch Stock (Read-Only)</label>

@@ -42,6 +42,18 @@ class ProductManagementService
         $validated['is_combo'] = (bool) ($validated['is_combo'] ?? false);
         $validated['combo_tagline'] = $validated['combo_tagline'] ?? null;
         $validated['combo_badge'] = $validated['combo_badge'] ?? null;
+        $validated['bottom_price'] = isset($validated['bottom_price']) && $validated['bottom_price'] !== ''
+            ? round((float) $validated['bottom_price'], 2)
+            : null;
+        $validated['low_stock_threshold'] = isset($validated['low_stock_threshold']) && $validated['low_stock_threshold'] !== ''
+            ? max(0, (int) $validated['low_stock_threshold'])
+            : 5;
+        $validated['expiry_alert_days'] = isset($validated['expiry_alert_days']) && $validated['expiry_alert_days'] !== ''
+            ? max(1, (int) $validated['expiry_alert_days'])
+            : 30;
+        $validated['reorder_cycle_days'] = isset($validated['reorder_cycle_days']) && $validated['reorder_cycle_days'] !== ''
+            ? max(1, (int) $validated['reorder_cycle_days'])
+            : 30;
         $variantTypes = [];
         $submittedAttrValues = $request->input('product_attribute_values') ?? [];
         if (! empty($submittedAttrValues)) {
@@ -104,6 +116,7 @@ class ProductManagementService
                     'track_stock' => $trackStock,
                     'is_batch_tracked' => true,
                     'stock_qty' => 0,
+                    'low_stock_threshold' => $validated['low_stock_threshold'],
                     'is_in_stock' => $product->is_combo || ! $trackStock,
                 ]);
             }
@@ -114,6 +127,7 @@ class ProductManagementService
                 'track_stock' => $trackStock,
                 'is_batch_tracked' => true,
                 'stock_qty' => 0,
+                'low_stock_threshold' => $validated['low_stock_threshold'],
                 'is_in_stock' => $product->is_combo || ! $trackStock,
             ]);
 
@@ -209,6 +223,18 @@ class ProductManagementService
         $validated['is_combo'] = (bool) ($validated['is_combo'] ?? false);
         $validated['combo_tagline'] = $validated['combo_tagline'] ?? null;
         $validated['combo_badge'] = $validated['combo_badge'] ?? null;
+        $validated['bottom_price'] = isset($validated['bottom_price']) && $validated['bottom_price'] !== ''
+            ? round((float) $validated['bottom_price'], 2)
+            : null;
+        $validated['low_stock_threshold'] = isset($validated['low_stock_threshold']) && $validated['low_stock_threshold'] !== ''
+            ? max(0, (int) $validated['low_stock_threshold'])
+            : 5;
+        $validated['expiry_alert_days'] = isset($validated['expiry_alert_days']) && $validated['expiry_alert_days'] !== ''
+            ? max(1, (int) $validated['expiry_alert_days'])
+            : 30;
+        $validated['reorder_cycle_days'] = isset($validated['reorder_cycle_days']) && $validated['reorder_cycle_days'] !== ''
+            ? max(1, (int) $validated['reorder_cycle_days'])
+            : 30;
         $variantTypes = [];
         $submittedAttrValues = $request->input('product_attribute_values') ?? [];
         if (! empty($submittedAttrValues)) {
@@ -277,11 +303,13 @@ class ProductManagementService
                         'track_stock' => $trackStock,
                         'is_batch_tracked' => true,
                         'stock_qty' => 0,
+                        'low_stock_threshold' => $validated['low_stock_threshold'],
                         'is_in_stock' => $product->is_combo || ! $trackStock,
                     ]);
                 } else {
                     $variantInv->update([
                         'track_stock' => $trackStock,
+                        'low_stock_threshold' => $validated['low_stock_threshold'],
                         'is_batch_tracked' => true,
                     ]);
                 }
@@ -295,11 +323,13 @@ class ProductManagementService
                     'track_stock' => $trackStock,
                     'is_batch_tracked' => true,
                     'stock_qty' => 0,
+                    'low_stock_threshold' => $validated['low_stock_threshold'],
                     'is_in_stock' => $product->is_combo || ! $trackStock,
                 ]);
             } else {
                 $mainInv->update([
                     'track_stock' => $trackStock,
+                    'low_stock_threshold' => $validated['low_stock_threshold'],
                     'is_batch_tracked' => true,
                 ]);
             }

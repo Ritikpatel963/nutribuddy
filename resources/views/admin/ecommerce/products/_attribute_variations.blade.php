@@ -26,6 +26,8 @@
                 'price' => $variant->price,
                 'compare_at_price' => $variant->compare_at_price,
                 'cost_price' => $variant->cost_price,
+                'bottom_price' => $variant->bottom_price,
+                'low_stock_threshold' => $variant->inventory?->low_stock_threshold ?? ($product->low_stock_threshold ?? 5),
                 'stock_qty' => $variant->combined_batch_stock,
                 'active_batches_count' => $variant->active_batches_count,
                 'track_stock' => $variant->inventory?->track_stock ?? true,
@@ -550,6 +552,8 @@
             const price = variation.price ?? document.querySelector('input[name="base_price"]')?.value ?? 0;
             const compareAtPrice = variation.compare_at_price ?? document.querySelector('input[name="compare_at_price"]')?.value ?? '';
             const costPrice = variation.cost_price ?? '';
+            const bottomPrice = variation.bottom_price ?? '';
+            const lowStockThreshold = variation.low_stock_threshold ?? document.querySelector('input[name="low_stock_threshold"]')?.value ?? 5;
             const stockQty = variation.stock_qty ?? 0;
             const activeBatchesCount = variation.active_batches_count ?? 0;
 
@@ -594,14 +598,22 @@
                             <label class="form-label fw-bold">Selling Price (INR)</label>
                             <input type="number" step="0.01" min="0" name="variations[${index}][price]" class="form-control" value="${escapeHtml(price)}" required>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold text-primary-600">Bottom Price (Incl. GST)</label>
+                            <input type="number" step="0.01" min="0" name="variations[${index}][bottom_price]" class="form-control" value="${escapeHtml(bottomPrice)}" placeholder="Optional floor">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Low Stock Alert</label>
+                            <input type="number" min="0" name="variations[${index}][low_stock_threshold]" class="form-control" value="${escapeHtml(lowStockThreshold)}" placeholder="5">
+                        </div>
+                        <div class="col-md-6">
                             <label class="form-label fw-bold">Combined Batch Stock (Read-Only)</label>
                             <div class="form-control bg-light d-flex justify-content-between align-items-center">
                                 <strong>${escapeHtml(stockQty)} units</strong>
                                 <span class="badge bg-info-focus text-info-main">${escapeHtml(activeBatchesCount)} active batch(es)</span>
                             </div>
                         </div>
-                        <div class="col-md-8">
+                        <div class="col-md-12">
                             <label class="form-label fw-bold">Variation Settings</label>
                             <div class="wc-checkbox-grid">
                                 <input type="hidden" name="variations[${index}][track_stock]" value="1">

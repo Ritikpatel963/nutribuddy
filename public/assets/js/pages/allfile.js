@@ -2926,6 +2926,11 @@ window.addEventListener("DOMContentLoaded", () => {
             document.getElementById('onlineSwitchVal').textContent = `− ₹${switchDiscount.toLocaleString('en-IN')}`;
         }
 
+        const bottomPriceCapNote = document.getElementById('bottomPriceCapNote');
+        if (bottomPriceCapNote) {
+            bottomPriceCapNote.style.display = pricing.bottom_price_cap_applied ? 'block' : 'none';
+        }
+
         // R8: hide COD when the order is above the admin COD limit (server also refuses it)
         const codOption = document.getElementById('payMethodCod');
         if (codOption && pricing.cod_limit_exceeded !== undefined) {
