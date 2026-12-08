@@ -10,8 +10,21 @@ function initHomeDietQuestionnaire() {
     const plansStep = document.getElementById('homeDietPlansStep');
     const message = document.getElementById('homeDietMessage');
     const checkoutMessage = document.getElementById('homeDietCheckoutMessage');
+    const detailsToggle = form.querySelector('[data-home-diet-details-toggle]');
+    const foodFrame = document.getElementById('homeDietFoodFrame');
     let childId = null;
     const heightStates = new Map();
+
+    function setFoodFrameExpanded(expanded) {
+        if (!detailsToggle || !foodFrame) return;
+        foodFrame.hidden = !expanded;
+        detailsToggle.setAttribute('aria-expanded', String(expanded));
+        detailsToggle.textContent = expanded ? 'Show less details' : 'Show more details';
+    }
+
+    if (detailsToggle && foodFrame) {
+        detailsToggle.addEventListener('click', () => setFoodFrameExpanded(foodFrame.hidden));
+    }
 
     function promptHomeDietLogin(onSuccess = null) {
         if (window.homeDietIsLoggedIn) return false;
@@ -234,6 +247,9 @@ function initHomeDietQuestionnaire() {
 
         message.hidden = true;
         if (firstInvalid) {
+            if (firstInvalid.closest('#homeDietFoodFrame[hidden]')) {
+                setFoodFrameExpanded(true);
+            }
             firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
             firstInvalid.querySelector('input:not(:disabled), textarea:not(:disabled)')?.focus({ preventScroll: true });
             return;
