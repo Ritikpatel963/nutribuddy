@@ -756,8 +756,8 @@ html body .pdp-hero .pdp-gallery .thumb img {
                     </div>
                 </div>
 
-                <button type="button" class="btn-cart" id="pdpAddToCartBtn" onclick="handleAddToCart('{{ $product->id }}', this)" @disabled(!$initialAvailable)>{{ $initialAvailable ? __('product.purchase.add_to_cart') : __('product.variants.out_of_stock_title') }}</button>
-                <button type="button" class="btn-buy" id="pdpBuyNowBtn" onclick="handleBuyNow('{{ $product->id }}', this)" @disabled(!$initialAvailable)>{{ __('product.purchase.buy_now') }}</button>
+                <button type="button" class="btn-cart" id="pdpAddToCartBtn" @disabled(!$initialAvailable)>{{ $initialAvailable ? __('product.purchase.add_to_cart') : __('product.variants.out_of_stock_title') }}</button>
+                <button type="button" class="btn-buy" id="pdpBuyNowBtn" @disabled(!$initialAvailable)>{{ __('product.purchase.buy_now') }}</button>
             </div>
 
             @if ($subscriptionData['hasPlans'])

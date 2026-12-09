@@ -733,6 +733,50 @@ body.admin-nb-theme {
     line-height: 1;
 }
 
+.admin-nb-theme .btn-xs {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    border-radius: 6px;
+}
+
+/* Defensive badge contrast guarantees so subtle/light badges never fall back to white .badge color */
+.admin-nb-theme .badge.bg-light,
+.admin-nb-theme .badge.bg-neutral-50,
+.admin-nb-theme .badge.bg-neutral-100,
+.admin-nb-theme .badge.bg-neutral-200,
+.admin-nb-theme .badge.bg-secondary-50,
+.admin-nb-theme .badge.bg-secondary-100 {
+    background-color: #f3f4f6 !important;
+    color: #374151 !important;
+    border-color: #d1d5db !important;
+}
+
+.admin-nb-theme .badge.bg-primary-50,
+.admin-nb-theme .badge.bg-primary-100 {
+    color: #1d4ed8;
+}
+
+.admin-nb-theme .badge.bg-success-50,
+.admin-nb-theme .badge.bg-success-100 {
+    color: #15803d;
+}
+
+.admin-nb-theme .badge.bg-warning-50,
+.admin-nb-theme .badge.bg-warning-100 {
+    color: #b45309;
+}
+
+.admin-nb-theme .badge.bg-danger-50,
+.admin-nb-theme .badge.bg-danger-100 {
+    color: #b91c1c;
+}
+
+.admin-nb-theme .badge.bg-info-50,
+.admin-nb-theme .badge.bg-info-100 {
+    color: #0369a1;
+}
+
 @media (max-width: 1199.98px) {
     .navbar-search {
         display: none;

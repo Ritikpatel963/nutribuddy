@@ -288,52 +288,6 @@
     const submitBtn = document.getElementById('submitBtn');
     const errorBox = document.getElementById('subscribeErrorBox');
     const originalBtnText = submitBtn ? submitBtn.textContent : '';
-
-    function bindAddressBlock(toggleEl, savedEl, newFieldsEl, requiredSelector) {
-        if (!toggleEl || !savedEl || !newFieldsEl) return;
-        const sync = () => {
-            const useNew = toggleEl.checked;
-            savedEl.style.opacity = useNew ? '0.45' : '1';
-            savedEl.querySelectorAll('input[type="radio"]').forEach(r => { r.disabled = useNew; });
-            newFieldsEl.style.display = useNew ? 'block' : 'none';
-            newFieldsEl.querySelectorAll(requiredSelector).forEach(el => {
-                el.required = useNew;
-            });
-            refreshActiveGstState();
-        };
-        toggleEl.addEventListener('change', sync);
-        sync();
-    }
-
-    bindAddressBlock(
-        newBillingToggle,
-        savedBillingList,
-        newBillingFields,
-        'input[name="billing_name"],input[name="billing_phone"],input[name="billing_address_line_1"],input[name="billing_city"],input[name="billing_state"],input[name="billing_postal_code"]'
-    );
-    bindAddressBlock(
-        newAddrToggle,
-        savedList,
-        newAddrFields,
-        'input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]'
-    );
-
-    function syncShippingVisibility() {
-        if (!sameAsBillingToggle || !shippingSection) return;
-        const same = sameAsBillingToggle.checked;
-        shippingSection.style.display = same ? 'none' : 'block';
-        if (same) {
-            newAddrFields?.querySelectorAll('input').forEach(el => { el.required = false; });
-        } else if (!newAddrToggle || newAddrToggle.checked || !savedList) {
-            newAddrFields?.querySelectorAll('input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]').forEach(el => {
-                el.required = true;
-            });
-        }
-        refreshActiveGstState();
-    }
-
-    sameAsBillingToggle?.addEventListener('change', syncShippingVisibility);
-
     const storeState = @json(strtolower(trim($storeState ?? 'Gujarat')));
     const taxPercent = @json((float) ($month1Pricing['tax_percent'] ?? 0));
     const gstLabelEl = document.getElementById('gstLabel');
@@ -366,6 +320,51 @@
         }
     }
 
+    function bindAddressBlock(toggleEl, savedEl, newFieldsEl, requiredSelector) {
+        if (!toggleEl || !savedEl || !newFieldsEl) return;
+        const sync = () => {
+            const useNew = toggleEl.checked;
+            savedEl.style.opacity = useNew ? '0.45' : '1';
+            savedEl.querySelectorAll('input[type="radio"]').forEach(r => { r.disabled = useNew; });
+            newFieldsEl.style.display = useNew ? 'block' : 'none';
+            newFieldsEl.querySelectorAll(requiredSelector).forEach(el => {
+                el.required = useNew;
+            });
+            refreshActiveGstState();
+        };
+        toggleEl.addEventListener('change', sync);
+        sync();
+    }
+
+    function syncShippingVisibility() {
+        if (!sameAsBillingToggle || !shippingSection) return;
+        const same = sameAsBillingToggle.checked;
+        shippingSection.style.display = same ? 'none' : 'block';
+        if (same) {
+            newAddrFields?.querySelectorAll('input').forEach(el => { el.required = false; });
+        } else if (!newAddrToggle || newAddrToggle.checked || !savedList) {
+            newAddrFields?.querySelectorAll('input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]').forEach(el => {
+                el.required = true;
+            });
+        }
+        refreshActiveGstState();
+    }
+
+    bindAddressBlock(
+        newBillingToggle,
+        savedBillingList,
+        newBillingFields,
+        'input[name="billing_name"],input[name="billing_phone"],input[name="billing_address_line_1"],input[name="billing_city"],input[name="billing_state"],input[name="billing_postal_code"]'
+    );
+    bindAddressBlock(
+        newAddrToggle,
+        savedList,
+        newAddrFields,
+        'input[name="shipping_name"],input[name="shipping_phone"],input[name="shipping_address_line_1"],input[name="shipping_city"],input[name="shipping_state"],input[name="shipping_postal_code"]'
+    );
+
+    sameAsBillingToggle?.addEventListener('change', syncShippingVisibility);
+
     document.querySelectorAll('input[name="billing_address_id"], input[name="address_id"]').forEach(radio => {
         radio.addEventListener('change', refreshActiveGstState);
     });
@@ -382,6 +381,12 @@
         } else if (typeof nbAlert === 'function') {
             nbAlert(msg, { title: 'Checkout Error', type: 'error' });
         }
+    }
+
+    function resetSubmitButton() {
+        if (!submitBtn) return;
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
     }
 
     document.getElementById('subscribeForm')?.addEventListener('submit', async function (e) {
@@ -404,25 +409,35 @@
                 body: formData
             });
 
-            const data = await res.json();
+            const rawText = await res.text();
+            let data = {};
+            try {
+                data = rawText ? JSON.parse(rawText) : {};
+            } catch (_) {
+                data = {};
+            }
+
             if (!res.ok) {
-                showError(data.message || data.error || 'Failed to initiate subscription mandate.');
-                submitBtn.disabled = false;
-                submitBtn.textContent = originalBtnText;
+                const firstFieldError = data.errors ? Object.values(data.errors).flat()[0] : null;
+                showError(firstFieldError || data.message || data.error || 'Failed to initiate subscription mandate.');
+                resetSubmitButton();
                 return;
             }
 
-            if (data.subscription_session_id && typeof Cashfree === 'function') {
+            if (data.subscription_session_id) {
+                if (typeof Cashfree !== 'function') {
+                    showError('Cashfree Checkout SDK failed to load. Please disable ad-blockers or refresh the page and try again.');
+                    resetSubmitButton();
+                    return;
+                }
                 const cashfree = Cashfree({ mode: data.mode || 'sandbox' });
                 const result = await cashfree.subscriptionsCheckout({
                     subsSessionId: data.subscription_session_id,
-                    subscriptionSessionId: data.subscription_session_id,
                     redirectTarget: '_self'
                 });
                 if (result && result.error) {
                     showError(result.error.message || 'AutoPay authorization was cancelled or failed.');
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = originalBtnText;
+                    resetSubmitButton();
                 }
                 return;
             }
@@ -433,13 +448,11 @@
             }
 
             showError(data.message || 'Unable to launch Cashfree AutoPay checkout.');
-            submitBtn.disabled = false;
-            submitBtn.textContent = originalBtnText;
+            resetSubmitButton();
         } catch (err) {
             console.error(err);
             showError('An unexpected network error occurred. Please try again.');
-            submitBtn.disabled = false;
-            submitBtn.textContent = originalBtnText;
+            resetSubmitButton();
         }
     });
 })();

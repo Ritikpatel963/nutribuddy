@@ -36,6 +36,7 @@ Route::view('/personalized-diet-chart', 'frontend.nutrition.diet-chart-overview'
 
 Route::prefix('api/nutrition/questionnaire')->group(function () {
     Route::post('/submit', [QuestionnaireApiController::class, 'submitInitialAnswers'])
+        ->middleware('throttle:form-submit')
         ->name('api.nutrition.questionnaire.submit');
     Route::get('/checkout/auth', function (Request $request) {
         return redirect()->route('frontend.login', $request->query());

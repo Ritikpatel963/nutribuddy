@@ -36,6 +36,7 @@ use App\Http\Controllers\Admin\Ecommerce\ProductController as AdminProductContro
 use App\Http\Controllers\Admin\Ecommerce\ProductPreviewController;
 use App\Http\Controllers\Admin\Ecommerce\ProductSubscriptionController as AdminProductSubscriptionController;
 use App\Http\Controllers\Admin\Ecommerce\ProductVariantController as AdminProductVariantController;
+use App\Http\Controllers\Admin\Ecommerce\RefundLogController;
 use App\Http\Controllers\Admin\Ecommerce\TaxRateController as AdminTaxRateController;
 use App\Http\Controllers\Admin\Marketing\LoyaltyController;
 use App\Http\Controllers\Admin\Marketing\NewsletterSubscriberController as AdminNewsletterSubscriberController;
@@ -269,6 +270,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::get('orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
         Route::get('orders/{order}/invoice-download', [UserInvoiceController::class, 'download'])->name('orders.invoice-download');
         Route::resource('order-returns', OrderReturnController::class)->only(['index', 'show']);
+        Route::get('refund-logs', [RefundLogController::class, 'index'])->name('refund-logs.index');
         Route::get('invoices/export', [InvoiceController::class, 'export'])->name('invoices.export');
         Route::resource('invoices', InvoiceController::class)->only(['index', 'show']);
         Route::get('product-subscriptions', [AdminProductSubscriptionController::class, 'index'])->name('product-subscriptions.index');
@@ -284,8 +286,13 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::post('orders/{order}/shipping/cancel', [OrderShipmentController::class, 'cancel'])->name('orders.shipping.cancel');
         Route::post('orders/{order}/shipping/ndr', [OrderShipmentController::class, 'ndr'])->name('orders.shipping.ndr');
         Route::patch('orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.update-status');
+        Route::post('orders/{order}/refund', [AdminOrderController::class, 'processRefund'])->name('orders.refund');
+        Route::post('refund-logs/payments/{payment}/retry', [RefundLogController::class, 'retry'])->name('refund-logs.retry');
+        Route::post('refund-logs/payments/{payment}/sync', [RefundLogController::class, 'sync'])->name('refund-logs.sync');
+        Route::post('refund-logs/{refundApiLog}/resolve', [RefundLogController::class, 'resolve'])->name('refund-logs.resolve');
         Route::put('orders/{order}/batches', [OrderBatchAllocationController::class, 'update'])->name('orders.batches.allocate');
         Route::put('orders/{order}/awb', [OrderAwbController::class, 'update'])->name('orders.awb.update');
+        Route::post('order-returns/{orderReturn}/sync-refund', [OrderReturnController::class, 'syncRefund'])->name('order-returns.sync-refund');
         Route::resource('order-returns', OrderReturnController::class)->except(['index', 'show']);
         Route::resource('invoices', InvoiceController::class)->except(['index', 'show']); // typically invoices aren't edited but preserving existing routes
     });

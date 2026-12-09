@@ -7,6 +7,7 @@ use App\Models\CheckoutIntent;
 use App\Models\Order;
 use App\Services\Checkout\OrderPlacementService;
 use App\Services\Payments\CashfreePaymentService;
+use App\Services\Payments\RefundProcessingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -106,6 +107,22 @@ class CashfreePaymentController extends Controller
         abort_unless($cashfree->webhookSignatureIsValid($rawBody, $signature, $timestamp), 401);
 
         $payload = $request->json()->all();
+        $eventType = strtoupper((string) ($payload['type'] ?? ''));
+
+        if ($eventType === 'REFUND_STATUS_WEBHOOK' || is_array(data_get($payload, 'data.refund'))) {
+            try {
+                app(RefundProcessingService::class)->handleCashfreeRefundWebhook($payload);
+            } catch (\Throwable $exception) {
+                Log::error('Cashfree refund webhook handling failed.', [
+                    'message' => $exception->getMessage(),
+                ]);
+
+                return response()->json(['ok' => false], 500);
+            }
+
+            return response()->json(['ok' => true]);
+        }
+
         $cashfreeOrderId = data_get($payload, 'data.order.order_id')
             ?: data_get($payload, 'data.order_id')
             ?: data_get($payload, 'order_id');

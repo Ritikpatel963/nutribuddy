@@ -293,7 +293,7 @@
                         <div class="amount-flow-row">
                             <div>
                                 <span class="amount-flow-label">COD Fee</span>
-                                <span class="amount-flow-note">Non-taxable; not refunded on returns</span>
+                                <span class="amount-flow-note">Included in full received-amount refunds</span>
                             </div>
                             <strong>+ INR {{ number_format($codFee, 2) }}</strong>
                         </div>
@@ -341,25 +341,50 @@
                                     @foreach ($order->payments as $payment)
                                         @php
                                             $pClass = match (strtolower((string) $payment->status)) {
-                                                'success', 'paid', 'captured' => 'success',
+                                                'success', 'paid', 'captured', 'refunded' => 'success',
                                                 'failed', 'cancelled' => 'danger',
-                                                'pending', 'initiated' => 'warning',
-                                                default => 'secondary',
+                                                'pending', 'initiated', 'processing' => 'warning',
+                                                default => 'neutral',
                                             };
+                                            $isRefundTxn = ($payment->transaction_type ?? 'capture') === 'refund';
                                         @endphp
                                         <tr>
                                             <td class="ps-24">
                                                 <span class="badge bg-light text-dark fw-bold border">{{ strtoupper($payment->provider ?: $order->payment_method) }}</span>
+                                                <span class="badge {{ $isRefundTxn ? 'bg-danger-50 text-danger-600' : 'bg-primary-50 text-primary-600' }} border ms-1">
+                                                    {{ $isRefundTxn ? 'Refund' : 'Capture' }}
+                                                </span>
                                             </td>
                                             <td>
-                                                @if ($payment->gateway_payment_id)
+                                                @if ($isRefundTxn && $payment->gateway_refund_id)
+                                                    <code class="text-primary-600 bg-primary-50 px-2 py-1 rounded border border-primary-100 fw-bold">{{ $payment->gateway_refund_id }}</code>
+                                                @elseif ($payment->gateway_payment_id)
                                                     <code class="text-primary-600 bg-primary-50 px-2 py-1 rounded border border-primary-100 fw-bold">{{ $payment->gateway_payment_id }}</code>
                                                 @else
                                                     <span class="text-muted">N/A</span>
                                                 @endif
+                                                @if ($isRefundTxn && $payment->merchant_refund_id)
+                                                    <small class="d-block text-secondary-light mt-1">Ref: {{ $payment->merchant_refund_id }}</small>
+                                                @endif
+                                                @if ($payment->failure_reason)
+                                                    <small class="d-block text-danger-600 mt-1">{{ $payment->failure_reason }}</small>
+                                                @endif
                                             </td>
                                             <td><small class="text-secondary">{{ $payment->gateway_order_id ?: $order->order_number }}</small></td>
-                                            <td><span class="badge bg-{{ $pClass }}-100 text-{{ $pClass }}-600">{{ ucfirst($payment->status) }}</span></td>
+                                            <td>
+                                                <span class="badge bg-{{ $pClass }}-100 text-{{ $pClass }}-600">{{ ucfirst($payment->status) }}</span>
+                                                @if ($isRefundTxn && $payment->status === 'failed' && auth('admin')->user()?->can('manage orders'))
+                                                    <form method="POST" action="{{ route('admin.ecommerce.refund-logs.retry', $payment) }}" class="mt-1">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-xs btn-danger-600 py-0 px-2">Retry</button>
+                                                    </form>
+                                                @elseif ($isRefundTxn && in_array($payment->status, ['initiated', 'processing'], true) && auth('admin')->user()?->can('manage orders'))
+                                                    <form method="POST" action="{{ route('admin.ecommerce.refund-logs.sync', $payment) }}" class="mt-1">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-xs btn-outline-primary-600 py-0 px-2">Sync Status</button>
+                                                    </form>
+                                                @endif
+                                            </td>
                                             <td><strong>INR {{ number_format((float) ($payment->amount ?? $order->grand_total), 2) }}</strong></td>
                                             <td class="pe-24"><small class="text-secondary">{{ optional($payment->paid_at ?? $payment->created_at)->format('d M Y, h:i A') ?? 'N/A' }}</small></td>
                                         </tr>
@@ -414,6 +439,60 @@
                     </div>
                 </div>
 
+                {{-- Direct Async Gateway Refund (Paid Cancelled / Unrefunded Online Orders) --}}
+                @php
+                    $orderProvider = strtolower((string) $order->payment_method);
+                    $receivedOrderAmount = \App\Services\Ecommerce\OrderReturnService::receivedAmountForOrder($order);
+                    $allocatedRefunds = \App\Services\Ecommerce\OrderReturnService::allocatedRefundAmountForOrder($order);
+                    $remainingOrderRefundable = round(max(0.0, $receivedOrderAmount - $allocatedRefunds), 2);
+                    $hasInFlightRefund = $order->payments->contains(fn ($p) => ($p->transaction_type ?? '') === 'refund' && in_array($p->status, ['initiated', 'processing'], true));
+                @endphp
+                @if (in_array($orderProvider, ['cashfree', 'razorpay'], true)
+                    && in_array($order->payment_status, ['paid', 'partially_refunded'], true)
+                    && in_array($order->status, ['cancelled', 'returned'], true)
+                    && $remainingOrderRefundable > 0
+                    && ! $hasInFlightRefund
+                    && auth('admin')->user()?->can('manage orders'))
+                    <div class="card border-0 radius-12 border border-danger-200">
+                        <div class="card-header bg-danger-50 border-bottom py-16 px-20">
+                            <h6 class="card-title mb-0 fw-bold text-danger-600">Mark Refund Processed ({{ ucfirst($orderProvider) }})</h6>
+                        </div>
+                        <div class="card-body p-20">
+                            <p class="text-xs text-secondary-light mb-3">
+                                Full received amount: <strong>INR {{ number_format($receivedOrderAmount, 2) }}</strong> (no GST deduction). Remaining refundable: <strong>INR {{ number_format($remainingOrderRefundable, 2) }}</strong>. Coins &amp; coupons will be reversed automatically and {{ ucfirst($orderProvider) }} Refund API will run asynchronously.
+                            </p>
+                            <form method="POST" action="{{ route('admin.ecommerce.orders.refund', $order) }}">
+                                @csrf
+                                <div class="mb-3">
+                                    <label class="form-label text-sm fw-semibold">Refund Amount (INR)</label>
+                                    <input type="number" step="0.01" min="0.01" max="{{ $remainingOrderRefundable }}" name="refund_amount" value="{{ $remainingOrderRefundable }}" class="form-control" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-sm fw-semibold">Refund Remark</label>
+                                    <input type="text" name="admin_note" class="form-control form-control-sm" placeholder="e.g. Pre-dispatch cancellation full refund">
+                                </div>
+                                <button type="submit" class="btn btn-danger-600 w-100" onclick="return confirm('Mark Refund Processed and trigger async {{ ucfirst($orderProvider) }} refund for INR {{ number_format($remainingOrderRefundable, 2) }}?')">
+                                    Mark Refund Processed (Async)
+                                </button>
+                            </form>
+                            <div class="mt-2 text-end">
+                                <a href="{{ route('admin.ecommerce.refund-logs.index', ['search' => $order->order_number]) }}" class="text-xs text-primary-600 text-decoration-underline">
+                                    View Refund API Logs
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                @elseif ($order->refundApiLogs->isNotEmpty())
+                    <div class="card border-0 radius-12">
+                        <div class="card-body p-16 d-flex justify-content-between align-items-center">
+                            <span class="text-sm fw-semibold">{{ $order->refundApiLogs->count() }} Refund API Log(s)</span>
+                            <a href="{{ route('admin.ecommerce.refund-logs.index', ['search' => $order->order_number]) }}" class="btn btn-sm btn-outline-primary-600">
+                                View Logs
+                            </a>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- Customer & Shipping Address --}}
                 <div class="card border-0 radius-12">
                     <div class="card-header bg-base border-bottom py-16 px-20">
@@ -453,7 +532,7 @@
                             <div class="text-secondary-light text-xs text-uppercase fw-bold mb-1">
                                 Billing Address
                                 @if ($order->billing_same_as_shipping ?? true)
-                                    <span class="badge bg-neutral-100 text-secondary-600 ms-1" style="font-size:10px;text-transform:none;">Same as shipping</span>
+                                    <span class="badge bg-neutral-100 text-neutral-700 border ms-1" style="font-size:10px;text-transform:none;">Same as shipping</span>
                                 @endif
                             </div>
                             <div class="fw-medium">{{ $order->billing_name ?: $order->shipping_name }} &middot; {{ $order->billing_phone ?: $order->shipping_phone }}</div>

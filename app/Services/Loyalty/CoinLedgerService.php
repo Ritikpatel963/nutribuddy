@@ -3,11 +3,14 @@
 namespace App\Services\Loyalty;
 
 use App\Models\CoinTransaction;
+use App\Models\Coupon;
+use App\Models\CouponUsage;
 use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Models\OrderStatusHistory;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\OrderFlow;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -179,10 +182,11 @@ class CoinLedgerService
                 return 'waiting';
             }
 
-            // An open return keeps coins Pending until the admin decides it.
+            // An open return keeps coins Pending until the admin resolves it or refund completes.
+            $openStatuses = array_values(array_diff(OrderFlow::ACTIVE_RETURN_STATUSES, ['completed']));
             $hasOpenReturn = OrderReturn::query()
                 ->where('order_id', $order->id)
-                ->whereIn('status', ['pending', 'approved'])
+                ->whereIn('status', $openStatuses)
                 ->exists();
             if ($hasOpenReturn) {
                 return 'waiting';
@@ -217,56 +221,241 @@ class CoinLedgerService
     }
 
     /**
-     * R4: cancels Pending coins in proportion to the value of COMPLETED returns (products only; shipping and
-     * COD fee are not part of the ratio). Cumulative and idempotent: safe to call after every return decision.
-     * Coins already Available are not touched. Returns the coins cancelled in this call.
+     * R4: cancels Pending (or claws back unlocked Available) earned coins in proportion to returned order items
+     * (products only; shipping and COD fee do not skew the ratio). Cumulative and idempotent.
      */
     public function cancelPendingForReturns(Order $order): int
     {
-        return DB::transaction(function () use ($order): int {
-            $lot = CoinTransaction::query()
+        $result = $this->reverseBenefitsForOrderReturn($order, false, false);
+
+        return (int) ($result['cancelled_pending'] + $result['clawed_back_available']);
+    }
+
+    /**
+     * Reverses earned coins (both pending AND already-unlocked available lots), optionally refunds redeemed coins
+     * proportionally, and releases coupon usage when the entire order is returned/refunded.
+     *
+     * @return array{ratio: float, cancelled_pending: int, clawed_back_available: int, uncollected_shortfall: int, refunded_redeemed: int, coupons_released: int}
+     */
+    public function reverseBenefitsForOrderReturn(
+        Order $order,
+        bool $refundRedeemedCoins = true,
+        bool $releaseCouponOnFull = true
+    ): array {
+        $ratio = $this->calculateReturnRatioForOrder($order);
+
+        return $this->reverseBenefitsForOrder(
+            $order,
+            $ratio,
+            $refundRedeemedCoins,
+            $releaseCouponOnFull,
+            'returned items'
+        );
+    }
+
+    /** Computes fraction (0..1) of order items across returns in refund_processed / completed status. */
+    public function calculateReturnRatioForOrder(Order $order): float
+    {
+        $order->loadMissing('items.returnItems.returnRequest');
+        $totalWeight = 0.0;
+        $returnedWeight = 0.0;
+
+        foreach ($order->items as $item) {
+            $qty = max(1, (int) $item->quantity);
+            $itemWeight = (float) $item->line_total > 0
+                ? (float) $item->line_total
+                : max(0.0, ((float) $item->unit_price * $qty) + (float) $item->tax_amount);
+            if ($itemWeight <= 0) {
+                $itemWeight = (float) $qty;
+            }
+
+            $returnedQty = min($qty, (int) $item->returnItems
+                ->filter(fn ($ri) => in_array($ri->returnRequest?->status, OrderFlow::REFUND_PHASE_RETURN_STATUSES, true))
+                ->sum('quantity'));
+
+            $totalWeight += $itemWeight;
+            $returnedWeight += $itemWeight * ($returnedQty / $qty);
+        }
+
+        if ($totalWeight <= 0 || $returnedWeight <= 0) {
+            return 0.0;
+        }
+
+        return min(1.0, $returnedWeight / $totalWeight);
+    }
+
+    /**
+     * Idempotently reverses earned NB coins (pending and available), refunds redeemed coins proportionally,
+     * and releases coupon usage on full refunds/cancellations.
+     *
+     * @return array{ratio: float, cancelled_pending: int, clawed_back_available: int, uncollected_shortfall: int, refunded_redeemed: int, coupons_released: int}
+     */
+    public function reverseBenefitsForOrder(
+        Order $order,
+        float $ratio = 1.0,
+        bool $refundRedeemedCoins = true,
+        bool $releaseCouponOnFull = true,
+        string $reasonContext = 'refund'
+    ): array {
+        $ratio = min(1.0, max(0.0, $ratio));
+
+        return DB::transaction(function () use ($order, $ratio, $refundRedeemedCoins, $releaseCouponOnFull, $reasonContext): array {
+            $cancelledPending = 0;
+            $clawedBackAvailable = 0;
+            $shortfall = 0;
+            $refundedRedeemed = 0;
+            $couponsReleased = 0;
+
+            if ($ratio <= 0.0) {
+                return [
+                    'ratio' => 0.0,
+                    'cancelled_pending' => 0,
+                    'clawed_back_available' => 0,
+                    'uncollected_shortfall' => 0,
+                    'refunded_redeemed' => 0,
+                    'coupons_released' => 0,
+                ];
+            }
+
+            $user = $order->user_id
+                ? User::query()->whereKey($order->user_id)->lockForUpdate()->first()
+                : null;
+
+            $earnedLots = CoinTransaction::query()
                 ->where('order_id', $order->id)
                 ->where('type', 'earned')
-                ->where('status', self::STATUS_PENDING)
+                ->whereIn('status', [self::STATUS_PENDING, self::STATUS_AVAILABLE])
                 ->lockForUpdate()
-                ->first();
-            if (! $lot) {
-                return 0;
-            }
+                ->get();
 
-            $original = (int) data_get($order->pricing_snapshot, 'coins_earned', (int) $lot->amount);
-            $orderValue = (float) $order->items()->sum('line_total');
-            $returnedValue = (float) \App\Models\OrderReturnItem::query()
-                ->whereHas('returnRequest', fn ($q) => $q->where('status', 'completed')->where('order_id', $order->id))
-                ->sum('line_total');
-            if ($original <= 0 || $orderValue <= 0 || $returnedValue <= 0) {
-                return 0;
-            }
+            foreach ($earnedLots as $lot) {
+                $original = (int) data_get(
+                    $order->pricing_snapshot,
+                    'coins_earned',
+                    (int) $lot->amount + (int) ($lot->reversed_amount ?? 0)
+                );
+                if ($original <= 0) {
+                    continue;
+                }
 
-            $ratio = min(1.0, $returnedValue / $orderValue);
-            $shouldBeCancelled = min($original, (int) round($original * $ratio));
-            $alreadyCancelled = $original - (int) $lot->amount;
-            $now = $shouldBeCancelled - $alreadyCancelled;
-            if ($now <= 0) {
-                return 0;
-            }
+                $targetReversed = min($original, (int) round($original * $ratio));
+                $alreadyReversed = (int) ($lot->reversed_amount ?? 0);
+                $delta = max(0, $targetReversed - $alreadyReversed);
+                if ($delta <= 0) {
+                    continue;
+                }
 
-            $newAmount = (int) $lot->amount - $now;
-            $lot->update($newAmount > 0
-                ? [
-                    'amount' => $newAmount,
-                    'reversed_amount' => (int) ($lot->reversed_amount ?? 0) + $now,
-                    'description' => $lot->description.' | '.$shouldBeCancelled.' coins cancelled for returned items',
-                ]
-                : [
-                    'amount' => 0,
-                    'reversed_amount' => $original,
-                    'remaining' => 0,
-                    'status' => self::STATUS_CANCELLED,
-                    'description' => "Cancelled {$original} pending coins: order #{$order->order_number} fully returned",
+                if ($lot->status === self::STATUS_PENDING) {
+                    $cancelNow = min((int) $lot->amount, $delta);
+                    if ($cancelNow <= 0) {
+                        continue;
+                    }
+                    $newAmount = (int) $lot->amount - $cancelNow;
+                    $lot->update($newAmount > 0
+                        ? [
+                            'amount' => $newAmount,
+                            'reversed_amount' => $alreadyReversed + $cancelNow,
+                            'description' => $lot->description." | {$targetReversed} coins cancelled for {$reasonContext}",
+                        ]
+                        : [
+                            'amount' => 0,
+                            'reversed_amount' => $original,
+                            'remaining' => 0,
+                            'status' => self::STATUS_CANCELLED,
+                            'description' => "Cancelled {$original} pending coins: order #{$order->order_number} ({$reasonContext})",
+                        ]);
+                    $cancelledPending += $cancelNow;
+
+                    continue;
+                }
+
+                // Lot is already unlocked (AVAILABLE): claw back up to available balance + lot remaining.
+                $lotRemaining = max(0, (int) $lot->remaining);
+                $userBalance = $user ? max(0, (int) $user->coins_balance) : 0;
+                $clawback = min($delta, $lotRemaining, $userBalance);
+                $shortfall += max(0, $delta - $clawback);
+
+                if ($clawback > 0 && $user) {
+                    $idempotencyKey = "clawback:{$lot->id}:{$targetReversed}";
+                    if (! CoinTransaction::query()->where('idempotency_key', $idempotencyKey)->exists()) {
+                        $user->decrement('coins_balance', $clawback);
+                        $lot->decrement('remaining', $clawback);
+
+                        CoinTransaction::create([
+                            'user_id' => $user->id,
+                            'order_id' => $order->id,
+                            'type' => 'spent',
+                            'amount' => $clawback,
+                            'status' => self::STATUS_AVAILABLE,
+                            'reason' => 'return_clawback',
+                            'idempotency_key' => $idempotencyKey,
+                            'description' => "Reversed {$clawback} earned coins due to {$reasonContext} on order #{$order->order_number}",
+                        ]);
+                        $clawedBackAvailable += $clawback;
+                    }
+                }
+
+                $lot->update([
+                    'reversed_amount' => $alreadyReversed + $delta,
+                    'description' => $lot->description." | Reversed {$targetReversed} coins ({$reasonContext})",
                 ]);
+            }
 
-            return $now;
+            if ($refundRedeemedCoins && $user && (int) $order->coins_redeemed > 0) {
+                $totalRedeemed = (int) $order->coins_redeemed;
+                $targetRefund = min($totalRedeemed, (int) round($totalRedeemed * $ratio));
+                $alreadyRefunded = (int) CoinTransaction::query()
+                    ->where('order_id', $order->id)
+                    ->where('type', 'refunded')
+                    ->sum('amount');
+                $refundNow = max(0, $targetRefund - $alreadyRefunded);
+
+                if ($refundNow > 0) {
+                    $refundKey = $targetRefund >= $totalRedeemed && $alreadyRefunded === 0
+                        ? 'refund_redeem:'.$order->id
+                        : "refund_redeem:{$order->id}:{$targetRefund}";
+
+                    if (! CoinTransaction::query()->where('idempotency_key', $refundKey)->exists()) {
+                        $now = Carbon::now();
+                        CoinTransaction::create([
+                            'user_id' => $user->id,
+                            'order_id' => $order->id,
+                            'type' => 'refunded',
+                            'amount' => $refundNow,
+                            'reversed_amount' => 0,
+                            'status' => self::STATUS_AVAILABLE,
+                            'remaining' => $refundNow,
+                            'available_at' => $now,
+                            'expires_at' => $now->copy()->addMonths(self::expiryMonths()),
+                            'idempotency_key' => $refundKey,
+                            'description' => "Refunded {$refundNow} redeemed coins for {$reasonContext} on order #{$order->order_number}",
+                        ]);
+                        $user->increment('coins_balance', $refundNow);
+                        $refundedRedeemed = $refundNow;
+                    }
+                }
+            }
+
+            if ($releaseCouponOnFull && $ratio >= 0.9999) {
+                $usages = CouponUsage::query()->where('order_id', $order->id)->lockForUpdate()->get();
+                foreach ($usages as $usage) {
+                    $coupon = Coupon::query()->whereKey($usage->coupon_id)->lockForUpdate()->first();
+                    if ($coupon && (int) $coupon->used_count > 0) {
+                        $coupon->decrement('used_count');
+                    }
+                    $usage->delete();
+                    $couponsReleased++;
+                }
+            }
+
+            return [
+                'ratio' => round($ratio, 4),
+                'cancelled_pending' => $cancelledPending,
+                'clawed_back_available' => $clawedBackAvailable,
+                'uncollected_shortfall' => $shortfall,
+                'refunded_redeemed' => $refundedRedeemed,
+                'coupons_released' => $couponsReleased,
+            ];
         });
     }
 

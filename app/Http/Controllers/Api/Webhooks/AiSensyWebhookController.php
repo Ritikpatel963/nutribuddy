@@ -13,6 +13,11 @@ class AiSensyWebhookController extends Controller
     {
         $secret = (string) config('services.aisensy.webhook_secret');
 
+        // Fail closed when webhook secret is unconfigured outside automated unit tests.
+        if ($secret === '' && ! (app()->environment('testing') && app()->runningUnitTests())) {
+            return response()->json(['message' => 'Webhook is not configured.'], 503);
+        }
+
         if ($secret !== '' && ! hash_equals($secret, (string) ($request->header('x-aisensy-secret') ?: $request->query('secret')))) {
             return response()->json(['message' => 'Invalid webhook secret.'], 401);
         }

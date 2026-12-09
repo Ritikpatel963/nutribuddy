@@ -52,6 +52,12 @@ class SubscriptionApiController extends Controller
             ->firstOrFail();
 
         $childId = $validated['child_id'] ?? null;
+        if ($childId !== null && ! $user->children()->whereKey((int) $childId)->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden.',
+            ], 403);
+        }
 
         // Free Basic Plan
         if ($plan->slug === 'basic') {
@@ -136,11 +142,22 @@ class SubscriptionApiController extends Controller
             $customerPhone = '9999999999';
         }
 
+        $firstChargeTime = match ($validated['cycle']) {
+            'annually' => now('Asia/Kolkata')->addYear(),
+            'quarterly' => now('Asia/Kolkata')->addMonths(3),
+            default => now('Asia/Kolkata')->addMonth(),
+        };
+
         $payload = [
             'subscription_id' => $cashfreeSubId,
             'plan_details' => [
                 'plan_id' => $cashfreePlanId,
             ],
+            'authorization_details' => [
+                'authorization_amount' => round($price, 2),
+                'authorization_amount_refund' => false,
+            ],
+            'subscription_first_charge_time' => $firstChargeTime->format('Y-m-d\TH:i:sP'),
             'customer_details' => [
                 'customer_id' => 'user_' . $user->id,
                 'customer_email' => $user->email ?: 'user_' . $user->id . '@nutribuddy.in',
@@ -172,7 +189,7 @@ class SubscriptionApiController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Unable to initialize subscription: ' . $e->getMessage(),
+                'message' => 'Unable to initialize subscription right now. Please try again.',
             ], 500);
         }
 
@@ -321,7 +338,7 @@ class SubscriptionApiController extends Controller
             ]);
 
             if ($request->expectsJson()) {
-                return response()->json(['success' => false, 'message' => 'Verification failed: ' . $e->getMessage()], 500);
+                return response()->json(['success' => false, 'message' => 'Unable to verify subscription right now. Please try again.'], 500);
             }
 
             return redirect()->route('diet_chart')->with('error', 'Error verifying subscription.');
@@ -609,7 +626,7 @@ class SubscriptionApiController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => "Unable to {$action} subscription right now. Please try again.",
             ], 422);
         }
     }

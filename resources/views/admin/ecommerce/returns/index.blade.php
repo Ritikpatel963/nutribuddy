@@ -228,6 +228,19 @@
                                     <span class="badge bg-{{ $statusVariant }}-100 text-{{ $statusVariant }}-600 w-fit">
                                         {{ $statusLabel }}
                                     </span>
+                                    @if ($return->gateway_refund_status)
+                                        @php
+                                            $gwClass = match ($return->gateway_refund_status) {
+                                                'completed' => 'success',
+                                                'failed' => 'danger',
+                                                'queued', 'processing' => 'warning',
+                                                default => 'neutral',
+                                            };
+                                        @endphp
+                                        <span class="badge bg-{{ $gwClass }}-50 text-{{ $gwClass }}-700 border border-{{ $gwClass }}-200 d-block w-fit mt-1 text-xs">
+                                            GW: {{ ucfirst(str_replace('_', ' ', $return->gateway_refund_status)) }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="text-end pe-24">
                                     <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-wrap">
@@ -235,6 +248,17 @@
                                             class="btn btn-sm btn-primary-600 radius-8 d-inline-flex align-items-center gap-1">
                                             <iconify-icon icon="lucide:eye"></iconify-icon> Manage
                                         </a>
+                                        @if ($return->status === 'refund_processed' && in_array(strtolower((string) ($return->order?->payment_method ?? '')), ['cashfree', 'razorpay'], true))
+                                            <form action="{{ route('admin.ecommerce.order-returns.sync-refund', $return) }}" method="POST" class="d-inline">
+                                                @csrf
+                                                <button type="submit"
+                                                    class="btn btn-sm {{ $return->gateway_refund_status === 'failed' ? 'btn-danger-600' : 'btn-outline-primary-600' }} radius-8 d-inline-flex align-items-center gap-1"
+                                                    title="Sync / Process Gateway Refund">
+                                                    <iconify-icon icon="lucide:refresh-cw"></iconify-icon>
+                                                    {{ $return->gateway_refund_status === 'failed' ? 'Retry Refund' : 'Sync Refund' }}
+                                                </button>
+                                            </form>
+                                        @endif
                                         <button type="button"
                                             class="btn btn-sm btn-outline-success-600 radius-8 d-inline-flex align-items-center gap-1 status-edit-btn"
                                             data-bs-toggle="modal"
@@ -299,6 +323,10 @@
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Refund Amount (INR)</label>
                             <input type="number" step="0.01" min="0" name="refund_amount" id="edit_refund_amount" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Remark / Internal Note</label>
+                            <textarea name="admin_note" id="edit_admin_note" rows="2" class="form-control" placeholder="Reason or note recorded on return timeline..."></textarea>
                         </div>
                     </div>
                     <div class="modal-footer">

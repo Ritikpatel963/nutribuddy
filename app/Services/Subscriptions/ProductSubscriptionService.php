@@ -236,7 +236,8 @@ class ProductSubscriptionService
         $subscriptionSessionId = null;
         $paymentSessionId = null;
         $authUrl = null;
-        $allowSimulated = app()->environment(['local', 'testing'])
+        $allowSimulated = app()->environment('testing')
+            && app()->runningUnitTests()
             && (! $this->cashfree->hasCredentials() || config('services.cashfree.env') === 'testing');
 
         if ($this->cashfree->hasCredentials() && config('services.cashfree.env') !== 'testing') {
@@ -250,13 +251,18 @@ class ProductSubscriptionService
                 'customer_phone' => $customerPhone,
             ], fn ($v) => $v !== null && $v !== '');
 
+            $firstChargeAt = now('Asia/Kolkata')->addMonth()->format('Y-m-d\TH:i:sP');
             $cfPayload = [
                 'subscription_id' => $subscription->cf_sub_reference,
                 'plan_details' => [
                     'plan_id' => $cashfreePlanId,
                 ],
                 'customer_details' => $customerDetails,
-                'first_charge' => (float) $month1Charge['grand_total'],
+                'authorization_details' => [
+                    'authorization_amount' => (float) $month1Charge['grand_total'],
+                    'authorization_amount_refund' => false,
+                ],
+                'subscription_first_charge_time' => $firstChargeAt,
                 'subscription_meta' => [
                     'return_url' => route('subscribe.return').'?sub_ref='.$subscription->cf_sub_reference,
                     'notify_url' => route('webhooks.cashfree.product-subscription'),
@@ -280,7 +286,7 @@ class ProductSubscriptionService
                 $authUrl = $cfResponse['authorisation_details']['authorization_url'] ?? ($cfResponse['auth_url'] ?? null);
 
                 $subscription->update([
-                    'cashfree_subscription_id' => $cfResponse['cf_subscription_id'] ?? $subscription->cf_sub_reference,
+                    'cashfree_subscription_id' => $cfResponse['subscription_id'] ?? $subscription->cf_sub_reference,
                     'subscription_session_id' => $subscriptionSessionId,
                     'auth_url' => $authUrl,
                 ]);
@@ -339,7 +345,7 @@ class ProductSubscriptionService
         $fulfilledOrder = $subscription->orders()->where('subscription_cycle', 1)->first();
 
         if ($subscription->status === 'PENDING') {
-            if ($simulated && app()->environment(['local', 'testing'])) {
+            if ($simulated && app()->environment('testing') && app()->runningUnitTests()) {
                 $month1Charge = $this->pricingService->calculateSubscriptionCharge(
                     $subscription->product,
                     (float) $subscription->month_1_price,
@@ -383,19 +389,92 @@ class ProductSubscriptionService
     }
 
     /**
+     * Identifies Cashfree nominal/refundable mandate verification debits (e.g. Rs 1 AUTH checks)
+     * so they are never treated as full Month 1 subscription cycle payments.
+     */
+    public function isTokenAuthorizationOnlyPayment(
+        ProductSubscription $subscription,
+        float $amount,
+        ?string $paymentType = null,
+        mixed $authAmountRefund = null
+    ): bool {
+        if ($authAmountRefund === true || $authAmountRefund === 1 || $authAmountRefund === 'true' || $authAmountRefund === '1') {
+            return true;
+        }
+
+        $expectedMonth1 = (float) ($subscription->month_1_price ?: 0);
+        if ($expectedMonth1 < 20.0 || $amount <= 0) {
+            return false;
+        }
+
+        $normalizedType = strtoupper(trim((string) $paymentType));
+        $isAuthOrInitial = $normalizedType === 'AUTH' || ((int) $subscription->cycles_completed === 0 && $normalizedType === '');
+
+        return $isAuthOrInitial && $amount < round($expectedMonth1 * 0.5, 2);
+    }
+
+    /**
+     * Cashfree PG Subscriptions APIs (/pg/subscriptions/{subscription_id}*) expect the
+     * merchant-defined `subscription_id` (`cf_sub_reference`, e.g. `PSUB_...`), whereas
+     * older checkouts saved Cashfree's numeric `cf_subscription_id` in `cashfree_subscription_id`.
+     *
+     * @return list<string>
+     */
+    private function gatewaySubscriptionIdCandidates(ProductSubscription $subscription): array
+    {
+        $cfSubRef = trim((string) $subscription->cf_sub_reference);
+        $storedId = trim((string) $subscription->cashfree_subscription_id);
+
+        if ($storedId !== '' && ctype_digit($storedId) && $cfSubRef !== '') {
+            return array_values(array_unique([$cfSubRef, $storedId]));
+        }
+
+        return array_values(array_unique(array_filter([$storedId, $cfSubRef], fn (string $v) => $v !== '')));
+    }
+
+    private function resolveGatewaySubscriptionId(ProductSubscription $subscription): ?string
+    {
+        return $this->gatewaySubscriptionIdCandidates($subscription)[0] ?? null;
+    }
+
+    /**
      * Synchronizes subscription state and any unfulfilled paid cycles from Cashfree.
      */
     public function syncFromGateway(ProductSubscription $subscription): ProductSubscription
     {
-        $gatewaySubId = $subscription->cashfree_subscription_id ?: $subscription->cf_sub_reference;
-        if (! $gatewaySubId || ! $this->cashfree->hasCredentials()) {
+        $candidates = $this->gatewaySubscriptionIdCandidates($subscription);
+        if ($candidates === [] || ! $this->cashfree->hasCredentials()) {
             return $subscription;
         }
 
-        $cfData = $this->cashfree->getSubscription($gatewaySubId);
+        $cfData = null;
+        $gatewaySubId = $candidates[0];
+        $lastException = null;
+
+        foreach ($candidates as $candidateId) {
+            try {
+                $cfData = $this->cashfree->getSubscription($candidateId);
+                $gatewaySubId = (string) ($cfData['subscription_id'] ?? $candidateId);
+                break;
+            } catch (\Throwable $e) {
+                $lastException = $e;
+                $msg = strtolower($e->getMessage());
+                if (! str_contains($msg, 'does not exist') && ! str_contains($msg, 'not found')) {
+                    throw $e;
+                }
+            }
+        }
+
+        if ($cfData === null) {
+            throw $lastException ?? new RuntimeException('Failed to fetch subscription from Cashfree.');
+        }
+
         $cfStatus = $this->mapGatewayStatus((string) ($cfData['subscription_status'] ?? ''));
 
         $updates = [];
+        if ($gatewaySubId !== '' && ($subscription->cashfree_subscription_id === null || ctype_digit((string) $subscription->cashfree_subscription_id))) {
+            $updates['cashfree_subscription_id'] = $gatewaySubId;
+        }
         if ($cfStatus !== '' && $cfStatus !== strtoupper((string) $subscription->status)) {
             $updates['status'] = $cfStatus;
         }
@@ -408,23 +487,66 @@ class ProductSubscriptionService
 
         if (in_array($cfStatus, ['ACTIVE', 'COMPLETED'], true)) {
             $paymentsResponse = $this->cashfree->getSubscriptionPayments($gatewaySubId);
-            $payments = collect(is_array($paymentsResponse) ? ($paymentsResponse['data'] ?? $paymentsResponse) : [])
-                ->filter(fn ($p) => is_array($p) && strtoupper((string) ($p['payment_status'] ?? '')) === 'SUCCESS')
+            $rawPayments = is_array($paymentsResponse)
+                ? ($paymentsResponse['data'] ?? $paymentsResponse['payments'] ?? $paymentsResponse)
+                : [];
+            $payments = collect($rawPayments)
+                ->filter(fn ($p) => is_array($p) && strtoupper((string) ($p['payment_status'] ?? $p['status'] ?? '')) === 'SUCCESS')
                 ->sortBy(fn ($p) => (int) ($p['cycle'] ?? $p['payment_cycle'] ?? 1))
                 ->values();
 
             foreach ($payments as $index => $paidPayment) {
-                $cycle = (int) ($paidPayment['cycle'] ?? $paidPayment['payment_cycle'] ?? ($index + 1));
-                $cfPaymentId = (string) ($paidPayment['cf_payment_id'] ?? $paidPayment['payment_id'] ?? ('CF_SUB_'.$cycle));
+                $cfPaymentId = (string) ($paidPayment['cf_payment_id'] ?? $paidPayment['payment_id'] ?? ('CF_SUB_'.($index + 1)));
                 $defaultGross = $this->pricingService->calculateSubscriptionCharge(
                     $subscription->product,
-                    $cycle === 1 ? (float) $subscription->month_1_price : (float) $subscription->recurring_price,
+                    ((int) $subscription->cycles_completed === 0 && $index === 0)
+                        ? (float) $subscription->month_1_price
+                        : (float) $subscription->recurring_price,
                     $subscription->shipping_address['state'] ?? null,
                     false
                 )['grand_total'];
-                $amount = (float) ($paidPayment['payment_amount'] ?? $defaultGross);
+                $amount = (float) ($paidPayment['payment_amount'] ?? $paidPayment['amount'] ?? $defaultGross);
+                $paymentType = isset($paidPayment['payment_type']) ? (string) $paidPayment['payment_type'] : null;
+                $authAmountRefund = data_get($paidPayment, 'authorization_details.authorization_amount_refund');
+
+                if ($this->isTokenAuthorizationOnlyPayment($subscription, $amount, $paymentType, $authAmountRefund)) {
+                    Log::warning('Skipped Cashfree Rs 1/refundable token authorization payment during subscription sync.', [
+                        'subscription_id' => $subscription->id,
+                        'cf_sub_reference' => $subscription->cf_sub_reference,
+                        'cf_payment_id' => $cfPaymentId,
+                        'payment_type' => $paymentType,
+                        'amount' => $amount,
+                        'expected_month_1' => (float) $subscription->month_1_price,
+                    ]);
+
+                    continue;
+                }
+
+                $alreadyFulfilledThisPayment = \App\Models\Payment::query()
+                    ->where('gateway_payment_id', $cfPaymentId)
+                    ->whereHas('order', fn ($q) => $q->where('product_subscription_id', $subscription->id))
+                    ->exists();
+                if ($alreadyFulfilledThisPayment) {
+                    continue;
+                }
+
+                $cycle = (int) ($paidPayment['cycle'] ?? $paidPayment['payment_cycle'] ?? ($index + 1));
+                $cycleTaken = \App\Models\Order::query()
+                    ->where('product_subscription_id', $subscription->id)
+                    ->where('subscription_cycle', $cycle)
+                    ->exists();
+                if ($cycleTaken) {
+                    $cycle = ((int) \App\Models\Order::query()
+                        ->where('product_subscription_id', $subscription->id)
+                        ->max('subscription_cycle')) + 1;
+                }
+
+                if ($cycle > (int) $subscription->max_cycles) {
+                    continue;
+                }
 
                 $this->fulfillmentService->fulfillCycle($subscription, $cycle, $amount, $cfPaymentId);
+                $subscription->refresh();
             }
         }
 
@@ -438,7 +560,7 @@ class ProductSubscriptionService
             throw new RuntimeException('Only active subscriptions with remaining cycles can be paused.');
         }
 
-        $gatewaySubId = $subscription->cashfree_subscription_id ?: $subscription->cf_sub_reference;
+        $gatewaySubId = $this->resolveGatewaySubscriptionId($subscription);
         if ($gatewaySubId && $this->cashfree->hasCredentials() && config('services.cashfree.env') !== 'testing') {
             $this->cashfree->manageSubscription($gatewaySubId, 'PAUSE');
         }
@@ -459,7 +581,7 @@ class ProductSubscriptionService
             throw new RuntimeException('Only paused subscriptions with remaining cycles can be resumed.');
         }
 
-        $gatewaySubId = $subscription->cashfree_subscription_id ?: $subscription->cf_sub_reference;
+        $gatewaySubId = $this->resolveGatewaySubscriptionId($subscription);
         if ($gatewaySubId && $this->cashfree->hasCredentials() && config('services.cashfree.env') !== 'testing') {
             $this->cashfree->manageSubscription($gatewaySubId, 'ACTIVATE');
         }
@@ -484,7 +606,7 @@ class ProductSubscriptionService
             throw new RuntimeException('This subscription cannot be cancelled in its current state.');
         }
 
-        $gatewaySubId = $subscription->cashfree_subscription_id ?: $subscription->cf_sub_reference;
+        $gatewaySubId = $this->resolveGatewaySubscriptionId($subscription);
         if ($gatewaySubId && $this->cashfree->hasCredentials() && config('services.cashfree.env') !== 'testing') {
             $this->cashfree->manageSubscription($gatewaySubId, 'CANCEL');
         }

@@ -10,8 +10,9 @@
             'approved', 'pickup_done', 'product_received' => '#10b981',
             'pickup_scheduled' => '#f59e0b',
             'in_transit' => '#3b82f6',
+            'refund_processed' => '#7c3aed',
             'rejected' => '#ef4444',
-            'completed' => '#00bfff',
+            'completed' => '#059669',
             default => '#7c3aed'
         };
     @endphp
@@ -62,9 +63,17 @@
         </table>
     </div>
 
-    @if($orderReturn->refund_amount > 0)
+    @if($orderReturn->refund_amount > 0 && $orderReturn->status === 'completed')
         <div style="padding: 14px 18px; border-radius: 10px; background-color: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 13px; line-height: 1.6; margin-bottom: 24px;">
-            💰 <strong>Refund Notification:</strong> Your refund of <strong>₹{{ number_format($orderReturn->refund_amount, 2) }}</strong> has been initiated. Depending on your bank or payment method, it may take 3–5 business days to reflect.
+            ✅ <strong>Refund Completed:</strong> Your refund of <strong>₹{{ number_format($orderReturn->refund_amount, 2) }}</strong> has been completed{{ $orderReturn->refund_arn ? ' (Bank Ref / ARN: ' . e($orderReturn->refund_arn) . ')' : '' }}.
+        </div>
+    @elseif($orderReturn->refund_amount > 0 && $orderReturn->status === 'refund_processed')
+        <div style="padding: 14px 18px; border-radius: 10px; background-color: #f5f3ff; border: 1px solid #ddd6fe; color: #5b21b6; font-size: 13px; line-height: 1.6; margin-bottom: 24px;">
+            💰 <strong>Refund Initiated:</strong> Your refund of <strong>₹{{ number_format($orderReturn->refund_amount, 2) }}</strong> has been initiated to your original payment method. You will be notified as soon as it completes (typically 3–5 business days).
+        </div>
+    @elseif($orderReturn->refund_amount > 0 && $orderReturn->status !== 'rejected')
+        <div style="padding: 14px 18px; border-radius: 10px; background-color: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 13px; line-height: 1.6; margin-bottom: 24px;">
+            💰 <strong>Estimated Refund Amount:</strong> ₹{{ number_format($orderReturn->refund_amount, 2) }} will be refunded once the return is processed.
         </div>
     @endif
 

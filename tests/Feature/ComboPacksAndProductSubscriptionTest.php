@@ -557,17 +557,20 @@ class ComboPacksAndProductSubscriptionTest extends TestCase
         $comboCreate->assertStatus(200);
         $comboCreate->assertSee('Constituent Bundle Items');
         $comboCreate->assertSee('Subscribe & Save Plans', false);
+        $comboCreate->assertDontSee('Bundle Stock (Read-Only)');
 
         $comboEdit = $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.combos.edit', $comboProduct));
         $comboEdit->assertStatus(200);
         $comboEdit->assertSee('Constituent Bundle Items');
         $comboEdit->assertSee('Subscribe & Save Plans', false);
+        $comboEdit->assertDontSee('Available Bundle Packs (Read-Only)');
 
         // Products index points combo Edit link directly to combos.edit, and products.edit redirects combos cleanly.
         $productsIndex = $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.products.index'));
         $productsIndex->assertStatus(200);
         $productsIndex->assertSee(route('admin.ecommerce.combos.edit', $comboProduct), false);
         $productsIndex->assertDontSee(route('admin.ecommerce.products.edit', $comboProduct), false);
+        $productsIndex->assertDontSee('Combo Stock:');
 
         $this->actingAs($admin, 'admin')
             ->get(route('admin.ecommerce.products.edit', $comboProduct))

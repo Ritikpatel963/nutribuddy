@@ -335,23 +335,47 @@
     }
 
     async function handleAddToCart(productId, btn) {
+        if (btn && btn.dataset.nbAdding === '1') return;
         const qtyInput = document.getElementById('pdpQtyVal');
         const qty = qtyInput ? parseInt(qtyInput.value, 10) || 1 : 1;
         const variantId = selectedVariantId || null;
 
         if (typeof window.addToCart === 'function') {
-            await window.addToCart(productId, qty, variantId, btn);
+            if (btn) {
+                btn.dataset.nbAdding = '1';
+                btn.disabled = true;
+            }
+            try {
+                await window.addToCart(productId, qty, variantId, btn);
+            } finally {
+                if (btn) {
+                    delete btn.dataset.nbAdding;
+                    btn.disabled = false;
+                }
+            }
         }
     }
 
     async function handleBuyNow(productId, btn) {
+        if (btn && btn.dataset.nbAdding === '1') return;
         const qtyInput = document.getElementById('pdpQtyVal');
         const qty = qtyInput ? parseInt(qtyInput.value, 10) || 1 : 1;
         const variantId = selectedVariantId || null;
 
         if (typeof window.addToCart === 'function') {
-            const added = await window.addToCart(productId, qty, variantId, btn);
-            if (added) window.location.href = "{{ route('checkout.index') }}";
+            if (btn) {
+                btn.dataset.nbAdding = '1';
+                btn.disabled = true;
+            }
+            try {
+                const added = await window.addToCart(productId, qty, variantId, btn);
+                if (added) window.location.href = "{{ route('checkout.index') }}";
+            } finally {
+                if (btn) {
+                    delete btn.dataset.nbAdding;
+                    btn.disabled = false;
+                }
+            }
         }
     }
 
