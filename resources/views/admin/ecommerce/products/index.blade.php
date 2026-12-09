@@ -100,19 +100,17 @@
                                         @else
                                             <span class="badge bg-danger-100 text-danger-600 w-fit">Inactive</span>
                                         @endif
-                                        @php
-                                            $productLiveStock = $product->liveSellableStock();
-                                        @endphp
-                                        <small class="text-xs {{ ($productLiveStock === null || $productLiveStock > 10) ? 'text-success-main' : 'text-danger-main' }} fw-bold">
-                                            @if($product->is_combo)
-                                                Combo Stock: {{ $productLiveStock !== null ? number_format($productLiveStock) : 'Unlimited' }}
-                                            @elseif($productLiveStock === null)
-                                                Stock: Untracked
-                                            @else
-                                                Stock: {{ number_format($productLiveStock) }}
-                                            @endif
-                                        </small>
                                         @if(!$product->is_combo)
+                                            @php
+                                                $productLiveStock = $product->liveSellableStock();
+                                            @endphp
+                                            <small class="text-xs {{ ($productLiveStock === null || $productLiveStock > 10) ? 'text-success-main' : 'text-danger-main' }} fw-bold">
+                                                @if($productLiveStock === null)
+                                                    Stock: Untracked
+                                                @else
+                                                    Stock: {{ number_format($productLiveStock) }}
+                                                @endif
+                                            </small>
                                             <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="text-xs text-primary-600 text-decoration-underline">
                                                 Manage Batches
                                             </a>

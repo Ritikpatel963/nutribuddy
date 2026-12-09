@@ -7,6 +7,7 @@ use App\Models\CheckoutIntent;
 use App\Models\Payment;
 use App\Services\Checkout\OrderPlacementService;
 use App\Services\Payments\RazorpayPaymentService;
+use App\Services\Payments\RefundProcessingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -30,6 +31,22 @@ class RazorpayWebhookController extends Controller
 
         $payload = $request->json()->all();
         $event = $payload['event'] ?? '';
+
+        if (in_array($event, ['refund.created', 'refund.processed', 'refund.failed'], true)) {
+            try {
+                app(RefundProcessingService::class)->handleRazorpayRefundWebhook($event, $payload);
+            } catch (\Throwable $exception) {
+                Log::error('Razorpay refund webhook handling failed.', [
+                    'event' => $event,
+                    'message' => $exception->getMessage(),
+                ]);
+
+                return response()->json(['ok' => false], 500);
+            }
+
+            return response()->json(['ok' => true]);
+        }
+
         if (in_array($event, ['order.paid', 'payment.captured'], true)) {
             $razorpayOrderId = data_get($payload, 'payload.payment.entity.order_id')
                 ?: data_get($payload, 'payload.order.entity.id');

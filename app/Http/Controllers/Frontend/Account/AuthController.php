@@ -9,12 +9,18 @@ use App\Models\User;
 use App\Services\Notifications\AiSensyService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
+    private const OTP_ATTEMPTS_PREFIX = 'login_otp_attempts:';
+
+    private const MAX_OTP_VERIFY_ATTEMPTS = 5;
+
     public function showLogin()
     {
         return redirect()->route('home', ['login' => 1]);
@@ -23,10 +29,8 @@ class AuthController extends Controller
     public function sendOtp(SendOtpRequest $request, AiSensyService $aiSensy)
     {
         $phone = $request->phone;
-        $isDevelopment = app()->environment(['local', 'testing']);
-        $isUatOtpEnabled = app()->environment('uat') && (bool) config('services.aisensy.uat_otp_enabled');
-        $usesTestOtp = $isDevelopment || $isUatOtpEnabled;
-        $otp = $usesTestOtp ? '123456' : (string) random_int(100000, 999999);
+        $isUnitTest = app()->environment('testing') && app()->runningUnitTests();
+        $otp = $isUnitTest ? '123456' : (string) random_int(100000, 999999);
         $expiresAt = now()->addMinutes(10);
 
         $user = User::where('phone', $phone)->first();
@@ -50,31 +54,48 @@ class AuthController extends Controller
         $user->otp = Hash::make($otp);
         $user->otp_expires_at = $expiresAt;
         $user->save();
+        Cache::forget(self::OTP_ATTEMPTS_PREFIX.$phone);
 
-        if (! $usesTestOtp && ! $aiSensy->sendOtp($phone, $otp)) {
-            $user->forceFill(['otp' => null, 'otp_expires_at' => null])->save();
+        $localDebugOnly = app()->environment('local') && config('app.debug') && ! (bool) config('services.aisensy.enabled', true);
 
-            return response()->json([
-                'success' => false,
-                'message' => 'Unable to send a verification code right now. Please try again later.',
-            ], 503);
+        if (! $isUnitTest) {
+            if ($localDebugOnly) {
+                Log::debug('Local OTP generated without AiSensy delivery.', [
+                    'phone_last4' => substr((string) $phone, -4),
+                    'otp' => $otp,
+                ]);
+            } elseif (! $aiSensy->sendOtp($phone, $otp)) {
+                $user->forceFill(['otp' => null, 'otp_expires_at' => null])->save();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unable to send a verification code right now. Please try again later.',
+                ], 503);
+            }
         }
 
-        $payload = [
+        return response()->json([
             'success' => true,
-            'message' => 'OTP sent successfully.'.($usesTestOtp ? ' Use 123456.' : ''),
-        ];
-
-        if ($isDevelopment && app()->environment('local')) {
-            $payload['otp'] = $otp;
-        }
-
-        return response()->json($payload);
+            'message' => 'OTP sent successfully.',
+        ]);
     }
 
     public function verifyOtp(VerifyOtpRequest $request)
     {
-        $user = User::where('phone', $request->phone)
+        $phone = (string) $request->phone;
+        $attemptsKey = self::OTP_ATTEMPTS_PREFIX.$phone;
+        $attempts = (int) Cache::get($attemptsKey, 0);
+
+        if ($attempts >= self::MAX_OTP_VERIFY_ATTEMPTS) {
+            User::where('phone', $phone)->update(['otp' => null, 'otp_expires_at' => null]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Too many invalid OTP attempts. Please request a new OTP.',
+            ], 429);
+        }
+
+        $user = User::where('phone', $phone)
             ->where('otp_expires_at', '>', now())
             ->first();
 
@@ -96,6 +117,7 @@ class AuthController extends Controller
             $user->otp = null;
             $user->otp_expires_at = null;
             $user->save();
+            Cache::forget($attemptsKey);
 
             Auth::guard('web')->login($user, true);
             $request->session()->regenerate();
@@ -108,6 +130,17 @@ class AuthController extends Controller
                 'redirect' => $redirect,
                 'csrf_token' => csrf_token(),
             ]);
+        }
+
+        $nextAttempts = $attempts + 1;
+        Cache::put($attemptsKey, $nextAttempts, now()->addMinutes(10));
+        if ($nextAttempts >= self::MAX_OTP_VERIFY_ATTEMPTS) {
+            User::where('phone', $phone)->update(['otp' => null, 'otp_expires_at' => null]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Too many invalid OTP attempts. Please request a new OTP.',
+            ], 429);
         }
 
         return response()->json([

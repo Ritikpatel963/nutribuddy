@@ -271,6 +271,174 @@ class CashfreePaymentService
         return $response->json();
     }
 
+    /**
+     * Initiates a Cashfree PG refund via POST /pg/orders/{order_id}/refunds (2026-01-01).
+     *
+     * @return array{ok: bool, retryable: bool, http_status: ?int, http_method: string, endpoint: string, request_payload: array<string, mixed>, response_payload: array<string, mixed>, gateway_refund_id: ?string, merchant_refund_id: string, gateway_status: string, refund_arn: ?string, error_code: ?string, error_message: ?string, duration_ms: int}
+     */
+    public function createRefund(string $cashfreeOrderId, float $amount, string $merchantRefundId, string $note = ''): array
+    {
+        $this->validateConfiguration();
+
+        $sanitizedRefundId = substr(preg_replace('/[^A-Za-z0-9]/', '', $merchantRefundId) ?: ('RF' . time()), 0, 40);
+        if (strlen($sanitizedRefundId) < 3) {
+            $sanitizedRefundId = str_pad($sanitizedRefundId, 3, '0');
+        }
+
+        $cleanNote = trim((string) preg_replace('/\s+/', ' ', $note));
+        if (strlen($cleanNote) < 3) {
+            $cleanNote = 'Customer refund request';
+        }
+        $cleanNote = substr($cleanNote, 0, 100);
+        if (in_array(strtoupper($cleanNote), ['SUCCESS', 'FAILED', 'PENDING', 'ACTIVE'], true)) {
+            $cleanNote = 'Order refund: ' . strtolower($cleanNote);
+        }
+
+        $endpoint = $this->baseUrl() . '/orders/' . rawurlencode($cashfreeOrderId) . '/refunds';
+        $payload = [
+            'refund_amount' => round($amount, 2),
+            'refund_id' => $sanitizedRefundId,
+            'refund_note' => $cleanNote,
+            'refund_speed' => 'STANDARD',
+        ];
+
+        $startedAt = microtime(true);
+        try {
+            $response = $this->client()
+                ->withHeaders(['x-idempotency-key' => hash('sha256', 'cashfree-refund:' . $sanitizedRefundId)])
+                ->post($endpoint, $payload);
+        } catch (\Throwable $e) {
+            return [
+                'ok' => false,
+                'retryable' => true,
+                'http_status' => null,
+                'http_method' => 'POST',
+                'endpoint' => $endpoint,
+                'request_payload' => $payload,
+                'response_payload' => ['exception' => $e->getMessage()],
+                'gateway_refund_id' => null,
+                'merchant_refund_id' => $sanitizedRefundId,
+                'gateway_status' => 'ERROR',
+                'refund_arn' => null,
+                'error_code' => 'CONNECTION_ERROR',
+                'error_message' => $e->getMessage(),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ];
+        }
+
+        $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+        $decoded = $response->json();
+        $body = is_array($decoded) ? $decoded : ['raw' => (string) $response->body()];
+        $status = $response->status();
+
+        if (! $response->successful()) {
+            return [
+                'ok' => false,
+                'retryable' => $status >= 500 || $status === 429,
+                'http_status' => $status,
+                'http_method' => 'POST',
+                'endpoint' => $endpoint,
+                'request_payload' => $payload,
+                'response_payload' => $body,
+                'gateway_refund_id' => isset($body['cf_refund_id']) ? (string) $body['cf_refund_id'] : null,
+                'merchant_refund_id' => (string) ($body['refund_id'] ?? $sanitizedRefundId),
+                'gateway_status' => 'FAILED',
+                'refund_arn' => $body['refund_arn'] ?? null,
+                'error_code' => (string) ($body['code'] ?? $body['type'] ?? 'HTTP_' . $status),
+                'error_message' => (string) ($body['message'] ?? $body['status_description'] ?? ('Cashfree refund API returned HTTP ' . $status)),
+                'duration_ms' => $durationMs,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'retryable' => false,
+            'http_status' => $status,
+            'http_method' => 'POST',
+            'endpoint' => $endpoint,
+            'request_payload' => $payload,
+            'response_payload' => $body,
+            'gateway_refund_id' => isset($body['cf_refund_id']) ? (string) $body['cf_refund_id'] : null,
+            'merchant_refund_id' => (string) ($body['refund_id'] ?? $sanitizedRefundId),
+            'gateway_status' => strtoupper((string) ($body['refund_status'] ?? 'PENDING')),
+            'refund_arn' => $body['refund_arn'] ?? null,
+            'error_code' => null,
+            'error_message' => null,
+            'duration_ms' => $durationMs,
+        ];
+    }
+
+    /**
+     * Fetches current status of a Cashfree refund via GET /pg/orders/{order_id}/refunds/{refund_id}.
+     *
+     * @return array{ok: bool, http_status: ?int, http_method: string, endpoint: string, response_payload: array<string, mixed>, gateway_refund_id: ?string, merchant_refund_id: string, gateway_status: string, refund_arn: ?string, status_description: ?string, error_code: ?string, error_message: ?string, duration_ms: int}
+     */
+    public function fetchRefund(string $cashfreeOrderId, string $merchantRefundId): array
+    {
+        $this->validateConfiguration();
+        $endpoint = $this->baseUrl() . '/orders/' . rawurlencode($cashfreeOrderId) . '/refunds/' . rawurlencode($merchantRefundId);
+        $startedAt = microtime(true);
+
+        try {
+            $response = $this->client()->get($endpoint);
+        } catch (\Throwable $e) {
+            return [
+                'ok' => false,
+                'http_status' => null,
+                'http_method' => 'GET',
+                'endpoint' => $endpoint,
+                'response_payload' => ['exception' => $e->getMessage()],
+                'gateway_refund_id' => null,
+                'merchant_refund_id' => $merchantRefundId,
+                'gateway_status' => 'ERROR',
+                'refund_arn' => null,
+                'status_description' => null,
+                'error_code' => 'CONNECTION_ERROR',
+                'error_message' => $e->getMessage(),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ];
+        }
+
+        $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+        $decoded = $response->json();
+        $body = is_array($decoded) ? $decoded : ['raw' => (string) $response->body()];
+        $status = $response->status();
+
+        if (! $response->successful()) {
+            return [
+                'ok' => false,
+                'http_status' => $status,
+                'http_method' => 'GET',
+                'endpoint' => $endpoint,
+                'response_payload' => $body,
+                'gateway_refund_id' => null,
+                'merchant_refund_id' => $merchantRefundId,
+                'gateway_status' => 'ERROR',
+                'refund_arn' => null,
+                'status_description' => null,
+                'error_code' => (string) ($body['code'] ?? $body['type'] ?? 'HTTP_' . $status),
+                'error_message' => (string) ($body['message'] ?? ('Unable to fetch Cashfree refund status (HTTP ' . $status . ')')),
+                'duration_ms' => $durationMs,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'http_status' => $status,
+            'http_method' => 'GET',
+            'endpoint' => $endpoint,
+            'response_payload' => $body,
+            'gateway_refund_id' => isset($body['cf_refund_id']) ? (string) $body['cf_refund_id'] : null,
+            'merchant_refund_id' => (string) ($body['refund_id'] ?? $merchantRefundId),
+            'gateway_status' => strtoupper((string) ($body['refund_status'] ?? 'PENDING')),
+            'refund_arn' => $body['refund_arn'] ?? null,
+            'status_description' => $body['status_description'] ?? null,
+            'error_code' => null,
+            'error_message' => null,
+            'duration_ms' => $durationMs,
+        ];
+    }
+
     public function syncOrderStatus(Order $order, ?array $cashfreeOrder = null): Order
     {
         $cashfreeOrder ??= $this->fetchOrder($order->order_number);

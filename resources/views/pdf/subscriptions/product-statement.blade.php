@@ -4,14 +4,16 @@
     <meta charset="UTF-8">
     <title>Subscription Statement {{ $subscription->cf_sub_reference }}</title>
     <style>
-        body { font-family: DejaVu Sans, Helvetica, Arial, sans-serif; font-size: 11px; color: #1e293b; padding: 24px; }
-        h1 { font-size: 20px; margin: 0 0 4px; color: #6b21a8; }
+        @page { margin: 20px 24px; }
+        body { font-family: DejaVu Sans, Helvetica, Arial, sans-serif; font-size: 10.5px; color: #1e293b; margin: 0; padding: 0; }
+        @media screen { body { padding: 24px; } }
+        h1 { font-size: 19px; margin: 0 0 4px; color: #6b21a8; }
         .muted { color: #64748b; }
-        .meta { width: 100%; border-collapse: collapse; margin: 16px 0 22px; }
-        .meta td { width: 50%; vertical-align: top; padding: 10px; border: 1px solid #e2e8f0; }
-        table.cycles { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        table.cycles th, table.cycles td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
-        table.cycles th { background: #f8fafc; font-size: 10px; text-transform: uppercase; }
+        .meta { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 16px 0 20px; }
+        .meta td { width: 50%; vertical-align: top; padding: 10px; border: 1px solid #e2e8f0; word-wrap: break-word; overflow-wrap: break-word; }
+        table.cycles { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 10px; }
+        table.cycles th, table.cycles td { border: 1px solid #cbd5e1; padding: 7px 6px; text-align: left; font-size: 9.5px; word-wrap: break-word; overflow-wrap: break-word; }
+        table.cycles th { background: #f8fafc; font-size: 9px; text-transform: uppercase; }
         .num { text-align: right; }
     </style>
 </head>
@@ -53,13 +55,13 @@
 <table class="cycles">
     <thead>
         <tr>
-            <th>Cycle</th>
-            <th>Date</th>
-            <th>Order #</th>
-            <th>Invoice #</th>
-            <th class="num">Taxable (INR)</th>
-            <th class="num">CGST/SGST/IGST</th>
-            <th class="num">Total Paid (INR)</th>
+            <th style="width: 10%;">Cycle</th>
+            <th style="width: 13%;">Date</th>
+            <th style="width: 20%;">Order #</th>
+            <th style="width: 19%;">Invoice #</th>
+            <th class="num" style="width: 13%;">Taxable (INR)</th>
+            <th class="num" style="width: 12%;">GST (INR)</th>
+            <th class="num" style="width: 13%;">Total Paid</th>
         </tr>
     </thead>
     <tbody>

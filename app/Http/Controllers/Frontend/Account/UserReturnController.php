@@ -18,12 +18,17 @@ class UserReturnController extends Controller
 {
     public function index(Request $request)
     {
-        $returns = OrderReturn::with(['order', 'items.orderItem'])
+        $returns = OrderReturn::with(['order', 'items.orderItem', 'histories'])
             ->whereHas('order', fn ($query) => $query->where('user_id', $request->user()->id))
             ->latest()
             ->paginate(10);
 
         if ($request->wantsJson()) {
+            $returns->getCollection()->each(function (OrderReturn $ret): void {
+                $ret->makeHidden(['admin_note', 'refund_payout_snapshot', 'refund_failure_reason']);
+                $ret->order?->makeHidden(['admin_note', 'pricing_snapshot']);
+            });
+
             return response()->json($returns);
         }
 

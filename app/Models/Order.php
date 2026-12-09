@@ -141,6 +141,11 @@ class Order extends Model
         return $this->hasMany(OrderReturn::class);
     }
 
+    public function refundApiLogs(): HasMany
+    {
+        return $this->hasMany(RefundApiLog::class)->orderByDesc('created_at')->orderByDesc('id');
+    }
+
     public function latestPayment(): HasOne
     {
         return $this->hasOne(Payment::class)->latestOfMany();
@@ -158,7 +163,9 @@ class Order extends Model
 
     public function getTransactionIdAttribute(): ?string
     {
-        $payment = $this->payments->first(fn ($p) => ! empty($p->gateway_payment_id))
+        $capturePayments = $this->payments->filter(fn ($p) => ($p->transaction_type ?? 'capture') !== 'refund');
+        $payment = $capturePayments->first(fn ($p) => ! empty($p->gateway_payment_id))
+            ?? $capturePayments->last()
             ?? $this->latestPayment;
 
         if ($payment?->gateway_payment_id) {

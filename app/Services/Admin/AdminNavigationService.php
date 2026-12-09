@@ -165,6 +165,12 @@ class AdminNavigationService
                                 'dot' => 'text-danger-main',
                             ],
                             [
+                                'label' => 'Refund API Logs',
+                                'route' => 'admin.ecommerce.refund-logs.index',
+                                'active_routes' => ['admin.ecommerce.refund-logs.*'],
+                                'dot' => 'text-warning-main',
+                            ],
+                            [
                                 'label' => 'Invoices',
                                 'route' => 'admin.ecommerce.invoices.index',
                                 'active_routes' => ['admin.ecommerce.invoices.*'],

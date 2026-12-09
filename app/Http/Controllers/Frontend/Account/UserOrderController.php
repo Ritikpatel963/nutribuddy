@@ -24,7 +24,7 @@ class UserOrderController extends Controller
             'items.productVariant',
             'items.returnItems.returnRequest',
             'payments',
-            'statusHistories.updatedBy',
+            'statusHistories.updatedBy:id,name',
             'returns',
         ]);
 
@@ -85,7 +85,10 @@ class UserOrderController extends Controller
                 $item->setAttribute('returned_quantity', (int) $alreadyRequested);
             });
 
-            return $order;
+            $order->payments->each->makeHidden(['gateway_payload', 'gateway_signature', 'failure_reason']);
+            $order->returns->each->makeHidden(['admin_note', 'refund_payout_snapshot', 'refund_failure_reason']);
+
+            return $order->makeHidden(['admin_note', 'pricing_snapshot']);
         });
 
         return response()->json($orders);
@@ -99,9 +102,13 @@ class UserOrderController extends Controller
             'items.product',
             'items.productVariant',
             'payments',
-            'statusHistories.updatedBy',
+            'statusHistories.updatedBy:id,name',
             'returns',
         ]);
+
+        $order->makeHidden(['admin_note', 'pricing_snapshot']);
+        $order->payments->each->makeHidden(['gateway_payload', 'gateway_signature', 'failure_reason']);
+        $order->returns->each->makeHidden(['admin_note', 'refund_payout_snapshot', 'refund_failure_reason']);
 
         return response()->json($order);
     }

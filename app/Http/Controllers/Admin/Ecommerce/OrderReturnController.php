@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\Ecommerce\UpdateOrderReturnRequest;
 use App\Mail\ReturnStatusUpdatedMail;
 use App\Models\OrderReturn;
 use App\Services\Ecommerce\OrderReturnAdminService;
+use App\Services\Payments\RefundProcessingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 
@@ -28,6 +29,7 @@ class OrderReturnController extends Controller
         $query = OrderReturn::with([
             'order' => fn ($q) => $q->withCount('items')->with('user:id,name,email'),
             'items.orderItem.batchAllocations',
+            'refundPayments',
         ]);
 
         if ($search !== '') {
@@ -75,9 +77,14 @@ class OrderReturnController extends Controller
             'items.orderItem.batchAllocations.componentProduct:id,name',
             'items.orderItem.batchAllocations.componentVariant:id,name,sku',
             'items.orderItem.batchAllocations.batch.manufacturingBatch:id,batch_no,is_active',
+            'histories.actor:id,name,role',
+            'refundLogs.initiatedBy:id,name',
+            'refundPayments.initiatedBy:id,name',
+            'refundInitiatedBy:id,name',
             'order.items.returnItems.returnRequest',
             'order.items.product.images',
             'order.items.productVariant',
+            'order.payments',
             'order.user',
         ]);
 
@@ -97,7 +104,25 @@ class OrderReturnController extends Controller
             Mail::to($customerEmail)->queue(new ReturnStatusUpdatedMail($orderReturn->fresh('order')));
         }
 
-        return redirect()->route('admin.ecommerce.order-returns.index')->with('success', 'Order return status updated successfully.');
+        $message = $orderReturn->status === 'refund_processed' && in_array(strtolower((string) $orderReturn->order?->payment_method), ['cashfree', 'razorpay'], true)
+            ? 'Return marked Refund Processed and '.ucfirst((string) $orderReturn->order->payment_method).' refund queued asynchronously.'
+            : 'Order return status updated successfully.';
+
+        return redirect()->route('admin.ecommerce.order-returns.index')->with('success', $message);
+    }
+
+    /**
+     * Manually dispatch/sync gateway refund status for a return in `refund_processed`.
+     */
+    public function syncRefund(Request $request, OrderReturn $orderReturn, RefundProcessingService $refunds)
+    {
+        $result = $refunds->syncOrProcessReturnRefund($orderReturn, (int) $request->user('admin')->id);
+
+        if (in_array($result['status'] ?? '', ['error', 'failed'], true)) {
+            return back()->with('error', (string) ($result['message'] ?? 'Unable to sync gateway refund status.'));
+        }
+
+        return back()->with('success', (string) ($result['message'] ?? 'Gateway refund status synced.'));
     }
 
     /**

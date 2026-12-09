@@ -31,8 +31,8 @@ class ProductSubscriptionWebhookController extends Controller
         $signature = $request->header('x-webhook-signature') ?: $request->header('x-cashfree-signature');
         $timestamp = $request->header('x-webhook-timestamp') ?: $request->header('x-cashfree-timestamp');
 
-        // Enforce strict signature & replay timestamp validation across staging and production.
-        if (! app()->environment(['local', 'testing'])) {
+        // Enforce strict signature & replay timestamp validation across local, staging, and production (skipped only in automated unit tests).
+        if (! (app()->environment('testing') && app()->runningUnitTests())) {
             if (! $this->cashfreeService->verifyWebhookSignature($rawPayload, $signature, $timestamp)) {
                 Log::warning('Cashfree product subscription webhook signature verification failed.');
 
@@ -97,6 +97,26 @@ class ProductSubscriptionWebhookController extends Controller
             $paymentIdToSave = $cfPaymentId !== '' ? $cfPaymentId : ('PAY_' . time());
             $defaultAmount = $subscription->cycles_completed === 0 ? $subscription->month_1_price : $subscription->recurring_price;
             $amount = (float) ($paymentData['payment_amount'] ?? $paymentData['amount'] ?? $defaultAmount);
+            $paymentType = isset($paymentData['payment_type']) ? (string) $paymentData['payment_type'] : null;
+            $authAmountRefund = data_get(
+                $paymentData,
+                'authorization_details.authorization_amount_refund',
+                data_get($payload, 'data.authorization_details.authorization_amount_refund')
+            );
+
+            if ($this->subscriptionService->isTokenAuthorizationOnlyPayment($subscription, $amount, $paymentType, $authAmountRefund)) {
+                Log::warning('Ignored Cashfree token authorization webhook payment for product subscription.', [
+                    'subscription_id' => $subscription->id,
+                    'cf_sub_reference' => $subscription->cf_sub_reference,
+                    'cf_payment_id' => $paymentIdToSave,
+                    'payment_type' => $paymentType,
+                    'amount' => $amount,
+                ]);
+                $webhookEvent->update(['processed' => true]);
+
+                return response()->json(['status' => 'ignored_token_auth_payment']);
+            }
+
             $cycle = max(1, (int) ($payload['data']['subscription_details']['current_cycle'] ?? ($subscription->cycles_completed + 1)));
 
             $order = $this->fulfillmentService->fulfillCycle($subscription, $cycle, $amount, $paymentIdToSave);

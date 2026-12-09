@@ -194,14 +194,6 @@
                                     placeholder="30">
                             </div>
 
-                            <div class="col-md-3">
-                                <label class="form-label fw-bold">Bundle Stock (Read-Only)</label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="text" value="Auto-computed from child batches" class="form-control bg-light text-secondary" readonly>
-                                </div>
-                            </div>
-
                             <div class="col-md-12 d-flex align-items-center gap-24 pt-2">
                                 <input type="hidden" name="track_stock" value="0">
                                 <div class="form-check form-switch d-flex align-items-center gap-2 p-0 mb-8">

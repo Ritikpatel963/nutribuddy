@@ -116,7 +116,7 @@ class DietChartDownloadController extends Controller
         } catch (\Exception $e) {
             Log::error('PDF Download Error: '.$e->getMessage());
 
-            return redirect()->back()->with('error', 'Error downloading PDF: '.$e->getMessage());
+            return redirect()->back()->with('error', 'Unable to download PDF right now. Please try again later.');
         }
     }
 }

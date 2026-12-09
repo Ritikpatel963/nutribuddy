@@ -63,11 +63,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/diet-chart/payment/verify', [\App\Http\Controllers\Frontend\Nutrition\DietPaymentController::class, 'verifyPayment'])->name('diet.payment.verify');
 
     // Section 3 PDF Subscriptions APIs
-    Route::post('/api/subscriptions/checkout', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'checkout'])->name('subscription.checkout');
-    Route::post('/api/subscriptions/pause', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'pause'])->name('subscription.pause');
-    Route::post('/api/subscriptions/resume', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'resume'])->name('subscription.resume');
-    Route::post('/api/subscriptions/cancel', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'cancel'])->name('subscription.cancel');
-    Route::get('/api/subscriptions/current', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'current'])->name('subscription.current');
+    Route::middleware('throttle:checkout')->group(function () {
+        Route::post('/api/subscriptions/checkout', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'checkout'])->name('subscription.checkout');
+        Route::post('/api/subscriptions/pause', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'pause'])->name('subscription.pause');
+        Route::post('/api/subscriptions/resume', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'resume'])->name('subscription.resume');
+        Route::post('/api/subscriptions/cancel', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'cancel'])->name('subscription.cancel');
+        Route::get('/api/subscriptions/current', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'current'])->name('subscription.current');
+    });
 });
 
 Route::match(['get', 'post'], '/diet-chart/payment/cashfree/return', [\App\Http\Controllers\Frontend\Nutrition\DietPaymentController::class, 'handleCashfreeReturn'])->name('diet.payment.cashfree.return');
@@ -95,6 +97,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/subscribe/initiate', [ProductSubscriptionController::class, 'initiate'])->name('subscribe.initiate');
     Route::get('/subscribe/payment/return', [ProductSubscriptionController::class, 'return'])->name('subscribe.return');
 });
+// Cashfree cross-site AutoPay redirects may POST back (SameSite=Lax drops cookies on cross-site POST); convert via 303 PRG to authenticated GET.
+Route::post('/subscribe/payment/return', [ProductSubscriptionController::class, 'postReturnRedirect'])
+    ->middleware('throttle:checkout')
+    ->name('subscribe.return.post');
 Route::post('/webhooks/cashfree/product-subscription', [ProductSubscriptionWebhookController::class, 'handle'])->name('webhooks.cashfree.product-subscription');
 Route::post('/newsletter/subscribe', [FrontendNewsletterSubscriberController::class, 'store'])->middleware('throttle:form-submit')->name('newsletter.subscribe');
 
