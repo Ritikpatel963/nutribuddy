@@ -62,6 +62,11 @@ class ProductSectionRegressionTest extends TestCase
         $this->assertStringContainsString('id="pdpDeliveryEstimateText"', $productView);
     }
 
+    public function test_product_benefits_divider_uses_solution_label(): void
+    {
+        $this->assertSame('Solution', __('product.benefits.divider_badge'));
+    }
+
     public function test_world_nutrition_map_omits_country_picker_and_research_notes(): void
     {
         $mapHtml = file_get_contents(public_path('assets/research/world-nutrition-map.html'));

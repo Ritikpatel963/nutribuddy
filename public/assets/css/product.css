@@ -5348,7 +5348,7 @@
     .pdp-promo-banner-section {
         width: 100%;
         padding: 48px 24px;
-        background: linear-gradient(180deg, #f0f6ff 0%, #ffffff 100%);
+        background: linear-gradient(180deg, #ffdced  0%, #ffffff 100%);
         display: flex;
         justify-content: center;
         align-items: center;

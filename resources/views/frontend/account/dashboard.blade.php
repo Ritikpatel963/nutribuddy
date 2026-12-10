@@ -53,7 +53,7 @@
             </svg>
           </div>
           <div class="qa-copy">
-            <span>Track Order</span>
+            <span>Track My Order</span>
             <small>Check shipments &amp; order updates</small>
           </div>
           <span class="qa-arrow" aria-hidden="true">
