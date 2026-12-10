@@ -292,12 +292,6 @@ class ProductDetailViewService
             'ingredients.category',
             'comboItems.childVariant.product.primaryImage',
             'comboItems.childVariant.product.images',
-            'comboItems.childVariant.product.ingredients' => fn ($query) => $query
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('id'),
-            'comboItems.childVariant.product.ingredients.benefits',
-            'comboItems.childVariant.product.ingredients.category',
             'comboItems.childVariant.inventory',
             'subscriptionPlans' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')->orderBy('duration_months'),
             'subscriptionPlans.freeGiftVariant',
@@ -708,17 +702,6 @@ class ProductDetailViewService
     private function buildIngredientSection(Product $product): array
     {
         $ingredients = $product->ingredients->where('is_active', true)->values();
-
-        if ($ingredients->isEmpty() && $product->is_combo) {
-            $ingredients = $product->comboItems
-                ->map(fn ($item) => $item->childVariant?->product?->ingredients)
-                ->filter()
-                ->flatten(1)
-                ->where('is_active', true)
-                ->unique('id')
-                ->sortBy([['sort_order', 'asc'], ['id', 'asc']])
-                ->values();
-        }
 
         $heading = trim((string) ($product->ingredients_heading ?? ''));
         $rawTitle = trim((string) ($product->ingredients_title ?? ''));

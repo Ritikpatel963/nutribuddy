@@ -615,6 +615,97 @@ class ProductSectionRegressionTest extends TestCase
         $response->assertDontSee('Expert Endorsement');
     }
 
+    public function test_ingredient_section_is_hidden_when_no_admin_ingredients_are_linked(): void
+    {
+        $category = Category::factory()->create(['is_active' => true]);
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Formula Without Ingredients',
+            'slug' => 'formula-without-ingredients',
+            'is_active' => true,
+            'product_type' => 'simple',
+            'is_variant_enabled' => false,
+            'base_price' => 399.00,
+            'ingredients_heading' => 'Ingredient Transparency',
+            'ingredients_title' => 'What is inside this formula?',
+            'ingredients_subtitle' => 'Explore every ingredient.',
+            'formula_heading' => 'A thoughtful formula',
+            'formula_button_secondary_text' => 'Explore ingredients',
+            'formula_button_secondary_url' => '#nb-ingredients',
+        ]);
+
+        $response = $this->get(route('product.show', $product->slug));
+
+        $response->assertOk();
+        $response->assertDontSee('id="nb-ingredients"', false);
+        $response->assertDontSee('Ingredient Transparency');
+        $response->assertDontSee('What is inside this formula?');
+        $response->assertDontSee('Explore ingredients');
+    }
+
+    public function test_combo_ingredient_section_is_hidden_when_combo_has_no_admin_ingredients(): void
+    {
+        $category = Category::factory()->create(['is_active' => true]);
+        $childProduct = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Child Gummies',
+            'slug' => 'child-gummies',
+            'is_active' => true,
+            'product_type' => 'simple',
+            'is_variant_enabled' => false,
+            'base_price' => 299.00,
+        ]);
+        $childVariant = ProductVariant::create([
+            'product_id' => $childProduct->id,
+            'name' => 'Default',
+            'sku' => 'CHILD-GUMMIES',
+            'price' => 299.00,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+        $childIngredient = Ingredient::create([
+            'main_heading' => 'Child Ginger Extract',
+            'short_heading' => 'Ginger',
+            'description' => 'Supports digestion.',
+            'is_active' => true,
+        ]);
+        $childProduct->ingredients()->attach($childIngredient);
+
+        $combo = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Combo Without Ingredients',
+            'slug' => 'combo-without-ingredients',
+            'is_active' => true,
+            'product_type' => 'simple',
+            'is_variant_enabled' => false,
+            'is_combo' => true,
+            'base_price' => 599.00,
+            'ingredients_heading' => 'Ingredient Transparency',
+            'ingredients_title' => 'What is inside this combo?',
+        ]);
+        ProductVariant::create([
+            'product_id' => $combo->id,
+            'name' => 'Default',
+            'sku' => 'COMBO-WITHOUT-INGREDIENTS',
+            'price' => 599.00,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+        ProductComboItem::create([
+            'combo_product_id' => $combo->id,
+            'child_variant_id' => $childVariant->id,
+            'quantity' => 1,
+        ]);
+
+        $response = $this->get(route('product.show', $combo->slug));
+
+        $response->assertOk();
+        $response->assertDontSee('id="nb-ingredients"', false);
+        $response->assertDontSee('Ingredient Transparency');
+        $response->assertDontSee('What is inside this combo?');
+        $response->assertDontSee('Child Ginger Extract');
+    }
+
     public function test_multiple_variants_expose_distinct_prices_stock_and_images_in_pdp_config(): void
     {
         $category = Category::factory()->create(['is_active' => true]);
