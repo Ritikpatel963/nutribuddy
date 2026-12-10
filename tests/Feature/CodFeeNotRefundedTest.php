@@ -11,8 +11,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * R12 (tests only): the COD fee and shipping are never part of a return refund.
- * These tests do not assert the full refund formula, only that those two amounts are not included.
+ * Verifies return refund amounts include 100% of the received order total (GST, shipping, and COD fee),
+ * without deducting GST or handling fees on full or partial returns.
  */
 class CodFeeNotRefundedTest extends TestCase
 {
@@ -30,7 +30,7 @@ class CodFeeNotRefundedTest extends TestCase
         $this->withoutMiddleware(ValidateCsrfToken::class);
 
         $this->user = User::factory()->create();
-        // Products Rs 300 + shipping Rs 50 + COD fee Rs 30 = Rs 380 paid in cash on delivery.
+        // Products Rs 300 + shipping Rs 50 + COD fee Rs 30 = Rs 380 received on delivery.
         $this->order = Order::factory()->create([
             'user_id' => $this->user->id,
             'status' => 'delivered',
@@ -64,25 +64,24 @@ class CodFeeNotRefundedTest extends TestCase
         return OrderReturn::query()->latest('id')->firstOrFail();
     }
 
-    public function test_full_return_refund_does_not_include_cod_fee_or_shipping(): void
+    public function test_full_return_refunds_entire_received_amount_without_deductions(): void
     {
         $return = $this->requestReturn(3);
 
         $refund = (float) $return->refund_amount;
-        $this->assertLessThanOrEqual(300.0, $refund);                      // products only
-        $this->assertLessThanOrEqual(380.0 - 30.0 - 50.0, $refund);        // grand total minus fee minus shipping
-        $this->assertLessThan((float) $this->order->grand_total, $refund);
+        $this->assertEquals(380.0, $refund);
+        $this->assertEquals((float) $this->order->grand_total, $refund);
     }
 
-    public function test_partial_return_refund_does_not_include_cod_fee_or_shipping(): void
+    public function test_partial_return_refunds_proportional_share_of_received_amount(): void
     {
         $return = $this->requestReturn(1);
 
         $refund = (float) $return->refund_amount;
-        $this->assertLessThanOrEqual(100.0, $refund); // one unit of products only; no share of fee or shipping
+        $this->assertEquals(round(380.0 / 3, 2), $refund);
     }
 
-    public function test_the_cod_fee_stays_on_the_order_after_a_return(): void
+    public function test_the_cod_fee_stays_recorded_on_order_snapshot_after_return(): void
     {
         $this->requestReturn(3);
 

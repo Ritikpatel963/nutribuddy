@@ -8,63 +8,79 @@
     @endphp
     <title>Tax Invoice {{ $resolvedInvoiceNo }}</title>
     <style>
+        @page { margin: 18px 20px; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
             font-family: DejaVu Sans, Helvetica, Arial, sans-serif;
             color: #1f2937;
             background: #ffffff;
-            padding: 24px;
+            padding: 0;
             line-height: 1.45;
-            font-size: 11px;
+            font-size: 10.5px;
+        }
+
+        @media screen {
+            body { padding: 24px; }
         }
 
         .invoice-box {
             width: 100%;
-            max-width: 800px;
-            margin: auto;
+            margin: 0 auto;
         }
 
-        /* ── TABLE-BASED LAYOUT FOR ROBUST PDF RENDERING ── */
         .layout-table {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
             border-spacing: 0;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
 
         .layout-table td {
             vertical-align: top;
             padding: 0;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         /* ── HEADER ── */
+        .header-divider {
+            border-bottom: 2px solid #ec4899;
+            padding-bottom: 14px;
+            margin-bottom: 18px;
+        }
+
         .header-table {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            border-bottom: 2.5px solid #ec4899;
-            padding-bottom: 16px;
-            margin-bottom: 20px;
+        }
+
+        .header-table td {
+            vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         .company-logo {
-            max-height: 80px;
-            max-width: 280px;
+            max-height: 68px;
+            max-width: 220px;
             height: auto;
             width: auto;
             display: block;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
         }
 
         .company-name {
-            font-size: 15px;
+            font-size: 14px;
             font-weight: bold;
             color: #111827;
-            margin-bottom: 2px;
+            margin-bottom: 3px;
         }
 
         .company-meta {
-            font-size: 10px;
+            font-size: 9.5px;
             color: #4b5563;
             line-height: 1.45;
         }
@@ -73,13 +89,14 @@
             display: inline-block;
             background: #f3e8ff;
             color: #6b21a8;
-            font-size: 9px;
+            font-size: 8.5px;
             font-weight: bold;
-            padding: 2px 7px;
-            border-radius: 4px;
-            margin-top: 5px;
-            margin-right: 5px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin-top: 4px;
+            margin-right: 4px;
             border: 1px solid #e9d5ff;
+            line-height: 1.25;
         }
 
         .invoice-title-block {
@@ -87,11 +104,10 @@
         }
 
         .inv-heading {
-            font-size: 26px;
-            font-weight: 800;
+            font-size: 22px;
+            font-weight: bold;
             color: #ec4899;
-            letter-spacing: -0.5px;
-            line-height: 1;
+            line-height: 1.1;
             margin-bottom: 4px;
         }
 
@@ -104,7 +120,7 @@
         }
 
         .inv-meta-line {
-            font-size: 10px;
+            font-size: 9.5px;
             color: #374151;
             margin: 2px 0;
         }
@@ -116,9 +132,9 @@
         .status-badge {
             display: inline-block;
             margin-top: 6px;
-            padding: 3px 10px;
-            border-radius: 12px;
-            font-size: 9px;
+            padding: 3px 9px;
+            border-radius: 10px;
+            font-size: 8.5px;
             font-weight: bold;
             letter-spacing: 0.4px;
             text-transform: uppercase;
@@ -130,33 +146,31 @@
         /* ── DETAILS GRID ── */
         .info-grid-table {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
             background: #f9fafb;
             border: 1px solid #e5e7eb;
-            border-radius: 8px;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
 
         .info-grid-table td {
             width: 33.33%;
-            padding: 12px 14px;
+            padding: 10px 11px;
             vertical-align: top;
-            border-right: 1px solid #e5e7eb;
-            font-size: 10.5px;
+            border: 1px solid #e5e7eb;
+            font-size: 9.5px;
             line-height: 1.45;
-        }
-
-        .info-grid-table td:last-child {
-            border-right: none;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         .col-label {
-            font-size: 9px;
+            font-size: 8.5px;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.8px;
             color: #ec4899;
             font-weight: bold;
-            margin-bottom: 6px;
+            margin-bottom: 5px;
             display: block;
         }
 
@@ -167,16 +181,17 @@
         /* ── ITEMS TABLE ── */
         .items-table {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
 
         .items-table th {
             background: #f8fafc;
-            padding: 9px 8px;
-            font-size: 9.5px;
+            padding: 8px 6px;
+            font-size: 8.5px;
             text-transform: uppercase;
-            letter-spacing: 0.6px;
+            letter-spacing: 0.4px;
             color: #475569;
             border-top: 1px solid #e2e8f0;
             border-bottom: 2px solid #cbd5e1;
@@ -184,10 +199,12 @@
         }
 
         .items-table td {
-            padding: 10px 8px;
+            padding: 8px 6px;
             border-bottom: 1px solid #f1f5f9;
-            font-size: 10.5px;
+            font-size: 9.5px;
             vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         .items-table tr:last-child td {
@@ -197,18 +214,18 @@
         .item-name {
             font-weight: bold;
             color: #111827;
-            font-size: 11px;
+            font-size: 10px;
         }
 
         .item-variant {
-            font-size: 9.5px;
+            font-size: 9px;
             color: #6b7280;
             margin-top: 2px;
         }
 
         .item-hsn {
-            font-family: monospace;
-            font-size: 10px;
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 9px;
             color: #4b5563;
         }
 
@@ -219,25 +236,26 @@
 
         /* ── TAX SUMMARY TABLE ── */
         .tax-summary-title {
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 0.8px;
+            letter-spacing: 0.6px;
             color: #1f2937;
             margin-bottom: 6px;
         }
 
         .tax-table {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
         }
 
         .tax-table th {
             background: #fdf2f8;
             color: #9d174d;
-            font-size: 9px;
-            padding: 6px 8px;
+            font-size: 8.5px;
+            padding: 6px;
             border: 1px solid #fbcfe8;
             text-align: right;
             text-transform: uppercase;
@@ -247,11 +265,13 @@
         .tax-table th:first-child { text-align: left; }
 
         .tax-table td {
-            padding: 6px 8px;
-            border: 1px solid #f3f4f6;
-            font-size: 10px;
+            padding: 6px;
+            border: 1px solid #e5e7eb;
+            font-size: 9.5px;
             color: #374151;
             text-align: right;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         .tax-table td:first-child {
@@ -264,14 +284,15 @@
             background: #f9fafb;
             font-weight: bold;
             color: #111827;
-            border-top: 2px solid #e5e7eb;
+            border-top: 2px solid #cbd5e1;
         }
 
         /* ── TOTALS TABLE ── */
         .totals-container {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
         }
 
         .totals-container td {
@@ -280,49 +301,47 @@
         }
 
         .totals-table {
-            width: 330px;
+            width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            margin-left: auto;
         }
 
         .totals-table td {
-            padding: 6px 0;
-            font-size: 11px;
+            padding: 5px 0;
+            font-size: 10px;
             border-bottom: 1px solid #f3f4f6;
+            word-wrap: break-word;
         }
 
         .totals-table td.label-col {
+            width: 62%;
             color: #4b5563;
+            padding-right: 8px;
         }
 
         .totals-table td.val-col {
+            width: 38%;
             text-align: right;
             font-weight: bold;
             color: #111827;
         }
 
-        .totals-table tr.discount td {
-            color: #dc2626;
-        }
-
+        .totals-table tr.discount td,
         .totals-table tr.discount td.val-col {
             color: #dc2626;
         }
 
-        .totals-table tr.coins td {
-            color: #ea580c;
-        }
-
+        .totals-table tr.coins td,
         .totals-table tr.coins td.val-col {
             color: #ea580c;
         }
 
         .totals-table tr.grand-row td {
-            padding: 10px 0;
+            padding: 9px 0;
             border-top: 2px solid #111827;
             border-bottom: 2px solid #111827;
-            font-size: 14px;
-            font-weight: 800;
+            font-size: 12.5px;
+            font-weight: bold;
             color: #7c3aed;
         }
 
@@ -332,13 +351,13 @@
 
         /* ── FOOTER ── */
         .footer {
-            margin-top: 24px;
+            margin-top: 20px;
             text-align: center;
             border-top: 1px solid #e5e7eb;
-            padding-top: 16px;
-            font-size: 9.5px;
+            padding-top: 14px;
+            font-size: 9px;
             color: #6b7280;
-            line-height: 1.6;
+            line-height: 1.55;
         }
 
         .footer strong {
@@ -409,6 +428,7 @@
     <div class="invoice-box" id="printableInvoice">
 
         {{-- ── HEADER TABLE ── --}}
+        <div class="header-divider">
         <table class="header-table">
             <tr>
                 <td style="width: 58%; vertical-align: top;">
@@ -456,6 +476,7 @@
                 </td>
             </tr>
         </table>
+        </div>
 
         {{-- ── BILLING & SHIPPING DETAILS ── --}}
         <table class="info-grid-table">
@@ -513,13 +534,13 @@
         <table class="items-table">
             <thead>
                 <tr>
-                    <th class="text-center" style="width: 5%;">#</th>
-                    <th class="text-left" style="width: 43%;">Item Description</th>
-                    <th class="text-center" style="width: 12%;">HSN/SAC</th>
-                    <th class="text-center" style="width: 8%;">Qty</th>
-                    <th class="text-right" style="width: 12%;">Rate (₹)</th>
-                    <th class="text-right" style="width: 10%;">GST</th>
-                    <th class="text-right" style="width: 10%;">Total (₹)</th>
+                    <th class="text-center" style="width: 4%;">#</th>
+                    <th class="text-left" style="width: 38%;">Item Description</th>
+                    <th class="text-center" style="width: 11%;">HSN/SAC</th>
+                    <th class="text-center" style="width: 7%;">Qty</th>
+                    <th class="text-right" style="width: 13%;">Rate (₹)</th>
+                    <th class="text-right" style="width: 13%;">GST</th>
+                    <th class="text-right" style="width: 14%;">Total (₹)</th>
                 </tr>
             </thead>
             <tbody>
@@ -564,18 +585,18 @@
         <table class="tax-table">
             <thead>
                 <tr>
-                    <th style="width: 15%;">HSN / SAC</th>
-                    <th style="width: 17%;">Taxable Value</th>
+                    <th style="width: 12%;">HSN / SAC</th>
+                    <th style="width: 18%;">Taxable Value</th>
                     @if($isIntraState)
-                        <th style="width: 17%;">CGST Rate</th>
-                        <th style="width: 17%;">CGST Amt</th>
-                        <th style="width: 17%;">SGST Rate</th>
-                        <th style="width: 17%;">SGST Amt</th>
+                        <th style="width: 11%;">CGST Rate</th>
+                        <th style="width: 15%;">CGST Amt</th>
+                        <th style="width: 11%;">SGST Rate</th>
+                        <th style="width: 15%;">SGST Amt</th>
                     @else
-                        <th style="width: 34%;">IGST Rate</th>
-                        <th style="width: 34%;">IGST Amt</th>
+                        <th style="width: 18%;">IGST Rate</th>
+                        <th style="width: 22%;">IGST Amt</th>
                     @endif
-                    <th style="width: 17%;">Total Tax</th>
+                    <th style="width: {{ $isIntraState ? '18%' : '22%' }};">Total Tax</th>
                 </tr>
             </thead>
             <tbody>

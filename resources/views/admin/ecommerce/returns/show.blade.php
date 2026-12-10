@@ -209,12 +209,161 @@
 
                     @if ($orderReturn->admin_note)
                         <div>
-                            <div class="text-xs fw-bold text-uppercase text-secondary-light mb-1">Admin Internal Note</div>
+                            <div class="text-xs fw-bold text-uppercase text-secondary-light mb-1">Latest Admin Internal Note</div>
                             <div class="p-16 radius-8 bg-light border text-secondary" style="white-space: pre-line;">{{ $orderReturn->admin_note }}</div>
                         </div>
                     @endif
                 </div>
             </div>
+
+            {{-- Immutable Return Timeline (Remarks & Actors) --}}
+            <div class="card border-0 radius-12">
+                <div class="card-header bg-base border-bottom py-16 px-24 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title mb-0">Return Timeline &amp; Activity</h5>
+                        <small class="text-secondary-light">Every status transition, remark, restock, coin reversal, and gateway update with actor tracking.</small>
+                    </div>
+                    <span class="badge bg-light text-dark border">{{ $orderReturn->histories->count() }} Event(s)</span>
+                </div>
+                <div class="card-body p-24">
+                    @forelse ($orderReturn->histories as $history)
+                        @php
+                            $actorBadge = match ($history->actor_type) {
+                                'admin' => 'primary',
+                                'customer' => 'info',
+                                'webhook' => 'success',
+                                default => 'neutral',
+                            };
+                            $toVariant = \App\Support\OrderFlow::returnStatusBadgeVariant($history->to_status);
+                        @endphp
+                        <div class="d-flex gap-3 {{ ! $loop->last ? 'pb-3 mb-3 border-bottom' : '' }}">
+                            <div class="flex-shrink-0 pt-1">
+                                <span class="badge bg-{{ $toVariant }}-100 text-{{ $toVariant }}-600">
+                                    {{ \App\Support\OrderFlow::returnStatusLabel($history->to_status) }}
+                                </span>
+                            </div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="fw-bold text-dark text-sm">{{ ucfirst(str_replace('_', ' ', $history->event_type)) }}</span>
+                                    @if ($history->from_status && $history->from_status !== $history->to_status)
+                                        <small class="text-secondary-light">
+                                            from {{ \App\Support\OrderFlow::returnStatusLabel($history->from_status) }}
+                                        </small>
+                                    @endif
+                                    <span class="badge bg-{{ $actorBadge }}-100 text-{{ $actorBadge }}-700 border text-xs">
+                                        {{ strtoupper($history->actor_type) }}: {{ $history->actor_name ?: ($history->actor?->name ?? 'System') }}
+                                    </span>
+                                    <small class="text-secondary-light ms-auto">{{ optional($history->created_at)->format('d M Y, h:i A') }}</small>
+                                </div>
+                                @if ($history->remark)
+                                    <div class="mt-2 p-12 rounded-8 bg-light border text-sm text-dark" style="white-space: pre-line;">{{ $history->remark }}</div>
+                                @endif
+                            </div>
+                        </div>
+                    @empty
+                        <p class="text-secondary-light mb-0 text-sm">No timeline entries recorded yet. Future updates will appear here automatically.</p>
+                    @endforelse
+                </div>
+            </div>
+
+            {{-- Gateway Refund Execution & API Logs --}}
+            @php
+                $latestRefundPayment = $orderReturn->refundPayments->first();
+                $providerSlug = strtolower((string) ($orderReturn->order?->payment_method ?? ''));
+            @endphp
+            @if (in_array($providerSlug, ['cashfree', 'razorpay'], true) || $orderReturn->refundLogs->isNotEmpty() || $latestRefundPayment)
+                <div class="card border-0 radius-12">
+                    <div class="card-header bg-base border-bottom py-16 px-24 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h5 class="card-title mb-0">Gateway Refund &amp; API Logs</h5>
+                            <small class="text-secondary-light">Asynchronous {{ strtoupper($providerSlug ?: 'GATEWAY') }} refund status and API responses.</small>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            @if ($latestRefundPayment && $latestRefundPayment->status === 'failed')
+                                <form method="POST" action="{{ route('admin.ecommerce.refund-logs.retry', $latestRefundPayment) }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-danger-600">Retry Refund API</button>
+                                </form>
+                            @endif
+                            @if ($orderReturn->status === 'refund_processed' && in_array($providerSlug, ['cashfree', 'razorpay'], true))
+                                <form method="POST" action="{{ route('admin.ecommerce.order-returns.sync-refund', $orderReturn) }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-primary-600">Sync Gateway Status</button>
+                                </form>
+                            @elseif ($latestRefundPayment && in_array($latestRefundPayment->status, ['initiated', 'processing'], true))
+                                <form method="POST" action="{{ route('admin.ecommerce.refund-logs.sync', $latestRefundPayment) }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-primary-600">Sync Gateway Status</button>
+                                </form>
+                            @endif
+                            <a href="{{ route('admin.ecommerce.refund-logs.index', ['search' => $orderReturn->return_number]) }}" class="btn btn-sm btn-outline-secondary">
+                                All API Logs
+                            </a>
+                        </div>
+                    </div>
+                    <div class="card-body p-20">
+                        <div class="row g-3 mb-3 text-sm">
+                            <div class="col-md-4">
+                                <div class="text-xs text-secondary-light fw-bold text-uppercase">Gateway Status</div>
+                                <div class="fw-bold text-dark mt-1">{{ strtoupper($orderReturn->gateway_refund_status ?? ($latestRefundPayment?->status ?? 'Not Initiated')) }}</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-xs text-secondary-light fw-bold text-uppercase">Gateway / Merchant Refund ID</div>
+                                <div class="mt-1"><code>{{ $orderReturn->gateway_refund_id ?: ($orderReturn->merchant_refund_id ?: '—') }}</code></div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-xs text-secondary-light fw-bold text-uppercase">Bank ARN / Settled</div>
+                                <div class="mt-1">
+                                    <code>{{ $orderReturn->refund_arn ?: '—' }}</code>
+                                    @if ($orderReturn->refund_completed_at)
+                                        <small class="d-block text-success-600">{{ $orderReturn->refund_completed_at->format('d M Y, h:i A') }}</small>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+
+                        @if ($orderReturn->refund_failure_reason)
+                            <div class="alert alert-danger py-2 px-3 text-sm mb-3">
+                                <strong>Last Gateway Error:</strong> {{ $orderReturn->refund_failure_reason }}
+                            </div>
+                        @endif
+
+                        @if ($orderReturn->refundLogs->isNotEmpty())
+                            <div class="table-responsive">
+                                <table class="table table-sm bordered-table mb-0 align-middle">
+                                    <thead>
+                                        <tr>
+                                            <th>Time</th>
+                                            <th>Type</th>
+                                            <th>HTTP</th>
+                                            <th>Status</th>
+                                            <th>Error / Note</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($orderReturn->refundLogs->take(10) as $rLog)
+                                            @php
+                                                $rClass = match ($rLog->status) {
+                                                    'success' => 'success',
+                                                    'failed', 'error' => 'danger',
+                                                    default => 'warning',
+                                                };
+                                            @endphp
+                                            <tr>
+                                                <td><small>{{ optional($rLog->created_at)->format('d M, h:i:s A') }}</small></td>
+                                                <td><small><code>{{ $rLog->action }}</code></small></td>
+                                                <td><small>{{ $rLog->http_status ?? '—' }}</small></td>
+                                                <td><span class="badge bg-{{ $rClass }}-100 text-{{ $rClass }}-600">{{ strtoupper($rLog->status) }}</span></td>
+                                                <td><small class="text-break">{{ $rLog->error_message ?: 'OK' }}</small></td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @endif
 
             {{-- Original Order Items Overview --}}
             @if ($orderReturn->order && $orderReturn->order->items->isNotEmpty())
@@ -312,8 +461,13 @@
                                 <input type="number" step="0.01" min="0" name="refund_amount" class="form-control"
                                     value="{{ $orderReturn->refund_amount }}" required>
                                 <small class="text-secondary-light d-block mt-1">
-                                    Order grand total: INR {{ number_format((float) ($orderReturn->order?->grand_total ?? 0), 2) }}
+                                    Full amount received (incl. GST &amp; charges): <strong>INR {{ number_format(\App\Services\Ecommerce\OrderReturnService::receivedAmountForOrder($orderReturn->order), 2) }}</strong>
                                 </small>
+                                @if (in_array(strtolower((string) $orderReturn->order?->payment_method), ['cashfree', 'razorpay'], true))
+                                    <small class="text-primary-600 d-block mt-1">
+                                        Marking <strong>Refund Processed</strong> dispatches {{ ucfirst($orderReturn->order->payment_method) }} Refund API asynchronously and auto-completes when settled.
+                                    </small>
+                                @endif
                             </div>
 
                             <div class="mb-3 p-12 rounded-8 border bg-light">
@@ -343,6 +497,15 @@
 
                             <button type="submit" class="btn btn-primary-600 w-100">Update Return Status</button>
                         </form>
+                        @if ($orderReturn->status === 'refund_processed' && in_array(strtolower((string) ($orderReturn->order?->payment_method ?? '')), ['cashfree', 'razorpay'], true))
+                            <form action="{{ route('admin.ecommerce.order-returns.sync-refund', $orderReturn) }}" method="POST" class="mt-2 pt-2 border-top">
+                                @csrf
+                                <button type="submit" class="btn btn-outline-primary-600 w-100 d-inline-flex align-items-center justify-content-center gap-1">
+                                    <iconify-icon icon="lucide:refresh-cw"></iconify-icon>
+                                    Sync {{ ucfirst(strtolower((string) $orderReturn->order->payment_method)) }} Refund Status
+                                </button>
+                            </form>
+                        @endif
                     </div>
                 </div>
 

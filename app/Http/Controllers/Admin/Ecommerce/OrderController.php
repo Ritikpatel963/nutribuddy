@@ -10,10 +10,12 @@ use App\Models\Order;
 use App\Services\Ecommerce\OrderWorkflowService;
 use App\Services\InventoryBatchService;
 use App\Services\Notifications\OrderNotificationService;
+use App\Services\Payments\RefundProcessingService;
 use App\Support\OrderFlow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -107,7 +109,7 @@ class OrderController extends Controller
 
     public function show(Order $order, InventoryBatchService $batchService): View
     {
-        $order->load(['user', 'coupon', 'returns', 'items.product', 'items.productVariant', 'payments', 'statusHistories.updatedBy', 'batchAllocations']);
+        $order->load(['user', 'coupon', 'returns', 'items.product', 'items.productVariant', 'payments', 'refundApiLogs.initiatedBy', 'statusHistories.updatedBy', 'batchAllocations']);
 
         return view('admin.ecommerce.orders.show', [
             'order' => $order,
@@ -117,6 +119,27 @@ class OrderController extends Controller
             'batchRequirements' => $batchService->expandOrderAllocationRequirements($order),
             'batchStatus' => $batchService->hasCompleteBatchAllocations($order),
         ]);
+    }
+
+    public function processRefund(Request $request, Order $order, RefundProcessingService $refunds): RedirectResponse
+    {
+        $validated = $request->validate([
+            'refund_amount' => ['nullable', 'numeric', 'min:0.01'],
+            'admin_note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $result = $refunds->initiateForOrder(
+                $order,
+                (int) $request->user('admin')->id,
+                $validated['admin_note'] ?? null,
+                isset($validated['refund_amount']) ? (float) $validated['refund_amount'] : null
+            );
+
+            return back()->with('success', $result['message']);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first() ?: 'Unable to initiate refund.');
+        }
     }
 
     public function updateStatus(UpdateOrderStatusRequest $request, Order $order, OrderWorkflowService $workflow): RedirectResponse

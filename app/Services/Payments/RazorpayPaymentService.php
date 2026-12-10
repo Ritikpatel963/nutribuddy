@@ -343,6 +343,203 @@ class RazorpayPaymentService
         }
     }
 
+    /**
+     * Resolves a captured Razorpay payment_id (`pay_...`) from a gateway order_id (`order_...`) if missing locally.
+     */
+    public function resolveCapturedPaymentId(string $razorpayOrderId): ?string
+    {
+        if ($razorpayOrderId === '') {
+            return null;
+        }
+
+        try {
+            $response = Http::withBasicAuth($this->keyId(), $this->keySecret())
+                ->timeout(20)
+                ->get('https://api.razorpay.com/v1/orders/' . rawurlencode($razorpayOrderId) . '/payments');
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $items = data_get($response->json(), 'items', []);
+            if (! is_array($items)) {
+                return null;
+            }
+
+            foreach ($items as $item) {
+                if (is_array($item) && ($item['status'] ?? null) === 'captured' && ! empty($item['id'])) {
+                    return (string) $item['id'];
+                }
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Initiates a Razorpay refund via POST /v1/payments/{id}/refund.
+     *
+     * @param  array<string, string>  $notes
+     * @return array{ok: bool, retryable: bool, http_status: ?int, http_method: string, endpoint: string, request_payload: array<string, mixed>, response_payload: array<string, mixed>, gateway_refund_id: ?string, merchant_refund_id: string, gateway_status: string, refund_arn: ?string, error_code: ?string, error_message: ?string, duration_ms: int}
+     */
+    public function createRefund(string $razorpayPaymentId, float $amountRupees, string $merchantRefundId, array $notes = []): array
+    {
+        $receipt = substr($merchantRefundId, 0, 40);
+        $endpoint = 'https://api.razorpay.com/v1/payments/' . rawurlencode($razorpayPaymentId) . '/refund';
+        $payload = [
+            'amount' => (int) round($amountRupees * 100),
+            'speed' => 'normal',
+            'receipt' => $receipt,
+            'notes' => array_slice(array_map(fn ($v) => (string) $v, $notes), 0, 15, true),
+        ];
+
+        $startedAt = microtime(true);
+        try {
+            $response = Http::withBasicAuth($this->keyId(), $this->keySecret())
+                ->timeout(25)
+                ->post($endpoint, $payload);
+        } catch (\Throwable $e) {
+            return [
+                'ok' => false,
+                'retryable' => true,
+                'http_status' => null,
+                'http_method' => 'POST',
+                'endpoint' => $endpoint,
+                'request_payload' => $payload,
+                'response_payload' => ['exception' => $e->getMessage()],
+                'gateway_refund_id' => null,
+                'merchant_refund_id' => $receipt,
+                'gateway_status' => 'error',
+                'refund_arn' => null,
+                'error_code' => 'CONNECTION_ERROR',
+                'error_message' => $e->getMessage(),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ];
+        }
+
+        $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+        $decoded = $response->json();
+        $body = is_array($decoded) ? $decoded : ['raw' => (string) $response->body()];
+        $status = $response->status();
+
+        if (! $response->successful()) {
+            $errorBlock = is_array($body['error'] ?? null) ? $body['error'] : [];
+
+            return [
+                'ok' => false,
+                'retryable' => $status >= 500 || $status === 429,
+                'http_status' => $status,
+                'http_method' => 'POST',
+                'endpoint' => $endpoint,
+                'request_payload' => $payload,
+                'response_payload' => $body,
+                'gateway_refund_id' => null,
+                'merchant_refund_id' => $receipt,
+                'gateway_status' => 'failed',
+                'refund_arn' => null,
+                'error_code' => (string) ($errorBlock['code'] ?? 'HTTP_' . $status),
+                'error_message' => (string) ($errorBlock['description'] ?? $errorBlock['reason'] ?? ('Razorpay refund API returned HTTP ' . $status)),
+                'duration_ms' => $durationMs,
+            ];
+        }
+
+        $acquirer = is_array($body['acquirer_data'] ?? null) ? $body['acquirer_data'] : [];
+        $arn = $acquirer['arn'] ?? $acquirer['rrn'] ?? $acquirer['utr'] ?? null;
+
+        return [
+            'ok' => true,
+            'retryable' => false,
+            'http_status' => $status,
+            'http_method' => 'POST',
+            'endpoint' => $endpoint,
+            'request_payload' => $payload,
+            'response_payload' => $body,
+            'gateway_refund_id' => isset($body['id']) ? (string) $body['id'] : null,
+            'merchant_refund_id' => (string) ($body['receipt'] ?? $receipt),
+            'gateway_status' => strtolower((string) ($body['status'] ?? 'pending')),
+            'refund_arn' => $arn ? (string) $arn : null,
+            'error_code' => null,
+            'error_message' => null,
+            'duration_ms' => $durationMs,
+        ];
+    }
+
+    /**
+     * Fetches a Razorpay refund via GET /v1/refunds/{id}.
+     *
+     * @return array{ok: bool, http_status: ?int, http_method: string, endpoint: string, response_payload: array<string, mixed>, gateway_refund_id: ?string, merchant_refund_id: ?string, gateway_status: string, refund_arn: ?string, error_code: ?string, error_message: ?string, duration_ms: int}
+     */
+    public function fetchRefund(string $razorpayRefundId): array
+    {
+        $endpoint = 'https://api.razorpay.com/v1/refunds/' . rawurlencode($razorpayRefundId);
+        $startedAt = microtime(true);
+
+        try {
+            $response = Http::withBasicAuth($this->keyId(), $this->keySecret())
+                ->timeout(20)
+                ->get($endpoint);
+        } catch (\Throwable $e) {
+            return [
+                'ok' => false,
+                'http_status' => null,
+                'http_method' => 'GET',
+                'endpoint' => $endpoint,
+                'response_payload' => ['exception' => $e->getMessage()],
+                'gateway_refund_id' => $razorpayRefundId,
+                'merchant_refund_id' => null,
+                'gateway_status' => 'error',
+                'refund_arn' => null,
+                'error_code' => 'CONNECTION_ERROR',
+                'error_message' => $e->getMessage(),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ];
+        }
+
+        $durationMs = (int) round((microtime(true) - $startedAt) * 1000);
+        $decoded = $response->json();
+        $body = is_array($decoded) ? $decoded : ['raw' => (string) $response->body()];
+        $status = $response->status();
+
+        if (! $response->successful()) {
+            $errorBlock = is_array($body['error'] ?? null) ? $body['error'] : [];
+
+            return [
+                'ok' => false,
+                'http_status' => $status,
+                'http_method' => 'GET',
+                'endpoint' => $endpoint,
+                'response_payload' => $body,
+                'gateway_refund_id' => $razorpayRefundId,
+                'merchant_refund_id' => null,
+                'gateway_status' => 'error',
+                'refund_arn' => null,
+                'error_code' => (string) ($errorBlock['code'] ?? 'HTTP_' . $status),
+                'error_message' => (string) ($errorBlock['description'] ?? ('Unable to fetch Razorpay refund (HTTP ' . $status . ')')),
+                'duration_ms' => $durationMs,
+            ];
+        }
+
+        $acquirer = is_array($body['acquirer_data'] ?? null) ? $body['acquirer_data'] : [];
+        $arn = $acquirer['arn'] ?? $acquirer['rrn'] ?? $acquirer['utr'] ?? null;
+
+        return [
+            'ok' => true,
+            'http_status' => $status,
+            'http_method' => 'GET',
+            'endpoint' => $endpoint,
+            'response_payload' => $body,
+            'gateway_refund_id' => (string) ($body['id'] ?? $razorpayRefundId),
+            'merchant_refund_id' => isset($body['receipt']) ? (string) $body['receipt'] : null,
+            'gateway_status' => strtolower((string) ($body['status'] ?? 'pending')),
+            'refund_arn' => $arn ? (string) $arn : null,
+            'error_code' => null,
+            'error_message' => null,
+            'duration_ms' => $durationMs,
+        ];
+    }
+
     private function keyId(): string
     {
         $keyId = (string) config('services.razorpay.key_id');

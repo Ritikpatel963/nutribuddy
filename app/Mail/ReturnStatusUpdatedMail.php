@@ -21,7 +21,7 @@ class ReturnStatusUpdatedMail extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Return update - ' . $this->orderReturn->return_number . ' is ' . strtoupper($this->orderReturn->status),
+            subject: 'Return update - ' . $this->orderReturn->return_number . ' is ' . strtoupper(\App\Support\OrderFlow::returnStatusLabel($this->orderReturn->status)),
         );
     }
 

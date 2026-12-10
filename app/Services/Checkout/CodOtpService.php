@@ -57,14 +57,8 @@ class CodOtpService
             ]);
         }
 
-        $isDevelopment = app()->environment('local', 'testing') ||
-            str_starts_with((string) config('app.url'), 'http://127.0.0.1') ||
-            str_starts_with((string) config('app.url'), 'http://localhost');
-
-        $usesTestOtp = (bool) config('services.aisensy.use_test_otp', false) ||
-            ($isDevelopment && ! (bool) config('services.aisensy.enabled', true));
-
-        $otp = $usesTestOtp ? '123456' : (string) random_int(100000, 999999);
+        $isUnitTest = app()->environment('testing') && app()->runningUnitTests();
+        $otp = $isUnitTest ? '123456' : (string) random_int(100000, 999999);
 
         // Store hashed OTP in cache
         $cacheKey = self::CACHE_PREFIX . $user->id;
@@ -81,34 +75,35 @@ class CodOtpService
 
         RateLimiter::hit($rateLimitKey, self::RATE_LIMIT_DECAY);
 
-        // Send via AiSensy if not using test OTP
-        if (! $usesTestOtp) {
-            $sent = $this->aiSensyService->sendOtp($cleanPhone, $otp);
-            if (! $sent) {
+        $localDebugOnly = app()->environment('local') && config('app.debug') && ! (bool) config('services.aisensy.enabled', true);
+
+        // Deliver OTP via AiSensy everywhere except automated unit tests (or local debug log when AiSensy disabled)
+        if (! $isUnitTest) {
+            if ($localDebugOnly) {
+                Log::debug('Local COD OTP generated without AiSensy delivery.', [
+                    'user_id' => $user->id,
+                    'phone_last4' => substr($cleanPhone, -4),
+                    'otp' => $otp,
+                ]);
+            } elseif (! $this->aiSensyService->sendOtp($cleanPhone, $otp)) {
+                Cache::forget($cacheKey);
+                Cache::forget($attemptsKey);
                 Log::warning('COD OTP delivery via AiSensy failed, check credentials.', ['phone' => substr($cleanPhone, -4)]);
-                // If SMS fails in production, don't silently block the user if gateway is down
-                if (app()->environment('production')) {
-                    throw ValidationException::withMessages([
-                        'cod_otp' => ['Unable to send verification code at the moment. Please try again or choose an online payment method.'],
-                    ]);
-                }
+
+                throw ValidationException::withMessages([
+                    'cod_otp' => ['Unable to send verification code at the moment. Please try again or choose an online payment method.'],
+                ]);
             }
         }
 
         $maskedPhone = substr($cleanPhone, 0, 2) . '******' . substr($cleanPhone, -4);
 
-        $payload = [
+        return [
             'success' => true,
-            'message' => 'Verification code sent successfully to ' . $maskedPhone . '.' . ($usesTestOtp ? ' Use 123456.' : ''),
+            'message' => 'Verification code sent successfully to ' . $maskedPhone . '.',
             'phone_masked' => $maskedPhone,
             'resend_after' => 30,
         ];
-
-        if ($isDevelopment && app()->environment('local')) {
-            $payload['otp'] = $otp;
-        }
-
-        return $payload;
     }
 
     /**
@@ -154,10 +149,10 @@ class CodOtpService
             ]);
         }
 
-        // Check test OTP in non-production environments
-        $isTestOtp = in_array($otp, ['123456'], true) && (
-            app()->environment('local', 'testing') || (bool) config('services.aisensy.use_test_otp', false)
-        );
+        // Verify OTP hash strictly (only allow test stub inside automated PHPUnit runs)
+        $isTestOtp = app()->environment('testing')
+            && app()->runningUnitTests()
+            && hash_equals('123456', (string) $otp);
 
         if (! $isTestOtp && ! Hash::check($otp, $cached['hash'] ?? '')) {
             Cache::increment($attemptsKey);

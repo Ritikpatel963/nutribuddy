@@ -2313,7 +2313,15 @@ function initNutriBuddy() {
   const pincodeInput = document.getElementById('pincodeInput');
   if (pincodeInput) pincodeInput.addEventListener('keydown', e => { if (e.key === 'Enter') checkPincode(); });
 
+  const inFlightCartKeys = new Set();
+
   async function addToCart(productId, quantity = 1, productVariantId = null, sourceEl = null) {
+    const lockKey = `${productId}:${productVariantId || 'base'}`;
+    if (inFlightCartKeys.has(lockKey)) {
+      return false;
+    }
+    inFlightCartKeys.add(lockKey);
+
     let requestSucceeded = false;
     let previousCount = null;
     try {
@@ -2407,6 +2415,8 @@ function initNutriBuddy() {
       if (cartCountEl && previousCount !== null) cartCountEl.textContent = String(previousCount);
       if (!requestSucceeded && typeof nbToast === 'function') nbToast('Unable to add item to cart.', 'error');
       return false;
+    } finally {
+      inFlightCartKeys.delete(lockKey);
     }
   }
 

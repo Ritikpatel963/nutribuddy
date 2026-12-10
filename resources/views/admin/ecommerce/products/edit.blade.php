@@ -146,17 +146,19 @@
                                 <small class="text-muted">Flags due customers for retention</small>
                             </div>
                             
-                            <div class="col-md-6" id="parentStockGroup">
-                                <label class="form-label fw-bold">Combined Available Batch Stock (Read-Only)</label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
-                                    <input type="number" id="productStockInput" value="{{ $product->liveSellableStock() ?? 0 }}" class="form-control bg-light fw-bold" readonly>
-                                    <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="btn btn-outline-primary">
-                                        Manage / Add Batches
-                                    </a>
+                            @if(!$product->is_combo)
+                                <div class="col-md-6" id="parentStockGroup">
+                                    <label class="form-label fw-bold">Combined Available Batch Stock (Read-Only)</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-light"><iconify-icon icon="solar:box-linear"></iconify-icon></span>
+                                        <input type="number" id="productStockInput" value="{{ $product->liveSellableStock() ?? 0 }}" class="form-control bg-light fw-bold" readonly>
+                                        <a href="{{ route('admin.ecommerce.inventory.index', ['product_id' => $product->id]) }}" class="btn btn-outline-primary">
+                                            Manage / Add Batches
+                                        </a>
+                                    </div>
+                                    <small class="text-muted">Automatically combined from active non-expired batches. Manual stock entry is disabled.</small>
                                 </div>
-                                <small class="text-muted">Automatically combined from active non-expired batches. Manual stock entry is disabled.</small>
-                            </div>
+                            @endif
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold">Dosage</label>

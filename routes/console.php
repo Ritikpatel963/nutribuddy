@@ -15,3 +15,4 @@ Schedule::command('coins:unlock-pending')->hourly();
 Schedule::command('coins:expire')->daily();
 Schedule::command('inventory:expire-batches')->hourly();
 Schedule::command('orders:release-expired-online')->everyFifteenMinutes();
+Schedule::command('refunds:reconcile')->everyFifteenMinutes();

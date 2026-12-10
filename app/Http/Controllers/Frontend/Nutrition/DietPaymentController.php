@@ -82,6 +82,10 @@ class DietPaymentController extends Controller
             return response()->json(['message' => 'Invalid webhook signature.'], 400);
         }
 
+        if (! $cfSub->webhookTimestampIsValid($timestamp, 300)) {
+            return response()->json(['message' => 'Expired webhook timestamp.'], 400);
+        }
+
         $payload = $request->all();
         $subDetails = $payload['data']['subscription_details'] ?? [];
         $subId = $subDetails['subscription_id'] ?? null;

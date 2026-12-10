@@ -87,13 +87,36 @@ class ProductSubscriptionController extends Controller
     }
 
     /**
+     * Converts cross-site Cashfree POST redirects into a 303 top-level GET
+     * so SameSite=Lax session cookies are preserved for authentication & ownership verification.
+     * POST /subscribe/payment/return
+     */
+    public function postReturnRedirect(Request $request): RedirectResponse
+    {
+        $rawSubRef = (string) ($request->query('sub_ref')
+            ?: $request->input('sub_ref')
+            ?: $request->input('cf_sub_reference')
+            ?: $request->input('subscription_id')
+            ?: '');
+        $subRef = preg_replace('/[^A-Za-z0-9_\-]/', '', $rawSubRef) ?: '';
+
+        return redirect()->route(
+            'subscribe.return',
+            $subRef !== '' ? ['sub_ref' => $subRef] : [],
+            303
+        );
+    }
+
+    /**
      * Handle Customer Return after Cashfree AutoPay Mandate Authorization.
      * GET /subscribe/payment/return
      */
     public function return(Request $request): View|RedirectResponse
     {
         $subRef = (string) $request->query('sub_ref', '');
-        $simulated = $request->boolean('simulated') && app()->environment(['local', 'testing']);
+        $simulated = $request->boolean('simulated')
+            && app()->environment('testing')
+            && app()->runningUnitTests();
 
         try {
             $result = $this->subscriptionService->verifyReturn($request->user(), $subRef, $simulated);

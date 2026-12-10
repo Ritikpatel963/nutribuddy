@@ -5,7 +5,9 @@ namespace App\Services\Ecommerce;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderReturn;
+use App\Models\OrderReturnHistory;
 use App\Models\OrderReturnItem;
+use App\Models\Payment;
 use App\Services\Loyalty\CoinLedgerService;
 use App\Support\OrderFlow;
 use Illuminate\Http\UploadedFile;
@@ -19,6 +21,48 @@ use Throwable;
  */
 class OrderReturnService
 {
+    /**
+     * Resolves the total amount actually received for an order (including GST, shipping, and payment fees),
+     * preferring verified captured payment totals when recorded and falling back to order.grand_total.
+     */
+    public static function receivedAmountForOrder(Order $order): float
+    {
+        $capturedSum = (float) Payment::query()
+            ->where('order_id', $order->id)
+            ->where(function ($q): void {
+                $q->where('transaction_type', 'capture')->orWhereNull('transaction_type');
+            })
+            ->whereIn('status', ['success', 'paid', 'captured'])
+            ->sum('amount');
+
+        if ($capturedSum > 0) {
+            return round($capturedSum, 2);
+        }
+
+        return round(max(0.0, (float) $order->grand_total), 2);
+    }
+
+    /**
+     * Sum of active/approved return refunds plus any standalone direct order refunds already allocated.
+     */
+    public static function allocatedRefundAmountForOrder(Order $order, ?int $excludeReturnId = null): float
+    {
+        $returnsTotal = (float) OrderReturn::query()
+            ->where('order_id', $order->id)
+            ->when($excludeReturnId !== null, fn ($q) => $q->where('id', '!=', $excludeReturnId))
+            ->whereIn('status', OrderFlow::ACTIVE_RETURN_STATUSES)
+            ->sum('refund_amount');
+
+        $directOrderRefunds = (float) Payment::query()
+            ->where('order_id', $order->id)
+            ->where('transaction_type', 'refund')
+            ->whereNull('order_return_id')
+            ->whereIn('status', ['initiated', 'processing', 'refunded', 'success', 'paid'])
+            ->sum('amount');
+
+        return round($returnsTotal + $directOrderRefunds, 2);
+    }
+
     /**
      * @param  array{reason: string, comments?: string|null, items: array<int, array{order_item_id: int, quantity: int}>}  $validated
      * @param  array<int, UploadedFile>  $attachments
@@ -92,20 +136,78 @@ class OrderReturnService
                     ? $lockedOrder->user?->fullRefundPayoutSnapshot()
                     : null;
 
+                // Load all order items cleanly so full vs partial received-amount allocation never deducts GST or fees.
+                $allOrderItems = OrderItem::query()
+                    ->where('order_id', $lockedOrder->id)
+                    ->with('returnItems.returnRequest')
+                    ->get();
+
+                $receivedAmount = self::receivedAmountForOrder($lockedOrder);
+                $alreadyAllocatedRefund = self::allocatedRefundAmountForOrder($lockedOrder);
+                $remainingRefundable = round(max(0.0, $receivedAmount - $alreadyAllocatedRefund), 2);
+
+                $totalOrderedQty = (int) $allOrderItems->sum('quantity');
+                $priorActiveReturnedQty = (int) $allOrderItems->sum(function ($item): int {
+                    return $item->returnItems
+                        ->filter(fn ($ri) => in_array($ri->returnRequest?->status, OrderFlow::ACTIVE_RETURN_STATUSES, true))
+                        ->sum('quantity');
+                });
+                $currentRequestQty = (int) collect($validLines)->sum(fn ($line) => (int) $line[1]);
+                $isFullOrFinalReturn = $totalOrderedQty > 0 && ($priorActiveReturnedQty + $currentRequestQty) >= $totalOrderedQty;
+
+                $itemGrossWeight = static function (OrderItem $item): float {
+                    $gross = max(0.0, (float) $item->line_total + (float) $item->tax_amount);
+                    if ($gross <= 0) {
+                        $gross = max(0.0, (float) $item->unit_price * max(1, (int) $item->quantity));
+                    }
+
+                    return $gross;
+                };
+
+                $totalOrderWeight = (float) $allOrderItems->sum($itemGrossWeight);
+                $lineWeights = [];
+                $totalRequestedWeight = 0.0;
+                foreach ($validLines as [$item, $quantity]) {
+                    $weight = $itemGrossWeight($item) * ($quantity / max(1, (int) $item->quantity));
+                    $lineWeights[] = $weight;
+                    $totalRequestedWeight += $weight;
+                }
+
+                if ($isFullOrFinalReturn) {
+                    $refundAmount = $remainingRefundable;
+                } elseif ($totalOrderWeight > 0 && $receivedAmount > 0) {
+                    $proportional = round($receivedAmount * ($totalRequestedWeight / $totalOrderWeight), 2);
+                    $refundAmount = min($remainingRefundable, $proportional);
+                } else {
+                    $fallbackTotal = collect($validLines)->sum(
+                        fn ($line) => round((($itemGrossWeight($line[0])) / max(1, (int) $line[0]->quantity)) * (int) $line[1], 2)
+                    );
+                    $refundAmount = min($remainingRefundable, $fallbackTotal);
+                }
+
                 $orderReturn = OrderReturn::create([
                     'order_id' => $lockedOrder->id,
                     'return_number' => 'RET-'.now()->format('Ymd').strtoupper(Str::random(5)),
                     'reason' => $validated['reason'].(! empty($validated['comments']) ? ': '.$validated['comments'] : ''),
                     'status' => 'pending',
-                    'refund_amount' => collect($validLines)->sum(
-                        fn ($line) => round(((float) $line[0]->line_total / max(1, (int) $line[0]->quantity)) * (int) $line[1], 2)
-                    ),
+                    'refund_amount' => $refundAmount,
                     'refund_payout_snapshot' => $payoutSnapshot,
                     'media_paths' => $storedPaths ?: null,
                 ]);
 
-                foreach ($validLines as [$item, $quantity]) {
-                    $unitRefund = (float) $item->line_total / max(1, (int) $item->quantity);
+                // Distribute exact refund_amount cleanly across return line items without rounding drift.
+                $allocatedLinesSum = 0.0;
+                $lastIndex = count($validLines) - 1;
+                foreach ($validLines as $idx => [$item, $quantity]) {
+                    if ($idx === $lastIndex) {
+                        $lineTotal = round(max(0.0, $refundAmount - $allocatedLinesSum), 2);
+                    } elseif ($totalRequestedWeight > 0) {
+                        $lineTotal = round($refundAmount * ($lineWeights[$idx] / $totalRequestedWeight), 2);
+                    } else {
+                        $lineTotal = round($refundAmount / max(1, count($validLines)), 2);
+                    }
+                    $allocatedLinesSum += $lineTotal;
+
                     OrderReturnItem::create([
                         'order_return_id' => $orderReturn->id,
                         'order_item_id' => $item->id,
@@ -113,9 +215,25 @@ class OrderReturnService
                         'sku' => $item->sku,
                         'quantity' => $quantity,
                         'unit_price' => $item->unit_price,
-                        'line_total' => round($unitRefund * $quantity, 2),
+                        'line_total' => $lineTotal,
                     ]);
                 }
+
+                OrderReturnHistory::create([
+                    'order_return_id' => $orderReturn->id,
+                    'from_status' => null,
+                    'to_status' => 'pending',
+                    'event_type' => 'requested',
+                    'actor_type' => 'customer',
+                    'actor_id' => $lockedOrder->user_id,
+                    'actor_name' => $lockedOrder->user?->name ?? $lockedOrder->customer_name ?? 'Customer',
+                    'remark' => $orderReturn->reason,
+                    'metadata' => [
+                        'refund_amount' => (float) $refundAmount,
+                        'received_order_amount' => $receivedAmount,
+                        'total_quantity' => $currentRequestQty,
+                    ],
+                ]);
 
                 return ['success' => true, 'return' => $orderReturn->load('items.orderItem')];
             });

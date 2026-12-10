@@ -337,7 +337,9 @@ class ProductSubscriptionLifecycleTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request->url() === 'https://sandbox.cashfree.com/pg/subscriptions'
             && ($request['plan_details']['plan_id'] ?? null) === 'NB_PRE_SYNCED_PLAN_V1'
-            && (float) $request['first_charge'] === 590.00
+            && (float) ($request['authorization_details']['authorization_amount'] ?? 0) === 590.00
+            && ($request['authorization_details']['authorization_amount_refund'] ?? null) === false
+            && ! empty($request['subscription_first_charge_time'])
             && ! array_key_exists('customer_email', $request['customer_details'] ?? []));
     }
 

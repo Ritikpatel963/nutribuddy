@@ -23,7 +23,7 @@
                         <div>
                             <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
                                 <span style="font-family: 'Fredoka One', cursive; font-size: 1.3rem; color: var(--dk);">#{{ $return->return_number }}</span>
-                                <span class="status-badge {{ $return->status === 'completed' ? 's-delivered' : ($return->status === 'rejected' ? 's-cancelled' : 's-pending') }}"
+                                <span class="status-badge {{ $return->status === 'completed' ? 's-delivered' : ($return->status === 'rejected' ? 's-cancelled' : ($return->status === 'refund_processed' ? 's-shipped' : 's-pending')) }}"
                                     style="font-size: 0.75rem; padding: 6px 14px; border-radius: 50px; font-weight: 800; letter-spacing: 0.5px; display: inline-flex; align-items: center; gap: 6px;">
                                     {{ strtoupper(\App\Support\OrderFlow::returnStatusLabel($return->status)) }}
                                 </span>
@@ -62,9 +62,10 @@
                                             'pickup_done' => ['name' => 'Pickup Done', 'color' => '#e0f2fe'],
                                             'in_transit' => ['name' => 'In Transit', 'color' => '#cfe2ff'],
                                             'product_received' => ['name' => 'Product Received', 'color' => '#e2e3e5'],
-                                            'completed' => ['name' => 'Refund Processed', 'color' => '#d1e7dd'],
+                                            'refund_processed' => ['name' => 'Refund Processed', 'color' => '#ede9fe'],
+                                            'completed' => ['name' => 'Refund Completed', 'color' => '#d1e7dd'],
                                         ];
-                                        $stageOrder = ['pending', 'approved', 'pickup_scheduled', 'pickup_done', 'in_transit', 'product_received', 'completed'];
+                                        $stageOrder = \App\Support\OrderFlow::RETURN_PROGRESS_STAGES;
                                         $normalizedStage = $return->status === 'received' ? 'product_received' : $return->status;
                                         $currentIndex = array_search($normalizedStage, $stageOrder);
                                     @endphp
@@ -77,8 +78,8 @@
                                         @endphp
                                         <div style="flex: 1; display: flex; flex-direction: column; align-items: center; position: relative;">
                                             <!-- Stage Circle -->
-                                            <div style="width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: {{ $isCompleted ? 'var(--pu)' : '#9ca3af' }}; background: {{ $isCompleted ? $stageInfo['color'] : '#f0f0f0' }}; border: 2.5px solid {{ $isCompleted ? ($isCurrent ? 'var(--pk)' : 'var(--mn)') : '#ddd' }}; margin-bottom: 10px; box-shadow: {{ $isCurrent ? '0 0 15px rgba(255, 77, 143, 0.3)' : 'none' }}; transition: all 0.3s;">
-                                                <svg class="return-page-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                                            <div style="width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: {{ $isCompleted ? 'var(--pu)' : '#9ca3af' }}; background: {{ $isCompleted ? $stageInfo['color'] : '#f0f0f0' }}; border: 2.5px solid {{ $isCompleted ? ($isCurrent ? 'var(--pk)' : 'var(--mn)') : '#ddd' }}; margin-bottom: 10px; box-shadow: {{ $isCurrent ? '0 0 15px rgba(255, 77, 143, 0.3)' : 'none' }}; transition: all 0.3s;">
+                                                <svg class="return-page-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                                                     @switch($stage)
                                                         @case('pending')<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />@break
                                                         @case('approved')<circle cx="12" cy="12" r="9" /><path d="m7.5 12.5 3 3 6-7" />@break
@@ -86,7 +87,8 @@
                                                         @case('pickup_done')<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m9 12 2 2 4-4" />@break
                                                         @case('in_transit')<path d="M10 17h4V5H2v12h3" /><path d="M20 17h2v-3.3a4 4 0 0 0-1.2-2.9L19 9h-5" /><circle cx="7.5" cy="17.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" />@break
                                                         @case('product_received')<path d="m3 7 9-4 9 4-9 4-9-4Z" /><path d="M3 7v10l9 4 9-4V7M12 11v10" />@break
-                                                        @case('completed')<rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18" />@break
+                                                        @case('refund_processed')<rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18" />@break
+                                                        @case('completed')<circle cx="12" cy="12" r="9" /><path d="m8 12 2.5 2.5L16 9" />@break
                                                     @endswitch
                                                 </svg>
                                             </div>
@@ -111,6 +113,39 @@
                             <p style="margin: 0; color: var(--dk); font-weight: 700; font-size: 1rem; line-height: 1.5;">{{ $return->reason }}</p>
                         </div>
                         
+                        @if($return->refund_arn || $return->refund_completed_at)
+                            <div style="margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 0.88rem; color: #065f46;">
+                                <strong>Refund Completed:</strong>
+                                @if($return->refund_completed_at)
+                                    Settled on {{ $return->refund_completed_at->format('d M Y, h:i A') }}
+                                @endif
+                                @if($return->refund_arn)
+                                    · Bank Reference (ARN): <code>{{ $return->refund_arn }}</code>
+                                @endif
+                            </div>
+                        @endif
+
+                        @if($return->histories && $return->histories->isNotEmpty())
+                            <div style="margin-top: 15px; padding-top: 15px; border-top: 1px dashed #eee;">
+                                <strong style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: #888; text-transform: uppercase; margin-bottom: 10px; letter-spacing: 0.5px;">
+                                    Activity Timeline
+                                </strong>
+                                <div style="display: flex; flex-direction: column; gap: 8px;">
+                                    @foreach($return->histories->whereIn('event_type', ['requested', 'status_change', 'refund_queued', 'refund_completed'])->take(6) as $hist)
+                                        <div style="background: #fff; border: 1px solid #f0ecf6; border-radius: 10px; padding: 10px 12px; font-size: 0.85rem;">
+                                            <div style="display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                                                <strong style="color: var(--dk);">{{ \App\Support\OrderFlow::returnStatusLabel($hist->to_status) }}</strong>
+                                                <span style="color: #888; font-size: 0.78rem;">{{ optional($hist->created_at)->format('d M Y, h:i A') }}</span>
+                                            </div>
+                                            @if($hist->remark)
+                                                <div style="color: #555; margin-top: 4px;">{{ $hist->remark }}</div>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
                         @if($return->admin_note)
                             <div style="margin-top: 15px; padding-top: 15px; border-top: 1px dashed #eee;">
                                 <strong style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--mn); text-transform: uppercase; margin-bottom: 8px; letter-spacing: 0.5px;">

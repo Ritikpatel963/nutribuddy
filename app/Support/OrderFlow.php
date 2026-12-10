@@ -37,6 +37,7 @@ class OrderFlow
         'in_transit',
         'product_received',
         'rejected',
+        'refund_processed',
         'completed',
     ];
 
@@ -48,6 +49,7 @@ class OrderFlow
         'pickup_done',
         'in_transit',
         'product_received',
+        'refund_processed',
         'completed',
     ];
 
@@ -58,6 +60,25 @@ class OrderFlow
         'pickup_done',
         'in_transit',
         'product_received',
+        'refund_processed',
+        'completed',
+    ];
+
+    /** Return progress stages shown sequentially in timelines and customer progress bars. */
+    public const RETURN_PROGRESS_STAGES = [
+        'pending',
+        'approved',
+        'pickup_scheduled',
+        'pickup_done',
+        'in_transit',
+        'product_received',
+        'refund_processed',
+        'completed',
+    ];
+
+    /** Return statuses where refund settlement/closure has occurred or been initiated. */
+    public const REFUND_PHASE_RETURN_STATUSES = [
+        'refund_processed',
         'completed',
     ];
 
@@ -69,7 +90,8 @@ class OrderFlow
         'in_transit' => 'In Transit',
         'product_received' => 'Product Received',
         'rejected' => 'Rejected',
-        'completed' => 'Refund Processed (Completed)',
+        'refund_processed' => 'Refund Processed',
+        'completed' => 'Refund Completed',
     ];
 
     public static function returnStatusLabel(?string $status): string
@@ -87,6 +109,7 @@ class OrderFlow
     {
         return match (strtolower(trim((string) $status))) {
             'completed' => 'success',
+            'refund_processed' => 'primary',
             'approved', 'pickup_done', 'in_transit', 'product_received', 'received' => 'info',
             'rejected' => 'danger',
             default => 'warning',
