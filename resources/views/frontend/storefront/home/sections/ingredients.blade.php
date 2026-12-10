@@ -212,7 +212,7 @@
             <div class="for-large-img" style="display:flex;justify-content:center">
                 <div class="ing-planet"
                     style="background:radial-gradient(circle at 35% 35%,#1A3A1A,#0A2A0A);--pglow:rgba(0,214,143,.3)">
-                    <img class="image-big" src="img/amla.webp" alt="Amla">
+                    <img class="image-big" src="img/Amla.webp" alt="Amla">
                     <div class="orbit-i" style="--orr:8.5s">⭐</div>
                     <div class="orbit-i" style="--orr:15s;font-size:.9rem">⭐</div>
                     <div class="orbit-i" style="--orr:18s">⭐</div>

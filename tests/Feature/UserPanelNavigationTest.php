@@ -70,4 +70,61 @@ class UserPanelNavigationTest extends TestCase
             ->assertSee('Take Assessment')
             ->assertSee('href="' . route('user.assessment.index') . '"', false);
     }
+
+    public function test_mobile_menu_includes_all_desktop_user_panel_links_above_global_links(): void
+    {
+        $user = User::factory()->create();
+        $response = $this->actingAs($user)->get(route('userdashboard'));
+        $response->assertOk();
+
+        $html = $response->getContent();
+        $mobileStart = strpos($html, 'id="mobileMenu"');
+        $mobileEnd = strpos($html, 'id="cart-popup"');
+        $this->assertNotFalse($mobileStart);
+        $this->assertNotFalse($mobileEnd);
+
+        $mobileMenuHtml = substr($html, $mobileStart, $mobileEnd - $mobileStart);
+
+        $expectedDesktopRoutes = [
+            route('userdashboard'),
+            route('wallet'),
+            route('order'),
+            route('user.orders.returns.index'),
+            route('user.invoices.index'),
+            route('user.product-subscriptions.index'),
+            route('user.reviews.index'),
+            route('user.support-tickets'),
+            route('child-profile'),
+            route('nutrition.index'),
+            route('supplement'),
+            route('growth-signal'),
+            route('check-in'),
+            route('subscription'),
+            route('user.assessment.index'),
+            route('user.assessment.history'),
+            route('personal-info'),
+            route('my-coupons'),
+            route('frontend.logout'),
+        ];
+
+        foreach ($expectedDesktopRoutes as $expectedUrl) {
+            $this->assertStringContainsString($expectedUrl, $mobileMenuHtml);
+        }
+
+        $this->assertStringContainsString('ORDERS &amp; PRODUCTS', $mobileMenuHtml);
+        $this->assertStringContainsString('Diet Chart Subscription', $mobileMenuHtml);
+        $this->assertStringContainsString('GLOBAL', $mobileMenuHtml);
+        $this->assertStringContainsString(route('contact'), $mobileMenuHtml);
+
+        $ordersPos = strpos($mobileMenuHtml, 'ORDERS &amp; PRODUCTS');
+        $dietPos = strpos($mobileMenuHtml, 'DIET CHART');
+        $assessmentPos = strpos($mobileMenuHtml, 'HEALTH ASSESSMENT');
+        $accountPos = strpos($mobileMenuHtml, 'ACCOUNT');
+        $globalPos = strpos($mobileMenuHtml, 'GLOBAL');
+
+        $this->assertLessThan($dietPos, $ordersPos);
+        $this->assertLessThan($assessmentPos, $dietPos);
+        $this->assertLessThan($accountPos, $assessmentPos);
+        $this->assertLessThan($globalPos, $accountPos);
+    }
 }

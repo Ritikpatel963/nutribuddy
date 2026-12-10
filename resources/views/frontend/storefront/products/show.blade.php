@@ -1399,7 +1399,7 @@ html body .pdp-hero .pdp-gallery .thumb img {
     <div class="ps-inner">
             @if ($benefitsSection['hasContent'])
             <div class="ps-divider reveal">
-                <div class="div-badge">{{ __('product.benefits.divider_badge', ['brand' => config('app.name')]) }}</div>
+                <div class="div-badge">{{ __('product.benefits.divider_badge') }}</div>
             </div>
 
             <div class="problem-grid benefits-grid">
