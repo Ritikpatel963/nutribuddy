@@ -995,7 +995,7 @@ html body .pdp-hero .pdp-gallery .thumb img {
     <!-- ════════════════════════════════════════════════
                                                  NUTRIBUDDY INGREDIENT SECTION
                                             ════════════════════════════════════════════════ -->
-    @if (!empty($ingredientSection['show']) && !empty($ingredientSection['items']))
+    @if ($ingredientSection['show'])
         <section id="nb-ingredients">
 
             <!-- Mesh BG -->
@@ -1384,7 +1384,7 @@ html body .pdp-hero .pdp-gallery .thumb img {
                         @if($formulaSection['btnPrimaryText'] !== '')
                             <a class="pdp-formula-primary" href="{{ $formulaSection['btnPrimaryUrl'] ?: '#pdpAddToCartBtn' }}">{{ $formulaSection['btnPrimaryText'] }} <span aria-hidden="true">→</span></a>
                         @endif
-                        @if($formulaSection['btnSecondaryText'] !== '')
+                        @if($formulaSection['btnSecondaryText'] !== '' && $ingredientSection['show'])
                             <a class="pdp-formula-secondary" href="{{ $formulaSection['btnSecondaryUrl'] ?: '#nb-ingredients' }}">{{ $formulaSection['btnSecondaryText'] }} <span aria-hidden="true">→</span></a>
                         @endif
                     </div>
