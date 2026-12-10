@@ -4,6 +4,8 @@
     $sideSectionLogoUrl = $sideSectionLogoExists
         ? asset('storage/' . $sideSectionLogo) . '?v=' . \Illuminate\Support\Facades\Storage::disk('public')->lastModified($sideSectionLogo)
         : asset('img/logo.png');
+    $headerHasActiveDietSubscription = auth()->check()
+        && \App\Support\PlanAccess::slugForUser(auth()->user()) !== null;
 @endphp
 
 <nav id="mainNav">
@@ -30,7 +32,9 @@
                 <li><a href="{{ route('userdashboard') }}">Overview</a></li>
                 <li><a href="{{ route('supplement') }}">Supplement</a></li>
                 <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
-                <li><a href="{{ route('growth-signal') }}">Growth Signals</a></li>
+                @if($headerHasActiveDietSubscription)
+                    <li><a href="{{ route('growth-signal') }}">Growth Signals</a></li>
+                @endif
                 <li><a href="{{ route('check-in') }}">Quarterly Check-in</a></li>
                 <li><a href="{{ route('order') }}">Order</a></li>
             @endunless
@@ -290,7 +294,9 @@
             <li><a href="{{ route('child-profile') }}">Child Profile</a></li>
             <li><a href="{{ route('nutrition.index') }}">Nutrition</a></li>
             <li><a href="{{ route('supplement') }}">Supplement</a></li>
-            <li><a href="{{ route('growth-signal') }}">Growth Signals</a></li>
+            @if($headerHasActiveDietSubscription)
+                <li><a href="{{ route('growth-signal') }}">Growth Signals</a></li>
+            @endif
             <li><a href="{{ route('check-in') }}">Quarterly Check-in</a></li>
             <li><a href="{{ route('subscription') }}">Diet Chart Subscription</a></li>
 

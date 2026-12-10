@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\DietSubscription;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -97,7 +99,6 @@ class UserPanelNavigationTest extends TestCase
             route('child-profile'),
             route('nutrition.index'),
             route('supplement'),
-            route('growth-signal'),
             route('check-in'),
             route('subscription'),
             route('user.assessment.index'),
@@ -110,6 +111,8 @@ class UserPanelNavigationTest extends TestCase
         foreach ($expectedDesktopRoutes as $expectedUrl) {
             $this->assertStringContainsString($expectedUrl, $mobileMenuHtml);
         }
+
+        $this->assertStringNotContainsString(route('growth-signal'), $html);
 
         $this->assertStringContainsString('ORDERS &amp; PRODUCTS', $mobileMenuHtml);
         $this->assertStringContainsString('Diet Chart Subscription', $mobileMenuHtml);
@@ -126,5 +129,46 @@ class UserPanelNavigationTest extends TestCase
         $this->assertLessThan($assessmentPos, $dietPos);
         $this->assertLessThan($accountPos, $assessmentPos);
         $this->assertLessThan($globalPos, $accountPos);
+    }
+
+    public function test_growth_signals_menu_and_page_are_hidden_unless_diet_subscription_is_active(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('userdashboard'))
+            ->assertOk()
+            ->assertDontSee(route('growth-signal'), false);
+
+        $this->actingAs($user)
+            ->get(route('growth-signal'))
+            ->assertRedirect(route('subscription'));
+
+        $plan = SubscriptionPlan::firstOrCreate(['slug' => 'plus'], [
+            'name' => 'Plus',
+            'price' => 299,
+            'monthly_price' => 299,
+            'is_active' => true,
+        ]);
+
+        DietSubscription::create([
+            'user_id' => $user->id,
+            'subscription_plan_id' => $plan->id,
+            'model' => 'Plus (Monthly)',
+            'status' => 'active',
+            'payment_status' => 'paid',
+            'amount_paid' => 299,
+            'starts_at' => now(),
+            'expires_at' => now()->addDays(30),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('userdashboard'))
+            ->assertOk()
+            ->assertSee(route('growth-signal'), false);
+
+        $this->actingAs($user)
+            ->get(route('growth-signal'))
+            ->assertOk();
     }
 }
