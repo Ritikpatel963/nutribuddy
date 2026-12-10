@@ -578,8 +578,9 @@
         <!-- Header -->
         <div class="gapfix-top">
             <span class="gapfix-eyebrow">The Gap We Found</span>
-            <h2 class="gapfix-heading">The gap we found — and <span>fixed.</span> <img class="proper-set"
-                    src="{{ asset('img/heartmim.png') }}" alt=""></h2>
+                <h2 class="gapfix-heading">The gap we found — and <span>fixed.</span> </h2>
+            <!-- <h2 class="gapfix-heading">The gap we found — and <span>fixed.</span> <img class="proper-set"
+                    src="{{ asset('img/heartmim.png') }}" alt=""></h2> -->
             <p class="gapfix-subtext">
                 After months of research, lab testing, and consulting paediatricians and Ayurvedic practitioners,
                 we identified four critical gaps in children's nutrition products available in India.
