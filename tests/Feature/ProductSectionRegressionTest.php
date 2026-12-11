@@ -1019,4 +1019,93 @@ class ProductSectionRegressionTest extends TestCase
 
         $this->assertDatabaseHas('products', ['id' => $product->id, 'name' => 'Updated Name', 'slug' => 'updated-name']);
     }
+
+    public function test_product_detail_combo_pack_prefers_combo_own_image_and_falls_back_to_child_images(): void
+    {
+        $category = Category::factory()->create(['is_active' => true]);
+
+        $childProduct = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Single Child Gummies',
+            'slug' => 'single-child-gummies',
+            'is_active' => true,
+            'is_combo' => false,
+            'card_image_path' => null,
+            'base_price' => 399.00,
+        ]);
+        ProductImage::create([
+            'product_id' => $childProduct->id,
+            'image_path' => 'img/newwkadha.png',
+            'is_primary' => false,
+            'sort_order' => 1,
+        ]);
+        $childVariant = ProductVariant::create([
+            'product_id' => $childProduct->id,
+            'name' => 'Default Pack',
+            'sku' => 'CHILD-GUMMY-01',
+            'price' => 399.00,
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+
+        $comboWithOwnImage = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Combo With Own Image',
+            'slug' => 'combo-with-own-image',
+            'is_active' => true,
+            'is_combo' => true,
+            'card_image_path' => 'img/hero-kids.png',
+            'base_price' => 699.00,
+        ]);
+        ProductComboItem::create([
+            'combo_product_id' => $comboWithOwnImage->id,
+            'child_variant_id' => $childVariant->id,
+            'quantity' => 1,
+        ]);
+
+        $comboUsingChildFallback = Product::factory()->create([
+            'category_id' => $category->id,
+            'name' => 'Combo Child Fallback',
+            'slug' => 'combo-child-fallback',
+            'is_active' => true,
+            'is_combo' => true,
+            'card_image_path' => null,
+            'base_price' => 599.00,
+        ]);
+        ProductComboItem::create([
+            'combo_product_id' => $comboUsingChildFallback->id,
+            'child_variant_id' => $childVariant->id,
+            'quantity' => 1,
+        ]);
+
+        $html = $this->get(route('product.show', $childProduct->slug))
+            ->assertOk()
+            ->getContent();
+
+        $individualStart = strpos($html, 'id="pdp-family-panel-products"');
+        $comboStart = strpos($html, 'id="pdp-family-panel-combos"');
+        $comboEnd = strpos($html, '</section>', $comboStart);
+        $this->assertNotFalse($individualStart);
+        $this->assertNotFalse($comboStart);
+        $this->assertNotFalse($comboEnd);
+
+        $individualPanel = substr($html, $individualStart, $comboStart - $individualStart);
+        $comboPanel = substr($html, $comboStart, $comboEnd - $comboStart);
+
+        $this->assertStringContainsString('img/newwkadha.png', $individualPanel);
+        $this->assertStringNotContainsString('img/product2.png', $individualPanel);
+        $this->assertStringContainsString('img/hero-kids.png', $comboPanel);
+        $this->assertStringContainsString('img/newwkadha.png', $comboPanel);
+        $this->assertStringNotContainsString('img/product2.png', $comboPanel);
+
+        $comboDetailHtml = $this->get(route('product.show', $comboUsingChildFallback->slug))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('img/newwkadha.png', $comboDetailHtml);
+
+        $productCss = file_get_contents(public_path('assets/css/product.css'));
+        $this->assertMatchesRegularExpression('/\.pdp-family-image img \{[^}]*width:\s*100%;[^}]*height:\s*100%;[^}]*object-fit:\s*cover;/s', $productCss);
+        $this->assertMatchesRegularExpression('/\.pdp-family-combo-image \{[^}]*padding:\s*0;/s', $productCss);
+        $this->assertMatchesRegularExpression('/\.pdp-family-combo-image img \{[^}]*object-fit:\s*cover;/s', $productCss);
+    }
 }
