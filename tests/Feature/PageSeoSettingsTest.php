@@ -29,7 +29,9 @@ class PageSeoSettingsTest extends TestCase
             ->get(route('admin.ecommerce.settings.page-seo', ['page' => 'about']))
             ->assertOk()
             ->assertSee('About Us')
-            ->assertSee('/about');
+            ->assertSee('/about')
+            ->assertDontSee('Search engine indexing')
+            ->assertDontSee('Canonical URL');
 
         $this->actingAs($admin, 'admin')
             ->post(route('admin.ecommerce.settings.page-seo.update'), [
@@ -37,8 +39,6 @@ class PageSeoSettingsTest extends TestCase
                 'title' => 'About NutriBuddy Kids',
                 'description' => 'Learn about NutriBuddy and our approach to child wellness.',
                 'keywords' => 'NutriBuddy, child wellness',
-                'robots' => 'index,follow',
-                'canonical_url' => 'https://nutribuddy.in/about',
                 'og_title' => 'Meet NutriBuddy',
                 'og_description' => 'Our child wellness story.',
                 'og_image_url' => 'https://nutribuddy.in/images/about-share.jpg',
@@ -51,8 +51,8 @@ class PageSeoSettingsTest extends TestCase
             ->assertSee('<title>About NutriBuddy Kids</title>', false)
             ->assertSee('name="description" content="Learn about NutriBuddy and our approach to child wellness."', false)
             ->assertSee('name="keywords" content="NutriBuddy, child wellness"', false)
-            ->assertSee('name="robots" content="index,follow"', false)
-            ->assertSee('rel="canonical" href="https://nutribuddy.in/about"', false)
+            ->assertDontSee('name="robots"', false)
+            ->assertDontSee('rel="canonical"', false)
             ->assertSee('property="og:title" content="Meet NutriBuddy"', false)
             ->assertSee('property="og:description" content="Our child wellness story."', false)
             ->assertSee('property="og:image" content="https://nutribuddy.in/images/about-share.jpg"', false)
@@ -64,7 +64,7 @@ class PageSeoSettingsTest extends TestCase
     {
         $admin = $this->adminWithSeoPermission();
         Setting::set('page_seo', json_encode([
-            'about' => ['title' => 'About title', 'robots' => 'noindex,follow'],
+            'about' => ['title' => 'About title'],
             'terms' => ['title' => 'Terms title'],
         ]), 'seo');
 
@@ -74,8 +74,6 @@ class PageSeoSettingsTest extends TestCase
                 'title' => '',
                 'description' => '',
                 'keywords' => '',
-                'robots' => '',
-                'canonical_url' => '',
                 'og_title' => '',
                 'og_description' => '',
                 'og_image_url' => '',

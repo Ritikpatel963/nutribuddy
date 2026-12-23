@@ -32,12 +32,6 @@
             <meta name="keywords" content="@yield('meta_keywords', $nbBrand['metaKeywords'])">
         @endif
     @endif
-    @if(!str_contains($nbPushedMeta, 'name="robots"') && filled($nbPageSeo['robots'] ?? null))
-        <meta name="robots" content="{{ $nbPageSeo['robots'] }}">
-    @endif
-    @if(!str_contains($nbPushedMeta, 'rel="canonical"') && filled($nbPageSeo['canonical_url'] ?? null))
-        <link rel="canonical" href="{{ $nbPageSeo['canonical_url'] }}">
-    @endif
     @if(filled($nbPageSeo['og_title'] ?? null))
         <meta property="og:title" content="{{ $nbPageSeo['og_title'] }}">
     @endif

@@ -62,22 +62,6 @@
                                     value="{{ $field('keywords') }}" placeholder="Comma-separated keywords">
                                 @error('keywords') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
-                            <div class="col-md-6">
-                                <label for="seoRobots" class="form-label fw-semibold">Search engine indexing</label>
-                                <select id="seoRobots" name="robots" class="form-select @error('robots') is-invalid @enderror">
-                                    <option value="">Use search engine default</option>
-                                    <option value="index,follow" @selected($field('robots') === 'index,follow')>Index this page</option>
-                                    <option value="noindex,follow" @selected($field('robots') === 'noindex,follow')>Do not index, follow links</option>
-                                    <option value="noindex,nofollow" @selected($field('robots') === 'noindex,nofollow')>Do not index or follow links</option>
-                                </select>
-                                @error('robots') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                            </div>
-                            <div class="col-md-6">
-                                <label for="seoCanonical" class="form-label fw-semibold">Canonical URL</label>
-                                <input id="seoCanonical" type="url" name="canonical_url" maxlength="2048" class="form-control @error('canonical_url') is-invalid @enderror"
-                                    value="{{ $field('canonical_url') }}" placeholder="https://example.com/page">
-                                @error('canonical_url') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                            </div>
                             <div class="col-12"><hr class="my-2"><h6 class="fw-bold mb-0">Social sharing preview</h6></div>
                             <div class="col-md-6">
                                 <label for="seoOgTitle" class="form-label fw-semibold">Social title</label>

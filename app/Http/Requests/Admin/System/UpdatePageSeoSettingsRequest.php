@@ -20,8 +20,6 @@ class UpdatePageSeoSettingsRequest extends FormRequest
             'title' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:1000'],
             'keywords' => ['nullable', 'string', 'max:1000'],
-            'robots' => ['nullable', Rule::in(['index,follow', 'noindex,follow', 'noindex,nofollow'])],
-            'canonical_url' => ['nullable', 'url', 'max:2048'],
             'og_title' => ['nullable', 'string', 'max:255'],
             'og_description' => ['nullable', 'string', 'max:1000'],
             'og_image_url' => ['nullable', 'url', 'max:2048'],

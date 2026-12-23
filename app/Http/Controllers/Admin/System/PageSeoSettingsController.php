@@ -40,7 +40,7 @@ class PageSeoSettingsController extends Controller
 
         $settings = Setting::getJson('page_seo', []);
         $settings[$page] = Arr::only($clean, [
-            'title', 'description', 'keywords', 'robots', 'canonical_url',
+            'title', 'description', 'keywords',
             'og_title', 'og_description', 'og_image_url',
         ]);
 
