@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Order;
+use App\Models\OrderStatusHistory;
 use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Services\Ecommerce\OrderWorkflowService;
 use Tests\TestCase;
 
 class UserOrderDetailLayoutTest extends TestCase
@@ -63,5 +65,49 @@ class UserOrderDetailLayoutTest extends TestCase
             ->get(route('user.orders.detail-page', $order))
             ->assertOk()
             ->assertSee('Refund has not been initiated yet.');
+    }
+
+    public function test_customer_order_timeline_hides_notes_from_admin_authored_history(): void
+    {
+        $customer = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = Order::factory()->for($customer)->create(['status' => 'processing']);
+        OrderStatusHistory::create([
+            'order_id' => $order->id,
+            'from_status' => 'processing',
+            'to_status' => 'processing',
+            'updated_by' => $admin->id,
+            'note' => 'SECRET INTERNAL ADMIN NOTE',
+        ]);
+
+        $this->actingAs($customer)
+            ->get(route('user.orders.detail-page', $order))
+            ->assertOk()
+            ->assertDontSee('SECRET INTERNAL ADMIN NOTE');
+    }
+
+    public function test_admin_cancellation_note_is_not_copied_to_customer_visible_order_history(): void
+    {
+        $customer = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = Order::factory()->for($customer)->create([
+            'status' => 'processing',
+            'payment_method' => 'cashfree',
+            'payment_status' => 'paid',
+        ]);
+
+        app(OrderWorkflowService::class)->updateStatusByAdmin($order, [
+            'status' => 'cancelled',
+            'admin_note' => 'SECRET INTERNAL CANCELLATION NOTE',
+        ], $admin->id);
+
+        $historyNote = $order->statusHistories()->latest('id')->value('note');
+        $this->assertStringNotContainsString('SECRET INTERNAL CANCELLATION NOTE', (string) $historyNote);
+        $order->forceFill(['cancellation_note' => 'SECRET INTERNAL CANCELLATION NOTE'])->save();
+
+        $this->actingAs($customer)
+            ->get(route('user.orders.detail-page', $order))
+            ->assertOk()
+            ->assertDontSee('SECRET INTERNAL CANCELLATION NOTE');
     }
 }

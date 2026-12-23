@@ -77,7 +77,7 @@
                 @if ($order->cancellation_reason)
                     <p style="margin:6px 0 0;font-size:0.85rem;color:#7f1d1d;">
                         <strong>Reason:</strong> {{ $order->cancellation_reason }}
-                        @if ($order->cancellation_note) — {{ $order->cancellation_note }} @endif
+                        @if ($order->cancellation_note && $order->cancelledBy?->role !== 'admin') — {{ $order->cancellation_note }} @endif
                     </p>
                 @endif
             </div>
@@ -443,7 +443,7 @@
                         <p class="timeline-narration">
                             {{ getStatusNarration($history->to_status) }}
                         </p>
-                        @if($history->note)
+                        @if($history->note && $history->updatedBy?->role !== 'admin')
                             <div class="timeline-note-box">
                                 <strong>Note:</strong> {{ $history->note }}
                             </div>

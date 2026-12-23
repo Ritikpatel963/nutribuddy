@@ -24,7 +24,8 @@ class UserOrderController extends Controller
             'items.productVariant',
             'items.returnItems.returnRequest',
             'payments',
-            'statusHistories.updatedBy:id,name',
+            'statusHistories.updatedBy:id,name,role',
+            'cancelledBy:id,role',
             'returns',
         ]);
 
@@ -117,7 +118,7 @@ class UserOrderController extends Controller
             'items.product',
             'items.productVariant',
             'payments',
-            'statusHistories.updatedBy:id,name',
+            'statusHistories.updatedBy:id,name,role',
             'returns',
         ]);
 

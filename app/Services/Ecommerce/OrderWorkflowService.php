@@ -89,7 +89,6 @@ class OrderWorkflowService
                     ($previousPaymentStatus !== $order->payment_status
                         ? 'Payment: '.str_replace('_', ' ', (string) $previousPaymentStatus).' to '.str_replace('_', ' ', (string) $order->payment_status).'. '
                         : '')
-                    .($data['admin_note'] ?? '')
                 ) ?: null,
             ]);
 
@@ -151,7 +150,7 @@ class OrderWorkflowService
             'status' => 'cancelled',
             'fulfillment_status' => $previousFulfillmentStatus === 'fulfilled' ? 'fulfilled' : 'unfulfilled',
             'cancellation_reason' => $cleanReason,
-            'cancellation_note' => $cleanNote,
+            'cancellation_note' => $byCustomer ? $cleanNote : null,
             'cancelled_at' => now(),
             'cancelled_by' => $actorId,
             'admin_note' => trim(($byCustomer ? 'Cancelled by customer: ' : 'Cancelled by admin: ').$cleanReason.($cleanNote ? " — {$cleanNote}" : '')),
@@ -174,7 +173,7 @@ class OrderWorkflowService
             $byCustomer ? 'Cancelled by customer from user panel.' : 'Cancelled by admin.',
             "Reason: {$cleanReason}.",
         ];
-        if ($cleanNote) {
+        if ($byCustomer && $cleanNote) {
             $noteParts[] = "Details: {$cleanNote}.";
         }
         if ($coinReversal['refunded_redeemed'] > 0) {
