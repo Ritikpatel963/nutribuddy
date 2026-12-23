@@ -158,6 +158,9 @@
                         $orderPayment = $order->payments->firstWhere("status", "paid")
                             ?? $order->payments->sortByDesc("created_at")->first();
                         $orderPaymentId = $orderPayment?->gateway_payment_id ?: $orderPayment?->gateway_order_id;
+                        $refundPayments = $order->payments
+                            ->where("transaction_type", "refund")
+                            ->sortByDesc("created_at");
                     @endphp
 
                     @if($isPostDiscountTaxed)
@@ -227,6 +230,39 @@
                         @endif
                         <strong>Status:</strong> <span class="{{ $order->payment_status === "paid" ? "text-success" : "text-danger" }}">{{ strtoupper($order->payment_status) }}</span>
                     </div>
+                    @if($refundPayments->isNotEmpty())
+                        <div class="payment-method-box mt-3">
+                            <strong>Refund status</strong>
+                            @foreach($refundPayments as $refundPayment)
+                                @php
+                                    $refundStatusLabel = match ($refundPayment->status) {
+                                        "initiated" => "Refund queued",
+                                        "processing" => "Refund processing",
+                                        "refunded", "success", "paid" => "Refund completed",
+                                        "failed" => "Refund failed",
+                                        default => "Refund status: " . ucfirst((string) $refundPayment->status),
+                                    };
+                                    $refundArn = data_get($refundPayment->gateway_payload, "settlement.refund_arn")
+                                        ?? data_get($refundPayment->gateway_payload, "settlement.acquirer_data.arn");
+                                    if (! $refundArn && preg_match('/\\bARN:\\s*([^)|]+)/i', (string) $refundPayment->notes, $arnMatch)) {
+                                        $refundArn = trim($arnMatch[1]);
+                                    }
+                                @endphp
+                                <div class="mt-2">
+                                    <div>Amount: â‚¹{{ number_format((float) $refundPayment->amount, 2) }}</div>
+                                    <div>{{ $refundStatusLabel }}</div>
+                                    @if($refundArn)
+                                        <div style="overflow-wrap:anywhere;">Refund reference: {{ $refundArn }}</div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @elseif($order->status === "cancelled" && $order->payment_status === "paid")
+                        <div class="payment-method-box mt-3">
+                            <strong>Refund status</strong>
+                            <div>Refund has not been initiated yet. Please contact customer support for help.</div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
