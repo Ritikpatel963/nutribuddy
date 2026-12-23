@@ -30,6 +30,7 @@ class PageSeoSettingsTest extends TestCase
             ->assertOk()
             ->assertSee('About Us')
             ->assertSee('/about')
+            ->assertSee('solar:alt-arrow-down-linear')
             ->assertDontSee('Search engine indexing')
             ->assertDontSee('Canonical URL');
 

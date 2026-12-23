@@ -14,13 +14,18 @@
                     <div class="row align-items-end g-3">
                         <div class="col-md-8">
                             <label for="seoPageSelector" class="form-label fw-semibold">Choose a page</label>
-                            <select id="seoPageSelector" class="form-select">
+                            <div class="position-relative">
+                            <select id="seoPageSelector" class="form-select pe-5">
                                 @foreach ($pages as $routeName => $pageOption)
                                     <option value="{{ $routeName }}" @selected($selectedPage === $routeName)>
                                         {{ $pageOption['label'] }} — {{ $pageOption['path'] }}
                                     </option>
                                 @endforeach
                             </select>
+                            <iconify-icon icon="solar:alt-arrow-down-linear" aria-hidden="true"
+                                class="position-absolute top-50 end-0 translate-middle-y me-3 text-secondary-light"
+                                style="pointer-events: none"></iconify-icon>
+                            </div>
                             <small class="text-secondary-light d-block mt-2">Blog posts and product pages keep their existing SEO editors.</small>
                         </div>
                         <div class="col-md-4 text-md-end">
