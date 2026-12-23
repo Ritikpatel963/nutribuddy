@@ -513,6 +513,13 @@ class AdminNavigationService
                                 'dot' => 'text-success',
                             ],
                             [
+                                'label' => 'Page SEO',
+                                'route' => 'admin.ecommerce.settings.page-seo',
+                                'active_routes' => ['admin.ecommerce.settings.page-seo'],
+                                'permissions' => ['view administration', 'manage administration'],
+                                'dot' => 'text-info-main',
+                            ],
+                            [
                                 'label' => 'Header & Footer',
                                 'route' => 'admin.ecommerce.side-section.index',
                                 'active_routes' => ['admin.ecommerce.side-section.*'],

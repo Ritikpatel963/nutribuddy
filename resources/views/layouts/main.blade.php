@@ -1,6 +1,10 @@
 @php
     $nbBrand = \App\Support\StorefrontSettings::resolve();
     $nbPushedMeta = trim($__env->yieldPushContent('meta'));
+    $nbPageSeo = app(\App\Support\PageSeoSettings::class)->forRoute(request()->route()?->getName());
+    $nbPageTitle = trim((string) ($nbPageSeo['title'] ?? ''));
+    $nbPageDescription = trim((string) ($nbPageSeo['description'] ?? ''));
+    $nbPageKeywords = trim((string) ($nbPageSeo['keywords'] ?? ''));
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -9,12 +13,51 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', $nbBrand['siteName'])</title>
-    @if(!str_contains($nbPushedMeta, 'name="description"'))
-        <meta name="description" content="@yield('meta_description', $nbBrand['metaDescription'])">
+    @if($nbPageTitle !== '')
+        <title>{{ $nbPageTitle }}</title>
+    @else
+        <title>@yield('title', $nbBrand['siteName'])</title>
     @endif
-    @if(!str_contains($nbPushedMeta, 'name="keywords"') && ($__env->hasSection('meta_keywords') || $nbBrand['metaKeywords'] !== ''))
-        <meta name="keywords" content="@yield('meta_keywords', $nbBrand['metaKeywords'])">
+    @if(!str_contains($nbPushedMeta, 'name="description"'))
+        @if($nbPageDescription !== '')
+            <meta name="description" content="{{ $nbPageDescription }}">
+        @else
+            <meta name="description" content="@yield('meta_description', $nbBrand['metaDescription'])">
+        @endif
+    @endif
+    @if(!str_contains($nbPushedMeta, 'name="keywords"') && ($nbPageKeywords !== '' || $__env->hasSection('meta_keywords') || $nbBrand['metaKeywords'] !== ''))
+        @if($nbPageKeywords !== '')
+            <meta name="keywords" content="{{ $nbPageKeywords }}">
+        @else
+            <meta name="keywords" content="@yield('meta_keywords', $nbBrand['metaKeywords'])">
+        @endif
+    @endif
+    @if(!str_contains($nbPushedMeta, 'name="robots"') && filled($nbPageSeo['robots'] ?? null))
+        <meta name="robots" content="{{ $nbPageSeo['robots'] }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'rel="canonical"') && filled($nbPageSeo['canonical_url'] ?? null))
+        <link rel="canonical" href="{{ $nbPageSeo['canonical_url'] }}">
+    @endif
+    @if(filled($nbPageSeo['og_title'] ?? null))
+        <meta property="og:title" content="{{ $nbPageSeo['og_title'] }}">
+    @endif
+    @if(filled($nbPageSeo['og_description'] ?? null))
+        <meta property="og:description" content="{{ $nbPageSeo['og_description'] }}">
+    @endif
+    @if(filled($nbPageSeo['og_image_url'] ?? null))
+        <meta property="og:image" content="{{ $nbPageSeo['og_image_url'] }}">
+    @endif
+    @if(filled($nbPageSeo['og_title'] ?? null) || filled($nbPageSeo['og_description'] ?? null) || filled($nbPageSeo['og_image_url'] ?? null))
+        <meta name="twitter:card" content="{{ filled($nbPageSeo['og_image_url'] ?? null) ? 'summary_large_image' : 'summary' }}">
+        @if(filled($nbPageSeo['og_title'] ?? null))
+            <meta name="twitter:title" content="{{ $nbPageSeo['og_title'] }}">
+        @endif
+        @if(filled($nbPageSeo['og_description'] ?? null))
+            <meta name="twitter:description" content="{{ $nbPageSeo['og_description'] }}">
+        @endif
+        @if(filled($nbPageSeo['og_image_url'] ?? null))
+            <meta name="twitter:image" content="{{ $nbPageSeo['og_image_url'] }}">
+        @endif
     @endif
     {!! $nbPushedMeta !!}
 
