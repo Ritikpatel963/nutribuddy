@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'Podcast - NutriBuddy')
+@section('meta_description', 'Watch NutriBuddy Parenting Podcast episodes and nutritionist shorts featuring pediatricians and child wellness experts on sleep, gut health, immunity, and growth.')
+@section('meta_keywords', 'NutriBuddy podcast, pediatric nutrition talks, Indian parenting podcast, child wellness shorts')
 
 @push('styles')
     <link rel="stylesheet"

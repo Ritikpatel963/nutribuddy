@@ -1,5 +1,6 @@
 @extends('layouts.main')
 @section('title', 'Verifying Your Payment - NutriBuddy')
+@section('robots', 'noindex, nofollow')
 
 @section('content')
 <div style="background:#faf8f5;min-height:78vh;padding:64px 16px;display:flex;align-items:center;justify-content:center;">

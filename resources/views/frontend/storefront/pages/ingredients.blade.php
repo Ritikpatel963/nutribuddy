@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'Ingredients | NutriBuddy')
+@section('meta_description', 'Every clean, clinically studied ingredient in NutriBuddy gummies — from Algal DHA and Shankhapushpi to Vitamin D3 and Zinc with zero refined sugar or artificial dyes.')
+@section('meta_keywords', 'NutriBuddy ingredients, Algal DHA for kids, Shankhapushpi gummies, clean label kids nutrition')
 
 @push('styles')
     <style>

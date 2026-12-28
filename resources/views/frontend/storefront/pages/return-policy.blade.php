@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'Returns & Refunds — Nutri Buddy Kids')
+@section('meta_description', 'Understand NutriBuddy’s eligibility, return window, replacement policy, and full refund timeline for wellness orders.')
+@section('meta_keywords', 'NutriBuddy return policy, refund policy, order cancellation India')
 
 @section('content')
     <section class="product-listing-hero">

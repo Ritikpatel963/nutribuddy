@@ -1,5 +1,6 @@
 @extends('layouts.main')
 @section('title', 'Subscription Status - NutriBuddy')
+@section('robots', 'noindex, nofollow')
 
 @section('content')
     @php

@@ -1,5 +1,6 @@
 @php view()->share('isUserPanel', true); @endphp
 @extends('layouts.main')
+@section('robots', 'noindex, nofollow')
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('assets/css/user.css') }}?v={{ filemtime(public_path('assets/css/user.css')) }}">

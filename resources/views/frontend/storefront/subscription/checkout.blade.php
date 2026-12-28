@@ -1,5 +1,6 @@
 @extends('layouts.main')
 @section('title', 'Subscribe & Save Checkout - NutriBuddy')
+@section('robots', 'noindex, nofollow')
 
 @section('content')
 <div style="background:#faf8f5;min-height:85vh;padding:40px 16px;">

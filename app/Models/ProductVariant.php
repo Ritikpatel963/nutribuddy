@@ -128,41 +128,21 @@ class ProductVariant extends Model
     }
 
     /**
-     * Get the price to be displayed on storefront.
-     * Includes GST if 'show_in_checkout' is false.
+     * Get the storefront display price matching Checkout's whole-rupee GST-inclusive unit price.
      */
     public function getDisplayPriceAttribute(): float
     {
-        $price = (float) $this->price;
-        $taxRate = $this->product->taxRate;
-
-        if ($taxRate && ! (bool) $taxRate->show_in_checkout) {
-            $rate = (float) $taxRate->rate;
-            $price += ($price * $rate) / 100;
-        }
-
-        return (float) round($price, 0);
+        return (float) round((float) $this->price, 0);
     }
 
     /**
-     * Get the compare price to be displayed on storefront.
-     * Includes GST if 'show_in_checkout' is false.
+     * Get the storefront compare-at (MRP) display price matching whole-rupee catalog pricing.
      */
     public function getDisplayComparePriceAttribute(): float
     {
         $price = (float) ($this->compare_at_price ?? 0);
-        if ($price <= 0) {
-            return 0.0;
-        }
 
-        $taxRate = $this->product->taxRate;
-
-        if ($taxRate && ! (bool) $taxRate->show_in_checkout) {
-            $rate = (float) $taxRate->rate;
-            $price += ($price * $rate) / 100;
-        }
-
-        return (float) round($price, 0);
+        return $price > 0 ? (float) round($price, 0) : 0.0;
     }
 
     public function effectiveBottomPrice(): ?float

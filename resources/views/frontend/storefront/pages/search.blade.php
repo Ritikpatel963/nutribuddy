@@ -1,8 +1,8 @@
 @extends('layouts.main')
 @section('title', ($query !== '' ? 'Search: ' . $query : 'Search') . ' - NutriBuddy')
+@section('robots', 'noindex, follow')
 
 @push('styles')
-    <meta name="robots" content="noindex, follow">
     <style>
         .site-search { margin: 0 auto; max-width: 1100px; min-height: 60vh; padding: 150px 5% 70px; }
         .site-search h1 { color: var(--dk); font-family: 'Fredoka One', cursive; font-size: clamp(1.6rem, 4vw, 2.4rem); margin: 0 0 6px; overflow-wrap: anywhere; }

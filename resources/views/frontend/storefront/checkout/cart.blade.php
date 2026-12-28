@@ -1,5 +1,6 @@
 @extends('layouts.main')
 @section('title', 'Cart - NutriBuddy Kids')
+@section('robots', 'noindex, nofollow')
 
 
 

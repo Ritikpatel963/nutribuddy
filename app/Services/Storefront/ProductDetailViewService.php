@@ -187,8 +187,9 @@ class ProductDetailViewService
         $featureTags = $this->buildFeatureTags($product);
         $familyCards = $this->buildFamilySectionData($product, $familyProducts, $familyComboProducts, $storewideSubscriptionPlans, $defaultImageUrl);
 
+        $siteName = \App\Support\StorefrontSettings::resolve()['siteName'];
         $seo = [
-            'title' => trim((string) ($product->meta_title ?: ($product->name.' | '.config('app.name', 'NutriBuddy')))),
+            'title' => trim((string) ($product->meta_title ?: ($product->name.' | '.$siteName))),
             'description' => trim((string) ($product->meta_description ?: Str::limit(strip_tags((string) ($product->short_description ?: $product->description)), 160))),
             'keywords' => trim((string) ($product->meta_keywords ?? '')),
             'ogImage' => $mainGalleryImageUrl,
@@ -1288,10 +1289,19 @@ class ProductDetailViewService
                 ? (float) $comboPlans->min('recurring_price')
                 : null;
 
+            $comboStockLimit = $this->comboAvailableQuantity($comboPack);
             $inv = $variant?->inventory;
             $selfAvailable = ! $inv || ! $inv->track_stock
                 || (($inv->is_in_stock ?? true) && ((int) $inv->stock_qty - (int) $inv->reserved_qty) > 0);
             $isAvailable = $selfAvailable && $this->isComboChildrenAvailable($comboPack);
+            $variantsPayload = [[
+                'id' => $variant?->id,
+                'name' => $variant?->name ?: ($comboPack->pack_size ?: 'Combo Pack'),
+                'attributes' => is_array($variant?->attributes) ? $variant->attributes : [],
+                'price' => $price,
+                'compare_price' => $comparePrice,
+                'available' => $isAvailable,
+            ]];
 
             return [
                 'product' => $comboPack,
@@ -1305,6 +1315,7 @@ class ProductDetailViewService
                 'factLabel' => $factLabel,
                 'minRenewal' => $minRenewal,
                 'isAvailable' => $isAvailable,
+                'variantsPayload' => $variantsPayload,
                 'primaryImg' => $images->first()['src'] ?? $resolveFamilyImage($comboPack),
             ];
         });
@@ -1358,13 +1369,6 @@ class ProductDetailViewService
 
     private function resolveTaxNote(Product $product): string
     {
-        $taxRate = $product->taxRate;
-        if ($taxRate && (bool) $taxRate->show_in_checkout && (float) $taxRate->rate > 0) {
-            $rate = rtrim(rtrim(number_format((float) $taxRate->rate, 2, '.', ''), '0'), '.');
-
-            return __('product.pricing.plus_tax', ['rate' => $rate]);
-        }
-
         return __('product.pricing.tax_inclusive');
     }
 

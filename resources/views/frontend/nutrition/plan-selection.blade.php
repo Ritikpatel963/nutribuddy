@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'NutriBuddy — Personalized Diet Chart')
+@section('meta_description', 'Get a custom monthly kids diet chart tailored by certified pediatric nutritionists around your child’s age, picky eating habits, allergies, and growth goals.')
+@section('meta_keywords', 'personalized kids diet chart, pediatric nutritionist plan India, child meal planner, NutriBuddy diet subscription')
 
 @php
     $basic = $plans['basic'] ?? null;

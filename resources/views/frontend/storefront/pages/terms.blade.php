@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'Terms of Service — Nutri Buddy Kids')
+@section('meta_description', 'Review the Terms of Service governing orders, subscriptions, website use, and pediatric wellness services on NutriBuddy.')
+@section('meta_keywords', 'NutriBuddy terms of service, website terms and conditions India')
 
 @section('content')
     <section class="product-listing-hero">

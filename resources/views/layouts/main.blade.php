@@ -5,6 +5,18 @@
     $nbPageTitle = trim((string) ($nbPageSeo['title'] ?? ''));
     $nbPageDescription = trim((string) ($nbPageSeo['description'] ?? ''));
     $nbPageKeywords = trim((string) ($nbPageSeo['keywords'] ?? ''));
+    $nbDecodeSection = static fn (string $section, string $fallback): string => $__env->hasSection($section)
+        ? trim(html_entity_decode((string) $__env->yieldContent($section), ENT_QUOTES | ENT_HTML5, 'UTF-8'))
+        : $fallback;
+    $nbResolvedTitle = $nbPageTitle !== '' ? $nbPageTitle : $nbDecodeSection('title', $nbBrand['siteName']);
+    $nbResolvedDesc = $nbPageDescription !== '' ? $nbPageDescription : $nbDecodeSection('meta_description', $nbBrand['metaDescription']);
+    $nbResolvedKeywords = $nbPageKeywords !== '' ? $nbPageKeywords : $nbDecodeSection('meta_keywords', $nbBrand['metaKeywords']);
+    $nbCanonical = $nbDecodeSection('canonical', url()->current());
+    $nbRobots = $nbDecodeSection('robots', 'index, follow');
+    $nbOgType = $nbDecodeSection('og_type', 'website');
+    $nbOgTitle = trim((string) ($nbPageSeo['og_title'] ?? '')) ?: $nbResolvedTitle;
+    $nbOgDesc = trim((string) ($nbPageSeo['og_description'] ?? '')) ?: $nbResolvedDesc;
+    $nbOgImage = trim((string) ($nbPageSeo['og_image_url'] ?? '')) ?: $nbDecodeSection('og_image', $nbBrand['logoUrl']);
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -13,44 +25,45 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    @if($nbPageTitle !== '')
-        <title>{{ $nbPageTitle }}</title>
-    @else
-        <title>@yield('title', $nbBrand['siteName'])</title>
+    <title>{{ $nbResolvedTitle }}</title>
+    @if(!str_contains($nbPushedMeta, 'name="robots"') && $__env->hasSection('robots'))
+        <meta name="robots" content="{{ $nbRobots }}">
     @endif
-    @if(!str_contains($nbPushedMeta, 'name="description"'))
-        @if($nbPageDescription !== '')
-            <meta name="description" content="{{ $nbPageDescription }}">
-        @else
-            <meta name="description" content="@yield('meta_description', $nbBrand['metaDescription'])">
+    @if(!str_contains($nbPushedMeta, 'name="description"') && $nbResolvedDesc !== '')
+        <meta name="description" content="{{ $nbResolvedDesc }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'name="keywords"') && $nbResolvedKeywords !== '')
+        <meta name="keywords" content="{{ $nbResolvedKeywords }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'rel="canonical"') && $__env->hasSection('canonical'))
+        <link rel="canonical" href="{{ $nbCanonical }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'property="og:site_name"'))
+        <meta property="og:site_name" content="{{ $nbBrand['siteName'] }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'property="og:type"'))
+        <meta property="og:type" content="{{ $nbOgType }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'property="og:title"'))
+        <meta property="og:title" content="{{ $nbOgTitle }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'property="og:description"') && $nbOgDesc !== '')
+        <meta property="og:description" content="{{ $nbOgDesc }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'property="og:url"'))
+        <meta property="og:url" content="{{ $nbCanonical }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'property="og:image"') && $nbOgImage !== '')
+        <meta property="og:image" content="{{ $nbOgImage }}">
+    @endif
+    @if(!str_contains($nbPushedMeta, 'name="twitter:card"'))
+        <meta name="twitter:card" content="{{ $nbOgImage !== '' ? 'summary_large_image' : 'summary' }}">
+        <meta name="twitter:title" content="{{ $nbOgTitle }}">
+        @if($nbOgDesc !== '')
+            <meta name="twitter:description" content="{{ $nbOgDesc }}">
         @endif
-    @endif
-    @if(!str_contains($nbPushedMeta, 'name="keywords"') && ($nbPageKeywords !== '' || $__env->hasSection('meta_keywords') || $nbBrand['metaKeywords'] !== ''))
-        @if($nbPageKeywords !== '')
-            <meta name="keywords" content="{{ $nbPageKeywords }}">
-        @else
-            <meta name="keywords" content="@yield('meta_keywords', $nbBrand['metaKeywords'])">
-        @endif
-    @endif
-    @if(filled($nbPageSeo['og_title'] ?? null))
-        <meta property="og:title" content="{{ $nbPageSeo['og_title'] }}">
-    @endif
-    @if(filled($nbPageSeo['og_description'] ?? null))
-        <meta property="og:description" content="{{ $nbPageSeo['og_description'] }}">
-    @endif
-    @if(filled($nbPageSeo['og_image_url'] ?? null))
-        <meta property="og:image" content="{{ $nbPageSeo['og_image_url'] }}">
-    @endif
-    @if(filled($nbPageSeo['og_title'] ?? null) || filled($nbPageSeo['og_description'] ?? null) || filled($nbPageSeo['og_image_url'] ?? null))
-        <meta name="twitter:card" content="{{ filled($nbPageSeo['og_image_url'] ?? null) ? 'summary_large_image' : 'summary' }}">
-        @if(filled($nbPageSeo['og_title'] ?? null))
-            <meta name="twitter:title" content="{{ $nbPageSeo['og_title'] }}">
-        @endif
-        @if(filled($nbPageSeo['og_description'] ?? null))
-            <meta name="twitter:description" content="{{ $nbPageSeo['og_description'] }}">
-        @endif
-        @if(filled($nbPageSeo['og_image_url'] ?? null))
-            <meta name="twitter:image" content="{{ $nbPageSeo['og_image_url'] }}">
+        @if($nbOgImage !== '')
+            <meta name="twitter:image" content="{{ $nbOgImage }}">
         @endif
     @endif
     {!! $nbPushedMeta !!}
