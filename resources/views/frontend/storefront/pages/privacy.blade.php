@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'Privacy Policy — Nutri Buddy Kids')
+@section('meta_description', 'Read how NutriBuddy collects, protects, and manages parent and child nutrition information safely and transparently.')
+@section('meta_keywords', 'NutriBuddy privacy policy, child nutrition data security, Trivana Lifescience privacy')
 
 @section('content')
     <section class="product-listing-hero">

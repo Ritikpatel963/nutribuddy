@@ -1295,12 +1295,12 @@ class ProductSectionRegressionTest extends TestCase
         $this->assertStringContainsString('.coupon-remove-btn', $styleCss);
     }
 
-    public function test_testimonials_page_shows_three_reviews_initially_with_view_more_toggle(): void
+    public function test_testimonials_page_uses_server_side_pagination_and_summary(): void
     {
         $product = Product::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['name' => 'Parent Tester']);
 
-        foreach (range(1, 6) as $i) {
+        foreach (range(1, 14) as $i) {
             ProductReview::create([
                 'product_id' => $product->id,
                 'user_id' => $user->id,
@@ -1320,14 +1320,10 @@ class ProductSectionRegressionTest extends TestCase
         $this->assertNotFalse($videoStart);
 
         $sectionHtml = substr($html, $gridStart, $videoStart - $gridStart);
-        $this->assertSame(5, substr_count($sectionHtml, 'class="review-card"'));
-        $this->assertSame(2, substr_count($sectionHtml, 'data-testimonial-extra hidden'));
-        $this->assertStringContainsString('id="toggleTextReviewsBtn"', $sectionHtml);
-        $this->assertStringContainsString('>View More</button>', $sectionHtml);
-        $this->assertStringNotContainsString('Load More Testimonials', $sectionHtml);
-
-        $styleCss = file_get_contents(public_path('assets/css/frontendstyle.css'));
-        $this->assertMatchesRegularExpression('/\.review-card\[hidden\]\s*\{[^}]*display:\s*none\s*!important;/s', $styleCss);
+        $this->assertSame(9, substr_count($sectionHtml, 'class="review-card"'));
+        $this->assertStringContainsString('id="textReviewsPagination"', $sectionHtml);
+        $this->assertStringContainsString('Showing 1–9 of 13 reviews', $sectionHtml);
+        $this->assertStringNotContainsString('data-testimonial-extra hidden', $sectionHtml);
     }
 
     public function test_indian_rupee_icons_replace_dollar_icons_on_checkout_and_profile(): void

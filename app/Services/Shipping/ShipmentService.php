@@ -22,8 +22,12 @@ class ShipmentService
 {
     public function __construct(private readonly ShiprocketService $shiprocket) {}
 
-    /** Create the order on Shiprocket (same payload the queue job always sent). */
-    public function push(Order $order): void
+    /**
+     * Create the order on Shiprocket (same payload the queue job sends, with optional package dimensions).
+     *
+     * @param  array{length?: float|int|string|null, breadth?: float|int|string|null, height?: float|int|string|null, weight?: float|int|string|null}  $package
+     */
+    public function push(Order $order, array $package = []): void
     {
         if ($order->status === 'cancelled') {
             throw new RuntimeException('Cancelled orders cannot be sent to Shiprocket.');
@@ -45,7 +49,8 @@ class ShipmentService
             );
         }
 
-        $response = $this->shiprocket->createOrder($order);
+        $dimensions = $this->shiprocket->resolvePackageDimensions($order, $package);
+        $response = $this->shiprocket->createOrder($order, $dimensions);
 
         $shiprocketOrderId = $response['order_id'] ?? null;
         if (blank($shiprocketOrderId)) {
@@ -57,6 +62,10 @@ class ShipmentService
             'shiprocket_shipment_id' => filled($response['shipment_id'] ?? null) ? (string) $response['shipment_id'] : null,
             'awb_code' => filled($response['awb_code'] ?? null) ? (string) $response['awb_code'] : $order->awb_code,
             'courier_name' => filled($response['courier_name'] ?? null) ? (string) $response['courier_name'] : $order->courier_name,
+            'package_length' => $dimensions['length'],
+            'package_breadth' => $dimensions['breadth'],
+            'package_height' => $dimensions['height'],
+            'package_weight' => $dimensions['weight'],
             'shiprocket_status' => 'ORDER CREATED',
             'shiprocket_status_at' => now(),
         ])->save();

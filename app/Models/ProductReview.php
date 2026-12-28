@@ -5,10 +5,24 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 class ProductReview extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        $flushSummaryCache = static function (self $review): void {
+            Cache::forget('testimonials:summary:v1:all');
+            if ($review->product_id) {
+                Cache::forget('testimonials:summary:v1:'.$review->product_id);
+            }
+        };
+
+        static::saved($flushSummaryCache);
+        static::deleted($flushSummaryCache);
+    }
 
     protected $fillable = [
         'product_id',

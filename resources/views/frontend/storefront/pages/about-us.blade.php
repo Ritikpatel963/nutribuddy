@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'About Us — NutriBuddy Kids')
+@section('meta_description', 'Discover the story behind NutriBuddy: bridging clean Ayurvedic wisdom and modern pediatric science to help Indian children grow stronger, smarter, and healthier.')
+@section('meta_keywords', 'about NutriBuddy, kids wellness brand India, Trivana Lifescience, pediatric nutrition philosophy')
 
 
 

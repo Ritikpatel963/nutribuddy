@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Jobs\CancelShiprocketOrder;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
 use App\Models\User;
 use App\Services\Shipping\ShipmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -194,6 +196,114 @@ class ShiprocketShipmentTest extends TestCase
         $this->assertDatabaseCount('order_shipment_events', 0);
     }
 
+    public function test_admin_can_push_order_with_custom_package_dimensions_and_weight(): void
+    {
+        Http::fake([
+            '*/auth/login' => Http::response(['token' => 'tok']),
+            '*/orders/create/adhoc' => Http::response(['order_id' => 911222, 'shipment_id' => 811333]),
+        ]);
+
+        $order = $this->unshippedOrderWithItem();
+
+        $this->actingAs($this->adminWith(['view orders', 'manage orders']), 'admin')
+            ->post(route('admin.ecommerce.orders.shipping.push', $order), [
+                'length' => 18.5,
+                'breadth' => 14,
+                'height' => 9.5,
+                'weight' => 1.25,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        Http::assertSent(function ($request) {
+            if (! str_ends_with($request->url(), '/orders/create/adhoc')) {
+                return false;
+            }
+
+            $data = $request->data();
+
+            return (float) $data['length'] === 18.5
+                && (float) $data['breadth'] === 14.0
+                && (float) $data['height'] === 9.5
+                && (float) $data['weight'] === 1.25;
+        });
+
+        $order->refresh();
+        $this->assertSame('911222', $order->shiprocket_order_id);
+        $this->assertSame(18.5, (float) $order->package_length);
+        $this->assertSame(14.0, (float) $order->package_breadth);
+        $this->assertSame(9.5, (float) $order->package_height);
+        $this->assertSame(1.25, (float) $order->package_weight);
+
+        $this->actingAs($this->adminWith(['view orders', 'manage orders']), 'admin')
+            ->get(route('admin.ecommerce.orders.show', $order))
+            ->assertOk()
+            ->assertSee('Package (L × B × H / Wt):')
+            ->assertSee('18.5 × 14.0 × 9.5 cm')
+            ->assertSee('1.25 kg');
+    }
+
+    public function test_admin_order_page_renders_dimension_and_weight_inputs_before_push(): void
+    {
+        $order = $this->unshippedOrderWithItem();
+
+        $this->actingAs($this->adminWith(['view orders', 'manage orders']), 'admin')
+            ->get(route('admin.ecommerce.orders.show', $order))
+            ->assertOk()
+            ->assertSee('name="length"', false)
+            ->assertSee('name="breadth"', false)
+            ->assertSee('name="height"', false)
+            ->assertSee('name="weight"', false)
+            ->assertSee('Send to Shiprocket');
+    }
+
+    public function test_admin_push_rejects_invalid_package_dimensions_or_weight(): void
+    {
+        Http::fake();
+        $order = $this->unshippedOrderWithItem();
+
+        $this->actingAs($this->adminWith(['view orders', 'manage orders']), 'admin')
+            ->post(route('admin.ecommerce.orders.shipping.push', $order), [
+                'length' => 0,
+                'breadth' => 10,
+                'height' => 10,
+                'weight' => 0.01,
+            ])
+            ->assertSessionHasErrors(['length', 'weight']);
+
+        Http::assertNothingSent();
+        $this->assertNull($order->fresh()->shiprocket_order_id);
+    }
+
+    public function test_push_without_dimensions_falls_back_to_default_10x10x10_and_half_kg(): void
+    {
+        Http::fake([
+            '*/auth/login' => Http::response(['token' => 'tok']),
+            '*/orders/create/adhoc' => Http::response(['order_id' => 911223, 'shipment_id' => 811334]),
+        ]);
+
+        $order = $this->unshippedOrderWithItem();
+
+        app(ShipmentService::class)->push($order);
+
+        Http::assertSent(function ($request) {
+            if (! str_ends_with($request->url(), '/orders/create/adhoc')) {
+                return false;
+            }
+
+            $data = $request->data();
+
+            return (float) $data['length'] === 10.0
+                && (float) $data['breadth'] === 10.0
+                && (float) $data['height'] === 10.0
+                && (float) $data['weight'] === 0.5;
+        });
+
+        $order->refresh();
+        $this->assertSame(10.0, (float) $order->package_length);
+        $this->assertSame(0.5, (float) $order->package_weight);
+    }
+
     public function test_admin_with_manage_orders_can_assign_an_awb(): void
     {
         Http::fake([
@@ -279,6 +389,35 @@ class ShiprocketShipmentTest extends TestCase
         ], $attributes))->save();
 
         return $order->fresh();
+    }
+
+    private function unshippedOrderWithItem(): Order
+    {
+        $product = Product::factory()->create(['is_active' => true]);
+        $order = Order::factory()->create([
+            'status' => 'confirmed',
+            'shipping_name' => 'Aarav Sharma',
+            'shipping_phone' => '9876543210',
+            'shipping_address_line_1' => '12 MG Road',
+            'shipping_city' => 'Pune',
+            'shipping_state' => 'Maharashtra',
+            'shipping_postal_code' => '411001',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'sku' => 'NB-TEST-01',
+            'quantity' => 1,
+            'unit_price' => 499.00,
+            'tax_percent' => 18,
+            'tax_amount' => 76.12,
+            'discount_amount' => 0,
+            'line_total' => 422.88,
+        ]);
+
+        return $order->fresh('items');
     }
 
     /** @param list<string> $permissions */

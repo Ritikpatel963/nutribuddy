@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'Cookie Policy - Nutri Buddy Kids')
+@section('meta_description', 'Learn how NutriBuddy uses essential and analytics cookies to remember your cart, preferences, and shopping experience.')
+@section('meta_keywords', 'NutriBuddy cookie policy, essential cookies, analytics preferences')
 
 @section('content')
     <section class="product-listing-hero">

@@ -1,5 +1,6 @@
 @extends('layouts.main')
 @section('title', 'Checkout — NutriBuddy Kids')
+@section('robots', 'noindex, nofollow')
 
 @section('content')
 <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>

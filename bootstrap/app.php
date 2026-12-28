@@ -53,6 +53,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             'api/webhooks/cashfree',
             'webhooks/cashfree/product-subscription',
             'webhooks/aisensy',
+            'webhooks/courier-tracking',
         ]);
         
         $middleware->alias([

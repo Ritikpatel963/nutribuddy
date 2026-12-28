@@ -18314,6 +18314,112 @@ textarea.contact-form-control {
     box-shadow: 0 8px 20px rgba(13, 0, 32, .07);
 }
 
+.testimonials-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.testimonials-product-select {
+    min-height: 36px;
+    padding: 6px 32px 6px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #eadbe6;
+    background: #ffffff;
+    color: var(--dk);
+    font-family: 'DM Sans', sans-serif;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+    transition: border-color .2s ease;
+}
+
+.testimonials-product-select:focus {
+    border-color: var(--pk);
+}
+
+#textReviewsSection,
+#videoReviewsSection {
+    scroll-margin-top: 120px;
+}
+
+.nb-pagination-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-top: 34px;
+}
+
+.nb-pagination-meta {
+    color: #6b6472;
+    font-size: .88rem;
+    font-weight: 600;
+}
+
+.nb-pagination {
+    position: static;
+    top: auto;
+    left: auto;
+    right: auto;
+    z-index: auto;
+    height: auto;
+    padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.nb-page-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1.5px solid #eadbe6;
+    background: #ffffff;
+    color: var(--dk);
+    font-family: 'Nunito', sans-serif;
+    font-size: .9rem;
+    font-weight: 800;
+    text-decoration: none;
+    transition: transform .15s ease, border-color .15s ease, background .15s ease, color .15s ease;
+}
+
+.nb-page-link:hover:not(.is-disabled):not(.is-active) {
+    border-color: var(--pk);
+    color: var(--pk);
+    transform: translateY(-1px);
+}
+
+.nb-page-link.is-active {
+    background: var(--pk);
+    border-color: var(--pk);
+    color: #ffffff;
+    box-shadow: 0 8px 20px rgba(255, 77, 143, .22);
+}
+
+.nb-page-link.is-disabled {
+    opacity: .45;
+    pointer-events: none;
+}
+
+.nb-page-ellipsis {
+    color: #8a8291;
+    font-weight: 700;
+    padding: 0 4px;
+}
+
 .review-card:hover {
     border-color: rgba(255, 77, 143, .28);
     box-shadow: 0 24px 58px rgba(255, 77, 143, .11);

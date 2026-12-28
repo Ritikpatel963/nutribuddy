@@ -7,10 +7,15 @@ use App\Http\Controllers\Frontend\Storefront\ContactController as FrontendContac
 use App\Http\Controllers\Frontend\Storefront\HomeController;
 use App\Http\Controllers\Frontend\Storefront\NewsletterSubscriberController as FrontendNewsletterSubscriberController;
 use App\Http\Controllers\Frontend\Storefront\ProductController;
+use App\Http\Controllers\Frontend\Storefront\SeoController;
 use App\Http\Controllers\Frontend\Storefront\SiteSearchController;
+use App\Http\Controllers\Frontend\Storefront\TestimonialsController;
 use App\Http\Controllers\Frontend\ProductSubscriptionController;
 use App\Http\Controllers\Api\Webhooks\ProductSubscriptionWebhookController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
+Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::view('/about', 'frontend.storefront.pages.about-us')->name('about');
@@ -88,7 +93,7 @@ Route::match(['get', 'post'], '/api/subscriptions/verify', [\App\Http\Controller
 Route::post('/api/webhooks/cashfree', [\App\Http\Controllers\Api\SubscriptionApiController::class, 'webhook'])->name('cashfree.subscription.webhook');
 
 Route::get('/blog', [BlogController::class, 'index'])->name('blog');
-Route::view('/testimonials', 'frontend.storefront.pages.testimonials')->name('testimonials');
+Route::get('/testimonials', [TestimonialsController::class, 'index'])->name('testimonials');
 Route::get('/blog/{id}', [BlogController::class, 'show'])->name('blog.show');
 Route::view('/privacy', 'frontend.storefront.pages.privacy')->name('privacy');
 Route::view('/cookies', 'frontend.storefront.pages.cookies')->name('cookies');

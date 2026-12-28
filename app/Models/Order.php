@@ -73,6 +73,10 @@ class Order extends Model
         'cod_verified_at',
         'coins_redeemed',
         'coin_discount',
+        'package_length',
+        'package_breadth',
+        'package_height',
+        'package_weight',
     ];
 
     protected function casts(): array

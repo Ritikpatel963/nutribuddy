@@ -496,62 +496,38 @@ class Product extends Model
     }
 
     /**
-     * Get the price to be displayed on storefront.
-     * Includes GST if 'show_in_checkout' is false.
+     * Get the storefront display price matching Checkout's whole-rupee GST-inclusive unit price.
      */
     public function getDisplayPriceAttribute(): float
     {
         $price = (float) $this->base_price;
 
         if ($this->is_variant_enabled) {
-            $activeVariants = $this->relationLoaded('variants')
-                ? $this->variants->filter(fn ($v) => $v->is_active)
-                : $this->variants()->where('is_active', true)->get();
-
-            if ($activeVariants->isNotEmpty()) {
-                $defaultVariant = $activeVariants->firstWhere('is_default', true) ?? $activeVariants->first();
+            $defaultVariant = $this->resolveDefaultActiveVariant();
+            if ($defaultVariant) {
                 $price = (float) $defaultVariant->price;
             }
-        }
-
-        $taxRate = $this->taxRate;
-
-        if ($taxRate && ! (bool) $taxRate->show_in_checkout) {
-            $rate = (float) $taxRate->rate;
-            $price += ($price * $rate) / 100;
         }
 
         return (float) round($price, 0);
     }
 
     /**
-     * Get the compare price to be displayed on storefront.
-     * Includes GST if 'show_in_checkout' is false.
+     * Get the storefront compare-at (MRP) display price matching whole-rupee catalog pricing.
      */
     public function getDisplayComparePriceAttribute(): float
     {
         $price = (float) ($this->compare_at_price ?? 0);
 
         if ($this->is_variant_enabled) {
-            $activeVariants = $this->relationLoaded('variants')
-                ? $this->variants->filter(fn ($v) => $v->is_active)
-                : $this->variants()->where('is_active', true)->get();
-
-            if ($activeVariants->isNotEmpty()) {
-                $defaultVariant = $activeVariants->firstWhere('is_default', true) ?? $activeVariants->first();
+            $defaultVariant = $this->resolveDefaultActiveVariant();
+            if ($defaultVariant) {
                 $price = (float) ($defaultVariant->compare_at_price ?? 0);
             }
         }
 
         if ($price <= 0) {
             return 0.0;
-        }
-
-        $taxRate = $this->taxRate;
-
-        if ($taxRate && ! (bool) $taxRate->show_in_checkout) {
-            $rate = (float) $taxRate->rate;
-            $price += ($price * $rate) / 100;
         }
 
         return (float) round($price, 0);

@@ -13,9 +13,16 @@ use Throwable;
 /** Admin shipping actions for one order (Shiprocket). Routes require the "manage orders" permission. */
 class OrderShipmentController extends Controller
 {
-    public function push(Order $order, ShipmentService $shipments): RedirectResponse
+    public function push(Request $request, Order $order, ShipmentService $shipments): RedirectResponse
     {
-        return $this->run(fn () => $shipments->push($order), 'Order sent to Shiprocket.');
+        $data = $request->validate([
+            'length' => ['nullable', 'numeric', 'min:0.5', 'max:500'],
+            'breadth' => ['nullable', 'numeric', 'min:0.5', 'max:500'],
+            'height' => ['nullable', 'numeric', 'min:0.5', 'max:500'],
+            'weight' => ['nullable', 'numeric', 'min:0.05', 'max:200'],
+        ]);
+
+        return $this->run(fn () => $shipments->push($order, $data), 'Order sent to Shiprocket.');
     }
 
     public function assignAwb(Request $request, Order $order, ShipmentService $shipments): RedirectResponse

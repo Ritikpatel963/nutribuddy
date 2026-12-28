@@ -3,6 +3,8 @@
 @endphp
 @extends('layouts.main')
 @section('title', 'Contact Us – ' . $brand['siteName'])
+@section('meta_description', 'Get in touch with the NutriBuddy care team for help with kids wellness orders, personalized diet chart subscriptions, partnerships, or product questions.')
+@section('meta_keywords', 'contact NutriBuddy, customer support phone email, kids nutrition help India')
 
 @section('content')
     <!-- CONTACT HERO -->

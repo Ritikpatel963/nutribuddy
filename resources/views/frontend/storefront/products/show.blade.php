@@ -17,6 +17,7 @@
         <meta property="og:image" content="{{ $seo['ogImage'] }}">
     @endif
     @if (!empty($seo['url']))
+        <link rel="canonical" href="{{ $seo['url'] }}">
         <meta property="og:url" content="{{ $seo['url'] }}">
     @endif
 @endpush

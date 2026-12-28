@@ -27,7 +27,7 @@
     @if(!empty($metaKeywords))
         <meta name="keywords" content="{{ $metaKeywords }}">
     @endif
-    <link rel="canonical" href="{{ route('blog.show', $blogPost->id) }}">
+    <link rel="canonical" href="{{ route('blog.show', $blogPost->slug ?: $blogPost->id) }}">
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="article">

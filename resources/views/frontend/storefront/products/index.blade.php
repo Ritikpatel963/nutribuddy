@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', 'All Products - NutriBuddy')
+@section('meta_description', 'Explore all NutriBuddy kids wellness gummies, value combo packs, and daily pediatric nutrition essentials crafted with Ayurvedic herbs and vitamins.')
+@section('meta_keywords', 'NutriBuddy products, kids multivitamin gummies, kids combo packs, pediatric supplements India')
 
 @section('content')
     @php
@@ -12,9 +14,6 @@
             ])
             ->sortBy('name')
             ->values();
-        $prices = $productsList->map(fn($p) => (float) $p->display_price);
-        $minPrice = (int) floor($prices->min() ?? 0);
-        $maxPrice = (int) ceil($prices->max() ?? 0);
     @endphp
 
     {{-- Hero --}}

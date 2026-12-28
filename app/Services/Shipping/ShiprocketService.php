@@ -122,97 +122,179 @@ class ShiprocketService
 
     /**
      * Create an order on Shiprocket
+     *
+     * @param  array{length?: float|int|string|null, breadth?: float|int|string|null, height?: float|int|string|null, weight?: float|int|string|null}  $package
      */
-    public function createOrder(Order $order): array
+    public function createOrder(Order $order, array $package = []): array
     {
-        $token = $this->getToken();
+        $order->loadMissing('items.product');
 
-        // Convert Nutribuddy's 'cod' / 'razorpay' / 'cashfree' to Shiprocket's Prepaid / COD
-        $isCod = strtolower($order->payment_method) === 'cod' || strtolower($order->payment_method) === 'cash_on_delivery';
+        $isCod = in_array(strtolower((string) $order->payment_method), ['cod', 'cash_on_delivery'], true);
         $paymentMethod = $isCod ? 'COD' : 'Prepaid';
 
         $orderItems = [];
         foreach ($order->items as $item) {
+            $units = max(1, (int) $item->quantity);
+            $lineDiscount = round(max(0.0, (float) ($item->discount_amount ?? 0)), 2);
+            $grossSnapshot = data_get($item->item_snapshot, 'gross_line_total');
+            $linePostDiscountGross = $grossSnapshot !== null
+                ? (float) $grossSnapshot
+                : ((float) ($item->line_total ?? ($item->unit_price * $units)) + (float) ($item->tax_amount ?? 0));
+            $inclusiveUnitPrice = round(max(0.0, ($linePostDiscountGross + $lineDiscount) / $units), 2);
+
+            // Fallback to stored unit_price if net/tax snapshot is absent (e.g. legacy rows)
+            if ($inclusiveUnitPrice <= 0 && (float) $item->unit_price > 0) {
+                $inclusiveUnitPrice = round((float) $item->unit_price, 2);
+            }
+
+            $hsn = trim((string) (data_get($item->item_snapshot, 'hsn_code') ?: ($item->product?->hsn_code ?? '')));
+
             $orderItems[] = [
-                // product_name already includes the variant name ("Product - Variant").
                 'name' => $item->product_name,
-                // order_items stores the SKU in `sku` (the old code read a non-existent product_sku column).
                 'sku' => $item->sku ?: 'SKU-'.$item->product_id,
-                'units' => $item->quantity,
-                'selling_price' => $item->unit_price,
+                'units' => $units,
+                'selling_price' => $inclusiveUnitPrice,
                 'discount' => '',
-                'tax' => '',
-                'hsn' => '',
+                'tax' => (float) ($item->tax_percent ?? 0) > 0 ? round((float) $item->tax_percent, 2) : '',
+                'hsn' => $hsn,
             ];
         }
 
-        $nameParts = explode(' ', $order->customer_name, 2);
-        $firstName = $nameParts[0];
-        $lastName = $nameParts[1] ?? '.';
+        $billingSameAsShipping = (bool) ($order->billing_same_as_shipping ?? true);
+        [$billingFirst, $billingLast] = $this->splitName((string) ($order->billing_name ?: ($order->customer_name ?: $order->shipping_name)));
+        [$shippingFirst, $shippingLast] = $this->splitName((string) ($order->shipping_name ?: $order->customer_name));
 
-        $shippingNameParts = explode(' ', $order->shipping_name, 2);
-        $shippingFirstName = $shippingNameParts[0];
-        $shippingLastName = $shippingNameParts[1] ?? '.';
+        $fallbackEmail = $this->resolveContactEmail($order);
+        $billingPhone = $this->normalizePhone($order->billing_phone ?: ($order->customer_phone ?: $order->shipping_phone));
+        $shippingPhone = $this->normalizePhone($order->shipping_phone ?: ($order->customer_phone ?: $billingPhone));
+
+        $shippingCharges = round(max(0.0, (float) $order->shipping_total), 2);
+        $codCharges = round(max(0.0, (float) data_get($order->pricing_snapshot, 'cod_fee', 0)), 2);
+        $onlineSwitchDiscount = round(max(0.0, (float) data_get($order->pricing_snapshot, 'online_switch_discount', 0)), 2);
+        $totalDiscount = round(max(
+            0.0,
+            (float) $order->discount_total + (float) $order->coin_discount + $onlineSwitchDiscount
+        ), 2);
+        $subTotal = max(0.0, round((float) $order->grand_total - $shippingCharges - $codCharges + $totalDiscount, 2));
 
         $payload = [
             'order_id' => $order->order_number,
-            'order_date' => $order->created_at->format('Y-m-d H:i'),
-            // Must match the pickup location name on the Shiprocket dashboard. Set SHIPROCKET_PICKUP_LOCATION in .env.
+            'order_date' => ($order->placed_at ?: $order->created_at ?? now())->format('Y-m-d H:i'),
             'pickup_location' => config('services.shiprocket.pickup_location', 'work'),
             'channel_id' => '',
             'comment' => $order->customer_note ?? '',
-            'billing_customer_name' => $firstName,
-            'billing_last_name' => $lastName,
-            'billing_address' => $order->shipping_address_line_1,
-            'billing_address_2' => $order->shipping_address_line_2 ?? '',
-            'billing_city' => $order->shipping_city,
-            'billing_pincode' => $order->shipping_postal_code,
-            'billing_state' => $order->shipping_state,
-            'billing_country' => $order->shipping_country ?? 'India',
-            'billing_email' => $order->customer_email,
-            'billing_phone' => $order->customer_phone,
+            'billing_customer_name' => $billingFirst,
+            'billing_last_name' => $billingLast,
+            'billing_address' => $billingSameAsShipping
+                ? $order->shipping_address_line_1
+                : ($order->billing_address_line_1 ?: $order->shipping_address_line_1),
+            'billing_address_2' => $billingSameAsShipping
+                ? ($order->shipping_address_line_2 ?? '')
+                : ($order->billing_address_line_2 ?? ''),
+            'billing_city' => $billingSameAsShipping
+                ? $order->shipping_city
+                : ($order->billing_city ?: $order->shipping_city),
+            'billing_pincode' => $billingSameAsShipping
+                ? $order->shipping_postal_code
+                : ($order->billing_postal_code ?: $order->shipping_postal_code),
+            'billing_state' => $billingSameAsShipping
+                ? $order->shipping_state
+                : ($order->billing_state ?: $order->shipping_state),
+            'billing_country' => $billingSameAsShipping
+                ? ($order->shipping_country ?? 'India')
+                : ($order->billing_country ?: ($order->shipping_country ?? 'India')),
+            'billing_email' => $fallbackEmail,
+            'billing_phone' => $billingPhone,
 
-            // Shipping same as billing in our DB
-            'shipping_is_billing' => true,
-            'shipping_customer_name' => $shippingFirstName,
-            'shipping_last_name' => $shippingLastName,
+            'shipping_is_billing' => $billingSameAsShipping,
+            'shipping_customer_name' => $shippingFirst,
+            'shipping_last_name' => $shippingLast,
             'shipping_address' => $order->shipping_address_line_1,
             'shipping_address_2' => $order->shipping_address_line_2 ?? '',
             'shipping_city' => $order->shipping_city,
             'shipping_pincode' => $order->shipping_postal_code,
             'shipping_country' => $order->shipping_country ?? 'India',
             'shipping_state' => $order->shipping_state,
-            'shipping_email' => $order->customer_email,
-            'shipping_phone' => $order->shipping_phone,
+            'shipping_email' => $fallbackEmail,
+            'shipping_phone' => $shippingPhone,
 
             'order_items' => $orderItems,
 
             'payment_method' => $paymentMethod,
-            'shipping_charges' => $order->shipping_total,
+            'shipping_charges' => $shippingCharges,
             'giftwrap_charges' => 0,
-            'transaction_charges' => 0,
-            'total_discount' => $order->discount_total + $order->coin_discount,
-            'sub_total' => $order->grand_total,
-
-            // Hardcoded defaults. Admin will edit on Shiprocket dashboard.
-            'length' => 10,
-            'breadth' => 10,
-            'height' => 10,
-            'weight' => 0.5,
+            'transaction_charges' => $codCharges,
+            'total_discount' => $totalDiscount,
+            'sub_total' => $subTotal,
         ];
 
-        $response = Http::withToken($token)->post("{$this->baseUrl}/v1/external/orders/create/adhoc", $payload);
+        $dimensions = $this->resolvePackageDimensions($order, $package);
+        $payload['length'] = $dimensions['length'];
+        $payload['breadth'] = $dimensions['breadth'];
+        $payload['height'] = $dimensions['height'];
+        $payload['weight'] = $dimensions['weight'];
 
-        if (! $response->successful()) {
-            Log::error('Shiprocket Create Order Failed', [
-                'order_id' => $order->id,
-                'status' => $response->status(),
-                'response' => $response->body(),
-            ]);
-            throw new Exception('Failed to push order to Shiprocket. Check logs for details.');
+        return $this->request('post', 'orders/create/adhoc', $payload);
+    }
+
+    /**
+     * @param  array{length?: float|int|string|null, breadth?: float|int|string|null, height?: float|int|string|null, weight?: float|int|string|null}  $package
+     * @return array{length: float, breadth: float, height: float, weight: float}
+     */
+    public function resolvePackageDimensions(Order $order, array $package = []): array
+    {
+        return [
+            'length' => $this->normalizeMetric($package['length'] ?? $order->package_length ?? null, 10.0, 0.5),
+            'breadth' => $this->normalizeMetric($package['breadth'] ?? $order->package_breadth ?? null, 10.0, 0.5),
+            'height' => $this->normalizeMetric($package['height'] ?? $order->package_height ?? null, 10.0, 0.5),
+            'weight' => $this->normalizeMetric($package['weight'] ?? $order->package_weight ?? null, 0.5, 0.05),
+        ];
+    }
+
+    private function normalizeMetric(mixed $value, float $default, float $min): float
+    {
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return $default;
         }
 
-        return $response->json();
+        return round(max($min, (float) $value), 2);
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function splitName(string $name): array
+    {
+        $parts = explode(' ', trim($name) ?: 'Customer', 2);
+
+        return [$parts[0], trim($parts[1] ?? '') !== '' ? trim($parts[1]) : '.'];
+    }
+
+    private function normalizePhone(?string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        } elseif (strlen($digits) > 10) {
+            $digits = substr($digits, -10);
+        }
+
+        return $digits !== '' ? $digits : '9999999999';
+    }
+
+    private function resolveContactEmail(Order $order): string
+    {
+        $candidate = trim((string) ($order->customer_email ?? ''));
+        if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+            return $candidate;
+        }
+
+        $storeEmail = trim((string) (\App\Support\StorefrontSettings::resolve()['email'] ?? ''));
+        if ($storeEmail !== '' && filter_var($storeEmail, FILTER_VALIDATE_EMAIL)) {
+            return $storeEmail;
+        }
+
+        $host = parse_url((string) config('app.url', 'https://nutribuddy.in'), PHP_URL_HOST) ?: 'nutribuddy.in';
+
+        return 'orders@'.$host;
     }
 
     /**

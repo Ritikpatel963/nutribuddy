@@ -47,53 +47,94 @@
                 <strong>Last update:</strong>
                 {{ $order->shiprocket_status_at ? \Illuminate\Support\Carbon::parse($order->shiprocket_status_at)->format('d M Y H:i') : 'N/A' }}
             </div>
+            @if (filled($order->package_length) && filled($order->package_breadth) && filled($order->package_height) && filled($order->package_weight))
+                <div class="col-md-6">
+                    <strong>Package (L × B × H / Wt):</strong>
+                    {{ number_format((float) $order->package_length, 1) }} × {{ number_format((float) $order->package_breadth, 1) }} × {{ number_format((float) $order->package_height, 1) }} cm
+                    · {{ number_format((float) $order->package_weight, 2) }} kg
+                </div>
+            @endif
             @if ($labelUrl)
                 <div class="col-12"><a href="{{ $labelUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary-600">Download label</a></div>
             @endif
         </div>
 
         @if ($canManage && $order->status !== 'cancelled')
-            <div class="d-flex flex-wrap gap-2 pt-3 border-top">
-                @if (! $pushed)
-                    <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.push', $order) }}">
-                        @csrf
-                        <button type="submit" class="btn btn-sm btn-primary">Send to Shiprocket</button>
-                    </form>
-                @endif
+            @if (! $pushed)
+                <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.push', $order) }}" class="pt-3 border-top mb-3">
+                    @csrf
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6 col-md-2">
+                            <label class="form-label text-xs fw-medium mb-1" for="sr-length">Length (cm)</label>
+                            <input id="sr-length" type="number" name="length" step="0.1" min="0.5" max="500"
+                                value="{{ old('length', $order->package_length ?? 10) }}"
+                                class="form-control form-control-sm @error('length') is-invalid @enderror" required>
+                            @error('length')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label text-xs fw-medium mb-1" for="sr-breadth">Breadth (cm)</label>
+                            <input id="sr-breadth" type="number" name="breadth" step="0.1" min="0.5" max="500"
+                                value="{{ old('breadth', $order->package_breadth ?? 10) }}"
+                                class="form-control form-control-sm @error('breadth') is-invalid @enderror" required>
+                            @error('breadth')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label text-xs fw-medium mb-1" for="sr-height">Height (cm)</label>
+                            <input id="sr-height" type="number" name="height" step="0.1" min="0.5" max="500"
+                                value="{{ old('height', $order->package_height ?? 10) }}"
+                                class="form-control form-control-sm @error('height') is-invalid @enderror" required>
+                            @error('height')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label text-xs fw-medium mb-1" for="sr-weight">Weight (kg)</label>
+                            <input id="sr-weight" type="number" name="weight" step="0.01" min="0.05" max="200"
+                                value="{{ old('weight', $order->package_weight ?? 0.5) }}"
+                                class="form-control form-control-sm @error('weight') is-invalid @enderror" required>
+                            @error('weight')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <button type="submit" class="btn btn-sm btn-primary w-100">Send to Shiprocket</button>
+                        </div>
+                    </div>
+                </form>
+            @endif
 
-                @if ($pushed && ! $hasAwb && ! $closed)
-                    <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.assign-awb', $order) }}" class="d-flex gap-2">
-                        @csrf
-                        <input type="number" name="courier_id" min="1" class="form-control form-control-sm" style="width: 160px" placeholder="Courier ID (optional)">
-                        <button type="submit" class="btn btn-sm btn-primary">Assign courier &amp; AWB</button>
-                    </form>
-                @endif
+            @if ($pushed && (! $closed || $hasAwb))
+                <div class="d-flex flex-wrap gap-2 pt-3 border-top">
+                    @if (! $hasAwb && ! $closed)
+                        <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.assign-awb', $order) }}" class="d-flex gap-2">
+                            @csrf
+                            <input type="number" name="courier_id" min="1" class="form-control form-control-sm" style="width: 160px" placeholder="Courier ID (optional)">
+                            <button type="submit" class="btn btn-sm btn-primary">Assign courier &amp; AWB</button>
+                        </form>
+                    @endif
 
-                @if ($hasAwb && ! $closed)
-                    <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.pickup', $order) }}">
-                        @csrf
-                        <button type="submit" class="btn btn-sm btn-outline-primary-600">Schedule pickup</button>
-                    </form>
-                    <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.label', $order) }}">
-                        @csrf
-                        <button type="submit" class="btn btn-sm btn-outline-primary-600">{{ $labelUrl ? 'Regenerate label' : 'Generate label' }}</button>
-                    </form>
-                @endif
+                    @if ($hasAwb && ! $closed)
+                        <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.pickup', $order) }}">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-primary-600">Schedule pickup</button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.label', $order) }}">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-primary-600">{{ $labelUrl ? 'Regenerate label' : 'Generate label' }}</button>
+                        </form>
+                    @endif
 
-                @if ($hasAwb)
-                    <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.track', $order) }}">
-                        @csrf
-                        <button type="submit" class="btn btn-sm btn-outline-secondary">Refresh tracking</button>
-                    </form>
-                @endif
+                    @if ($hasAwb)
+                        <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.track', $order) }}">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Refresh tracking</button>
+                        </form>
+                    @endif
 
-                @if ($pushed && ! $closed)
-                    <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.cancel', $order) }}" onsubmit="return confirm('Cancel this shipment on Shiprocket? This cannot be undone.')">
-                        @csrf
-                        <button type="submit" class="btn btn-sm btn-outline-danger-600">Cancel shipment</button>
-                    </form>
-                @endif
-            </div>
+                    @if (! $closed)
+                        <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.cancel', $order) }}" onsubmit="return confirm('Cancel this shipment on Shiprocket? This cannot be undone.')">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-danger-600">Cancel shipment</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
 
             @if ($hasAwb && ! $closed)
                 <form method="POST" action="{{ route('admin.ecommerce.orders.shipping.ndr', $order) }}" class="row g-2 align-items-end mt-3 pt-3 border-top">
