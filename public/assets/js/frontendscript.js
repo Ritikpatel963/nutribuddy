@@ -278,21 +278,25 @@ function initNutriBuddy() {
         .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '')
         .map(([name, value]) => `${name}: ${value}`);
 
-    if (attributeParts.length) {
+    if (attributeParts.length && Array.isArray(attributes)) {
       return attributeParts.join(' / ');
     }
 
-    const variantName = String(variant?.name || item?.variant_name || '').trim();
-    if (variantName) return variantName;
+    const attributeEntries = Object.entries(attributes);
+    const hasAttribute = pattern => attributeEntries.some(([name]) => pattern.test(name.trim()));
+    const product = item?.product || {};
+    const productParts = [
+      !hasAttribute(/^flavou?r$/i) && (product.flavour || product.flavor) ? `Flavour: ${product.flavour || product.flavor}` : '',
+      !hasAttribute(/^(size|pack(?:\s*size)?)$/i) && product.pack_size ? `Size: ${product.pack_size}` : '',
+      !hasAttribute(/^(suitable\s*)?age(?:\s*group)?$/i) && product.age_group ? `Age Group: ${product.age_group}` : '',
+      !hasAttribute(/^dosage$/i) && product.dosage ? `Dosage: ${product.dosage}` : ''
+    ].filter(Boolean);
+    const details = [...attributeParts, ...productParts];
+    if (details.length) return details.join(' / ');
 
-    if (item?.product_variant_id) return `Option #${item.product_variant_id}`;
-
-    return [
-      item?.product?.flavor ? `Flavour: ${item.product.flavor}` : '',
-      item?.product?.pack_size ? `Pack Size: ${item.product.pack_size}` : '',
-      item?.product?.age_group ? `Age Group: ${item.product.age_group}` : '',
-      item?.product?.dosage ? `Dosage: ${item.product.dosage}` : ''
-    ].filter(Boolean).join(' / ');
+    return [variant?.name, item?.variant_name]
+      .map(value => String(value || '').trim())
+      .find(value => value && !/^option\s*#?\s*\d+$/i.test(value)) || '';
   }
 
   function isAuthRedirectResponse(res) {
