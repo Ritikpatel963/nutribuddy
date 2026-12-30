@@ -174,9 +174,7 @@ class DietSubscriptionController extends Controller
             if ($localStatus === 'cancelled' && ! $subscription->cancelled_at) {
                 $updateData['cancelled_at'] = now();
             }
-            if ($localStatus === 'active' && $subscription->payment_status !== 'paid') {
-                $updateData['payment_status'] = 'paid';
-            }
+            // Do not set payment_status = 'paid' solely from mandate ACTIVE; wait for verified payment capture.
             $subscription->update($updateData);
 
             \App\Models\Subscription::where('cashfree_subscription_id', $subId)->update([

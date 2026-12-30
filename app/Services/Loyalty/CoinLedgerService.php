@@ -486,6 +486,18 @@ class CoinLedgerService
                     $clawback = min((int) $lot->remaining, max(0, (int) $user->coins_balance));
                     if ($clawback > 0) {
                         $user->decrement('coins_balance', $clawback);
+                        CoinTransaction::create([
+                            'user_id' => $user->id,
+                            'order_id' => $order->id,
+                            'type' => 'spent',
+                            'amount' => $clawback,
+                            'reversed_amount' => 0,
+                            'status' => self::STATUS_AVAILABLE,
+                            'remaining' => 0,
+                            'reason' => self::REASON_CLAWBACK,
+                            'idempotency_key' => "cancel_clawback:{$order->id}:{$lot->id}",
+                            'description' => "Reversed {$clawback} earned coins: order #{$order->order_number} cancelled",
+                        ]);
                     }
                 }
 
@@ -506,26 +518,31 @@ class CoinLedgerService
 
             $coinsRedeemed = (int) $order->coins_redeemed;
             if ($coinsRedeemed > 0 && $user) {
+                $alreadyRefundedTotal = (int) CoinTransaction::query()
+                    ->where('order_id', $order->id)
+                    ->where('type', 'refunded')
+                    ->lockForUpdate()
+                    ->sum('amount');
+                $refundNow = max(0, $coinsRedeemed - $alreadyRefundedTotal);
                 $refundKey = 'refund_redeem:'.$order->id;
-                $alreadyRefunded = CoinTransaction::query()->where('idempotency_key', $refundKey)->exists();
 
-                if (! $alreadyRefunded) {
+                if ($refundNow > 0 && ! CoinTransaction::query()->where('idempotency_key', $refundKey)->exists()) {
                     $now = Carbon::now();
                     CoinTransaction::create([
                         'user_id' => $user->id,
                         'order_id' => $order->id,
                         'type' => 'refunded',
-                        'amount' => $coinsRedeemed,
+                        'amount' => $refundNow,
                         'reversed_amount' => 0,
                         'status' => self::STATUS_AVAILABLE,
-                        'remaining' => $coinsRedeemed,
+                        'remaining' => $refundNow,
                         'available_at' => $now,
                         'expires_at' => $now->copy()->addMonths(self::expiryMonths()),
                         'idempotency_key' => $refundKey,
-                        'description' => "Refunded {$coinsRedeemed} redeemed coins for cancelled order #{$order->order_number}",
+                        'description' => "Refunded {$refundNow} redeemed coins for cancelled order #{$order->order_number}",
                     ]);
-                    $user->increment('coins_balance', $coinsRedeemed);
-                    $refundedRedeemed = $coinsRedeemed;
+                    $user->increment('coins_balance', $refundNow);
+                    $refundedRedeemed = $refundNow;
                 }
             }
 
@@ -548,12 +565,17 @@ class CoinLedgerService
             return;
         }
 
-        User::query()->whereKey($user->id)->lockForUpdate()->first();
+        $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+        if ($coins > (int) $lockedUser->coins_balance) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'coins' => ['Insufficient NB Coins balance for this order. Please refresh checkout.'],
+            ]);
+        }
 
         $left = $coins;
         $now = Carbon::now();
         $lots = CoinTransaction::query()
-            ->where('user_id', $user->id)
+            ->where('user_id', $lockedUser->id)
             ->whereIn('type', self::CREDIT_TYPES)
             ->where('status', self::STATUS_AVAILABLE)
             ->where('remaining', '>', 0)
@@ -574,7 +596,8 @@ class CoinLedgerService
             $left -= $take;
         }
 
-        $user->decrement('coins_balance', $coins);
+        $lockedUser->decrement('coins_balance', $coins);
+        $user->coins_balance = (int) $lockedUser->coins_balance;
 
         CoinTransaction::create([
             'user_id' => $user->id,

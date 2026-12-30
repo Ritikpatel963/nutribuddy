@@ -618,6 +618,13 @@ class InventoryBatchService
 
             $label = trim($item->product_name ?: ($product?->name ?? 'Product'));
             $variantId = $item->product_variant_id ? (int) $item->product_variant_id : null;
+            if ($variantId === null && $product && ! $product->is_combo) {
+                $defaultVariantId = $product->variants()->where('is_active', true)->where('is_default', true)->value('id')
+                    ?? $product->variants()->where('is_active', true)->orderBy('id')->value('id');
+                if ($defaultVariantId) {
+                    $variantId = (int) $defaultVariantId;
+                }
+            }
 
             $requirements->push($this->buildRequirementEntry(
                 $item,
@@ -903,6 +910,11 @@ class InventoryBatchService
                     ->lockForUpdate()
                     ->get();
 
+                $allOrderItemAllocations = OrderItemBatchAllocation::query()
+                    ->where('order_id', $order->id)
+                    ->where('order_item_id', $returnItem->order_item_id)
+                    ->get();
+
                 $groupedByComponent = $allocations->groupBy(
                     fn (OrderItemBatchAllocation $a) => $this->componentKey((int) $a->component_product_id, $a->component_variant_id ? (int) $a->component_variant_id : null)
                 );
@@ -911,7 +923,9 @@ class InventoryBatchService
                     $orderItem = $returnItem->orderItem;
                     $perUnitMultiplier = 1;
                     if ($orderItem && (int) $orderItem->quantity > 0) {
-                        $totalComponentOrdered = (int) $componentAllocations->sum('quantity');
+                        $totalComponentOrdered = (int) $allOrderItemAllocations
+                            ->filter(fn (OrderItemBatchAllocation $a) => $this->componentKey((int) $a->component_product_id, $a->component_variant_id ? (int) $a->component_variant_id : null) === $componentKey)
+                            ->sum('quantity');
                         $perUnitMultiplier = max(1, (int) round($totalComponentOrdered / (int) $orderItem->quantity));
                     }
 

@@ -98,9 +98,15 @@ class BloodReportController extends Controller
         $path = $answer?->answer_value;
         abort_if(! $path || ! is_string($path), 404);
 
-        // Sanitise path — no traversal.
+        // Sanitise path — no traversal or null bytes.
         $normalised = str_replace('\\', '/', $path);
-        abort_if(str_contains($normalised, '../') || str_starts_with($normalised, '/'), 404);
+        $segments = explode('/', $normalised);
+        abort_if(
+            str_contains($normalised, "\0")
+            || str_starts_with($normalised, '/')
+            || in_array('..', $segments, true),
+            404
+        );
 
         $disk = Storage::disk('local');
         abort_unless($disk->exists($normalised), 404);

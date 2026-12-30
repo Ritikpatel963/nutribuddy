@@ -18,16 +18,14 @@ class AiSensyWebhookController extends Controller
             return response()->json(['message' => 'Webhook is not configured.'], 503);
         }
 
-        if ($secret !== '' && ! hash_equals($secret, (string) ($request->header('x-aisensy-secret') ?: $request->query('secret')))) {
+        if ($secret !== '' && ! hash_equals($secret, (string) $request->header('x-aisensy-secret', ''))) {
             return response()->json(['message' => 'Invalid webhook secret.'], 401);
         }
 
         Log::info('AiSensy webhook received.', [
-            'payload' => $request->all(),
-            'headers' => [
-                'user_agent' => $request->userAgent(),
-                'x_aisensy_event' => $request->header('x-aisensy-event'),
-            ],
+            'event' => $request->header('x-aisensy-event') ?? $request->input('event') ?? $request->input('type'),
+            'status' => $request->input('status'),
+            'message_id' => $request->input('id') ?? $request->input('message_id'),
         ]);
 
         return response()->json(['ok' => true]);

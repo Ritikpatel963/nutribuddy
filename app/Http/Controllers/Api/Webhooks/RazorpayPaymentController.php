@@ -30,14 +30,14 @@ class RazorpayPaymentController extends Controller
             if (! $this->razorpay->verifySignature($validated)
                 || (string) $intent->razorpay_order_id !== (string) $validated['razorpay_order_id']) {
                 Log::warning('Razorpay signature verification failed for intent.', ['intent_id' => $intent->id]);
-                $intent->forceFill(['status' => 'failed', 'failure_reason' => 'Payment signature verification failed.'])->save();
+                $this->markIntentFailedIfInitiated($intent->id, 'Payment signature verification failed.');
 
                 return response()->json(['success' => false, 'message' => 'Payment signature verification failed.'], 400);
             }
 
             try {
                 if (! $this->razorpay->isCapturedPaymentForAmount((float) $intent->amount, (string) $intent->razorpay_order_id, $validated)) {
-                    $intent->forceFill(['status' => 'failed', 'failure_reason' => 'Payment is not captured.'])->save();
+                    $this->markIntentFailedIfInitiated($intent->id, 'Payment is not captured.');
 
                     return response()->json(['success' => false, 'message' => 'Payment is not captured or does not match this checkout.'], 400);
                 }
@@ -97,4 +97,13 @@ class RazorpayPaymentController extends Controller
         return response()->json(['success' => true]);
     }
 
+    private function markIntentFailedIfInitiated(int $intentId, string $reason): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($intentId, $reason): void {
+            $locked = CheckoutIntent::query()->whereKey($intentId)->lockForUpdate()->first();
+            if ($locked && $locked->status === 'initiated') {
+                $locked->forceFill(['status' => 'failed', 'failure_reason' => $reason])->save();
+            }
+        });
+    }
 }

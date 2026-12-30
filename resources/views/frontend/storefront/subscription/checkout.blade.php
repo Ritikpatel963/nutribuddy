@@ -242,7 +242,7 @@
                         @if ($product->images->isNotEmpty())
                             <img src="{{ asset('storage/' . $product->images->first()->image_path) }}" alt="{{ $product->name }}" style="max-width:100%;max-height:100%;object-fit:contain;">
                         @else
-                            <img src="{{ asset('img/product2.png') }}" alt="{{ $product->name }}" style="max-width:100%;max-height:100%;object-fit:contain;">
+                            <img src="{{ asset('img/product2.webp') }}" alt="{{ $product->name }}" style="max-width:100%;max-height:100%;object-fit:contain;">
                         @endif
                     </div>
                     <div>

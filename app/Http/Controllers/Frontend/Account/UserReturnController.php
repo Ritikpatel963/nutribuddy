@@ -125,7 +125,7 @@ class UserReturnController extends Controller
         if ($request->wantsJson()) {
             return response()->json([
                 'message' => 'Return request submitted successfully.',
-                'return' => $orderReturn,
+                'return' => $orderReturn->makeHidden(['admin_note', 'refund_failure_reason', 'refund_payout_snapshot']),
             ], 201);
         }
 

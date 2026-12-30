@@ -137,7 +137,7 @@ class TwoFactorAuthTest extends TestCase
     {
         $this->actingAs($this->admin, 'admin')
             ->withSession(['admin_2fa_verified' => $this->admin->id])
-            ->post(route('admin.2fa.enable'))
+            ->post(route('admin.2fa.enable'), ['password' => 'password'])
             ->assertRedirect(route('admin.2fa.setup'));
 
         $this->admin->refresh();

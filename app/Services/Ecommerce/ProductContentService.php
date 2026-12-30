@@ -3,6 +3,7 @@
 namespace App\Services\Ecommerce;
 
 use App\Models\Product;
+use App\Support\ImageOptimizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -18,7 +19,7 @@ class ProductContentService
                 Storage::disk('public')->delete($product->card_image_path);
             }
 
-            $updates['card_image_path'] = $request->file('card_image')->store('product-cards', 'public');
+            $updates['card_image_path'] = ImageOptimizer::storeOptimized($request->file('card_image'), 'product-cards', 'public', 800, 82);
         } elseif ($request->boolean('remove_card_image') && $product->card_image_path) {
             Storage::disk('public')->delete($product->card_image_path);
             $updates['card_image_path'] = null;
@@ -29,7 +30,7 @@ class ProductContentService
                 Storage::disk('public')->delete($product->card_hover_image_path);
             }
 
-            $updates['card_hover_image_path'] = $request->file('card_hover_image')->store('product-cards', 'public');
+            $updates['card_hover_image_path'] = ImageOptimizer::storeOptimized($request->file('card_hover_image'), 'product-cards', 'public', 800, 82);
         } elseif ($request->boolean('remove_card_hover_image') && $product->card_hover_image_path) {
             Storage::disk('public')->delete($product->card_hover_image_path);
             $updates['card_hover_image_path'] = null;
@@ -55,7 +56,7 @@ class ProductContentService
                     $tags[$index] = [];
                 }
 
-                $tags[$index]['icon'] = $file->store('tags', 'public');
+                $tags[$index]['icon'] = ImageOptimizer::storeOptimized($file, 'tags', 'public', 400, 82);
             }
         }
 
@@ -151,19 +152,19 @@ class ProductContentService
 
         if ($request->hasFile('transform_main_image_file')) {
             $this->deleteTransformImage($product->transform_main_image);
-            $mainImage = $request->file('transform_main_image_file')->store('product-transforms', 'public');
+            $mainImage = ImageOptimizer::storeOptimized($request->file('transform_main_image_file'), 'product-transforms', 'public', 1200, 82);
         }
 
         $beforeImage = trim((string) $request->input('transform_before_image', '')) ?: null;
         if ($request->hasFile('transform_before_image_file')) {
             $this->deleteTransformImage($product->transform_before_image);
-            $beforeImage = $request->file('transform_before_image_file')->store('product-transforms', 'public');
+            $beforeImage = ImageOptimizer::storeOptimized($request->file('transform_before_image_file'), 'product-transforms', 'public', 1000, 82);
         }
 
         $afterImage = trim((string) $request->input('transform_after_image', '')) ?: null;
         if ($request->hasFile('transform_after_image_file')) {
             $this->deleteTransformImage($product->transform_after_image);
-            $afterImage = $request->file('transform_after_image_file')->store('product-transforms', 'public');
+            $afterImage = ImageOptimizer::storeOptimized($request->file('transform_after_image_file'), 'product-transforms', 'public', 1000, 82);
         }
 
         $results = $request->input('transform_results', []);
@@ -179,7 +180,7 @@ class ProductContentService
                     $results[$index] = [];
                 }
 
-                $results[$index]['image'] = $file->store('product-transforms/results', 'public');
+                $results[$index]['image'] = ImageOptimizer::storeOptimized($file, 'product-transforms/results', 'public', 800, 82);
             }
         }
 
@@ -240,7 +241,7 @@ class ProductContentService
                     $cards[$index] = [];
                 }
 
-                $cards[$index]['icon'] = $file->store('product-benefits', 'public');
+                $cards[$index]['icon'] = ImageOptimizer::storeOptimized($file, 'product-benefits', 'public', 600, 82);
             }
         }
 
@@ -291,7 +292,7 @@ class ProductContentService
                     $cards[$index] = [];
                 }
 
-                $cards[$index]['icon'] = $file->store('product-problems', 'public');
+                $cards[$index]['icon'] = ImageOptimizer::storeOptimized($file, 'product-problems', 'public', 600, 82);
             }
         }
 
@@ -345,7 +346,7 @@ class ProductContentService
                     $items[$index] = [];
                 }
 
-                $items[$index]['icon'] = $file->store('product-features', 'public');
+                $items[$index]['icon'] = ImageOptimizer::storeOptimized($file, 'product-features', 'public', 600, 82);
             }
         }
 
@@ -396,7 +397,7 @@ class ProductContentService
         $formulaImage = trim((string) $request->input('formula_image', '')) ?: null;
         if ($request->hasFile('formula_image_file')) {
             $this->deleteTransformImage($product->formula_image);
-            $formulaImage = $request->file('formula_image_file')->store('product-formula', 'public');
+            $formulaImage = ImageOptimizer::storeOptimized($request->file('formula_image_file'), 'product-formula', 'public', 1200, 82);
         }
 
         $badges = $request->input('formula_badges', []);
@@ -453,7 +454,7 @@ class ProductContentService
         $bannerImage = trim((string) $request->input('banner_image', '')) ?: null;
         if ($request->hasFile('banner_image_file')) {
             $this->deleteTransformImage($product->banner_image);
-            $bannerImage = $request->file('banner_image_file')->store('product-banner', 'public');
+            $bannerImage = ImageOptimizer::storeOptimized($request->file('banner_image_file'), 'product-banner', 'public', 1400, 82);
         } elseif ($request->input('delete_banner_image') == '1') {
             $this->deleteTransformImage($product->banner_image);
             $bannerImage = null;
@@ -554,7 +555,7 @@ class ProductContentService
                     $cards[$index] = [];
                 }
 
-                $cards[$index]['icon'] = $file->store('problem-solution', 'public');
+                $cards[$index]['icon'] = ImageOptimizer::storeOptimized($file, 'problem-solution', 'public', 600, 82);
             }
         }
 
@@ -585,7 +586,7 @@ class ProductContentService
             Storage::disk('public')->delete($product->{$column});
         }
 
-        $updates[$column] = $request->file($fileField)->store('problem-solution', 'public');
+        $updates[$column] = ImageOptimizer::storeOptimized($request->file($fileField), 'problem-solution', 'public', 1200, 82);
     }
 
     public function defaultProblemSolutionContent(): array

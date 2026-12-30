@@ -52,7 +52,7 @@ class UserSupportTicketController extends Controller
 
     public function show(SupportTicket $ticket)
     {
-        if ($ticket->user_id !== auth()->id()) {
+        if ((int) $ticket->user_id !== (int) auth()->id()) {
             abort(403);
         }
 
@@ -63,7 +63,7 @@ class UserSupportTicketController extends Controller
 
     public function reply(ReplySupportTicketRequest $request, SupportTicket $ticket)
     {
-        if ($ticket->user_id !== auth()->id()) {
+        if ((int) $ticket->user_id !== (int) auth()->id()) {
             abort(403);
         }
 

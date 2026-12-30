@@ -23,8 +23,15 @@ class OrderReturnAdminService
     {
         return DB::transaction(function () use ($orderReturn, $data, $adminId): OrderReturn {
             $lockedReturn = OrderReturn::query()->whereKey($orderReturn->id)->lockForUpdate()->firstOrFail();
-            $previousStatus = $lockedReturn->status;
+            $previousStatus = (string) $lockedReturn->status;
             $previousNote = $lockedReturn->admin_note;
+
+            $requestedStatus = (string) ($data['status'] ?? $previousStatus);
+            if (! OrderFlow::canAdminMoveReturnTo($previousStatus, $requestedStatus)) {
+                throw ValidationException::withMessages([
+                    'status' => ["Cannot transition return from '{$previousStatus}' to '{$requestedStatus}'."],
+                ]);
+            }
 
             $restockRequested = (bool) ($data['restock_to_batch'] ?? false);
             $overrideReason = isset($data['refund_override_reason']) ? trim((string) $data['refund_override_reason']) : null;
@@ -34,6 +41,13 @@ class OrderReturnAdminService
             $actorName = $adminUser?->name ?: "Admin #{$adminId}";
 
             $order = $lockedReturn->order()->with('payments')->lockForUpdate()->first();
+
+            $isOnlineOrder = $order && in_array(strtolower((string) $order->payment_method), ['cashfree', 'razorpay'], true);
+            if ($requestedStatus === 'completed' && $previousStatus !== 'completed' && $isOnlineOrder) {
+                throw ValidationException::withMessages([
+                    'status' => ['Online order returns must be marked "Refund Processed" first and are marked "Completed" automatically once the payment gateway confirms the refund.'],
+                ]);
+            }
             $requestedAmount = round((float) ($data['refund_amount'] ?? $lockedReturn->refund_amount), 2);
             $returnedItemsCap = OrderReturnService::returnedItemsCapForReturn($lockedReturn);
             $remainingOrderCap = $order

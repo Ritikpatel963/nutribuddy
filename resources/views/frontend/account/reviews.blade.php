@@ -469,8 +469,8 @@
                         <div class="rev-pending-top">
                             <div class="rev-pending-prod">
                                 <div class="rev-thumb">
-                                    <img src="{{ $product->primaryImage ? asset('storage/' . $product->primaryImage->image_path) : asset('img/product2.png') }}"
-                                        onerror="this.onerror=null; this.src='{{ asset('img/product2.png') }}';"
+                                    <img src="{{ $product->primaryImage ? asset('storage/' . $product->primaryImage->image_path) : asset('img/product2.webp') }}"
+                                        onerror="this.onerror=null; this.src='{{ asset('img/product2.webp') }}';"
                                         alt="{{ $product->name }}">
                                 </div>
                                 <div class="rev-prod-meta">
@@ -566,13 +566,13 @@
                                 $histImages = !empty($review->images) ? $review->images : ($review->image_path ? [$review->image_path] : []);
                                 $productImg = $review->product?->primaryImage
                                     ? asset('storage/' . $review->product->primaryImage->image_path)
-                                    : asset('img/product2.png');
+                                    : asset('img/product2.webp');
                             @endphp
                             <tr>
                                 <td>
                                     <div style="display:flex; align-items:center; gap:12px;">
                                         <div class="rev-thumb is-sm">
-                                            <img src="{{ $productImg }}" onerror="this.onerror=null; this.src='{{ asset('img/product2.png') }}';" alt="{{ $review->product?->name ?? 'Product' }}">
+                                            <img src="{{ $productImg }}" onerror="this.onerror=null; this.src='{{ asset('img/product2.webp') }}';" alt="{{ $review->product?->name ?? 'Product' }}">
                                         </div>
                                         <div>
                                             @if($review->product?->slug)
@@ -639,13 +639,13 @@
                         $histImages = !empty($review->images) ? $review->images : ($review->image_path ? [$review->image_path] : []);
                         $productImg = $review->product?->primaryImage
                             ? asset('storage/' . $review->product->primaryImage->image_path)
-                            : asset('img/product2.png');
+                            : asset('img/product2.webp');
                     @endphp
                     <div class="m-order-card">
                         <div class="m-card-top">
                             <div style="display:flex; align-items:center; gap:10px; min-width:0;">
                                 <div class="rev-thumb is-sm">
-                                    <img src="{{ $productImg }}" onerror="this.onerror=null; this.src='{{ asset('img/product2.png') }}';" alt="{{ $review->product?->name ?? 'Product' }}">
+                                    <img src="{{ $productImg }}" onerror="this.onerror=null; this.src='{{ asset('img/product2.webp') }}';" alt="{{ $review->product?->name ?? 'Product' }}">
                                 </div>
                                 <div style="min-width:0;">
                                     <div class="m-id" style="overflow-wrap:anywhere;">{{ $review->product?->name ?? 'Product Unavailable' }}</div>
@@ -743,7 +743,7 @@
                 style="position:absolute; left:-52px; background:rgba(255,255,255,0.12); border:none; color:#fff; width:44px; height:44px; border-radius:50%; font-size:26px; cursor:pointer; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); transition:.2s; z-index:2;"
                 onmouseenter="this.style.background='rgba(255,255,255,0.28)'" onmouseleave="this.style.background='rgba(255,255,255,0.12)'">‹</button>
 
-            <img id="rlbMainImg" src="" alt="Review photo"
+            <img id="rlbMainImg" alt="Review photo"
                 style="max-width:92vw; max-height:75vh; object-fit:contain; border-radius:10px; box-shadow:0 8px 40px rgba(0,0,0,0.6); user-select:none;">
 
             <button id="rlbNext"
@@ -771,6 +771,8 @@
         }
 
         function closeReviewLightbox() {
+            const mainImg = document.getElementById('rlbMainImg');
+            if (mainImg) mainImg.removeAttribute('src');
             document.getElementById('reviewLightboxOverlay').style.display = 'none';
             document.body.style.overflow = '';
         }

@@ -42,6 +42,29 @@ class ProductSubscriptionFulfillmentService
                 ->firstOrFail();
 
             // Idempotency: check inside the transaction lock if an order already exists for this subscription and cycle.
+            if (strtoupper((string) $lockedSubscription->status) === 'CANCELLED') {
+                Log::warning("Ignored fulfillment for cancelled product subscription #{$lockedSubscription->id} Cycle #{$cycleNumber}.");
+
+                return null;
+            }
+
+            if ($lockedSubscription->max_cycles > 0 && $cycleNumber > (int) $lockedSubscription->max_cycles) {
+                Log::warning("Ignored over-cycle fulfillment for product subscription #{$lockedSubscription->id}: Cycle #{$cycleNumber} > {$lockedSubscription->max_cycles}.");
+
+                return null;
+            }
+
+            if ($transactionId && Payment::query()
+                ->where('provider', 'cashfree')
+                ->where('gateway_payment_id', $transactionId)
+                ->exists()) {
+                Log::info("Subscription #{$lockedSubscription->id} payment {$transactionId} already fulfilled.");
+
+                return Order::where('product_subscription_id', $lockedSubscription->id)
+                    ->where('subscription_cycle', $cycleNumber)
+                    ->first();
+            }
+
             $existingOrder = Order::where('product_subscription_id', $lockedSubscription->id)
                 ->where(function ($query) use ($cycleNumber) {
                     $query->where('subscription_cycle', $cycleNumber)

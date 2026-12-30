@@ -501,13 +501,13 @@ class RefundProcessingService
                 }
             }
 
-            $newMerchantRefundId = $this->generateMerchantRefundId((int) $locked->order_id, $locked->order_return_id);
+            // Preserve merchant_refund_id on retries to avoid double refunds after ambiguous network timeouts/5xx.
+            $retryMerchantRefundId = $locked->merchant_refund_id ?: $this->generateMerchantRefundId((int) $locked->order_id, $locked->order_return_id);
             $actorName = User::query()->whereKey($adminId)->value('name') ?: "Admin #{$adminId}";
 
             $locked->forceFill([
                 'status' => 'initiated',
-                'merchant_refund_id' => $newMerchantRefundId,
-                'gateway_refund_id' => null,
+                'merchant_refund_id' => $retryMerchantRefundId,
                 'failure_reason' => null,
                 'initiated_by' => $adminId,
                 'notes' => 'Refund retried by '.$actorName,
@@ -516,8 +516,7 @@ class RefundProcessingService
             if ($locked->orderReturn) {
                 $locked->orderReturn->forceFill([
                     'gateway_refund_status' => 'queued',
-                    'merchant_refund_id' => $newMerchantRefundId,
-                    'gateway_refund_id' => null,
+                    'merchant_refund_id' => $retryMerchantRefundId,
                     'refund_failure_reason' => null,
                 ])->save();
 
@@ -530,7 +529,7 @@ class RefundProcessingService
                     'actor_id' => $adminId,
                     'actor_name' => $actorName,
                     'remark' => 'Admin manually retried gateway refund API.',
-                    'metadata' => ['merchant_refund_id' => $newMerchantRefundId, 'payment_id' => $locked->id],
+                    'metadata' => ['merchant_refund_id' => $retryMerchantRefundId, 'payment_id' => $locked->id],
                 ]);
             }
 
@@ -1000,6 +999,20 @@ class RefundProcessingService
         }
 
         if ($refundStatus === 'SUCCESS') {
+            $webhookCurrency = strtoupper((string) ($refund['refund_currency'] ?? 'INR'));
+            $webhookAmount = isset($refund['refund_amount']) ? round((float) $refund['refund_amount'], 2) : null;
+            if ($webhookCurrency !== 'INR'
+                || ($webhookAmount !== null && abs($webhookAmount - round((float) $payment->amount, 2)) > 0.01)) {
+                Log::critical('Cashfree refund webhook amount/currency mismatch.', [
+                    'payment_id' => $payment->id,
+                    'expected_amount' => $payment->amount,
+                    'webhook_amount' => $webhookAmount,
+                    'webhook_currency' => $webhookCurrency,
+                ]);
+
+                return;
+            }
+
             $this->markRefundCompleted($payment, 'webhook', 'Cashfree Webhook', [
                 'gateway_refund_id' => $cfRefundId,
                 'merchant_refund_id' => $merchantRefundId,
@@ -1071,6 +1084,22 @@ class RefundProcessingService
             ]);
 
             return;
+        }
+
+        if ($isProcessed) {
+            $webhookCurrency = strtoupper((string) ($refundEntity['currency'] ?? 'INR'));
+            $webhookAmount = $amountPaise > 0 ? round($amountPaise / 100, 2) : null;
+            if ($webhookCurrency !== 'INR'
+                || ($webhookAmount !== null && abs($webhookAmount - round((float) $payment->amount, 2)) > 0.01)) {
+                Log::critical('Razorpay refund webhook amount/currency mismatch.', [
+                    'payment_id' => $payment->id,
+                    'expected_amount' => $payment->amount,
+                    'webhook_amount' => $webhookAmount,
+                    'webhook_currency' => $webhookCurrency,
+                ]);
+
+                return;
+            }
         }
 
         if ($isProcessed) {
@@ -1350,20 +1379,6 @@ class RefundProcessingService
 
         if ($merchantRefundId) {
             $match = (clone $base)->where('merchant_refund_id', $merchantRefundId)->latest('id')->first();
-            if ($match) {
-                return $match;
-            }
-        }
-
-        if ($gatewayOrderId) {
-            $match = (clone $base)->where('gateway_order_id', $gatewayOrderId)->whereIn('status', ['initiated', 'processing'])->latest('id')->first();
-            if ($match) {
-                return $match;
-            }
-        }
-
-        if ($gatewayPaymentId) {
-            $match = (clone $base)->where('gateway_payment_id', $gatewayPaymentId)->whereIn('status', ['initiated', 'processing'])->latest('id')->first();
             if ($match) {
                 return $match;
             }

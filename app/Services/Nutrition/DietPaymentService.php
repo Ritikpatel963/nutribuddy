@@ -201,18 +201,44 @@ class DietPaymentService
                 return ['success' => false, 'forbidden' => true, 'message' => 'Unauthorized payment verification attempt.'];
             }
 
-            $orderRef = ($orderId && ! str_contains($orderId, '{')) ? $orderId : $subscription->razorpay_order_id;
+            $storedRef = trim((string) $subscription->razorpay_order_id);
+            if ($storedRef === '') {
+                return ['success' => false, 'message' => 'Invalid payment return data.'];
+            }
+
+            if ($orderId && ! str_contains($orderId, '{') && ! hash_equals($storedRef, (string) $orderId)) {
+                Log::warning('Rejected mismatched Cashfree return order reference.', [
+                    'diet_subscription_id' => $subscription->id,
+                    'user_id' => $actingUser?->id,
+                ]);
+
+                return ['success' => false, 'forbidden' => true, 'message' => 'Unauthorized payment verification attempt.'];
+            }
+
+            $orderRef = $storedRef;
             $cfPaymentId = null;
 
             // Check if this was a Cashfree Subscription (recurring mandate)
-            if (str_starts_with((string) $orderRef, 'sub_') || str_starts_with((string) $subscription->razorpay_order_id, 'sub_')) {
-                $subToCheck = str_starts_with((string) $orderRef, 'sub_') ? $orderRef : $subscription->razorpay_order_id;
+            if (str_starts_with($orderRef, 'sub_')) {
                 $cfSubService = app(\App\Services\Payments\CashfreeSubscriptionService::class);
-                $cfSub = $cfSubService->getSubscription($subToCheck);
+                $cfSub = $cfSubService->getSubscription($orderRef);
                 $status = strtoupper((string) ($cfSub['subscription_status'] ?? ''));
 
+                $tagSubId = (string) data_get($cfSub, 'subscription_tags.diet_subscription_id', '');
+                $tagUserId = (string) data_get($cfSub, 'customer_details.customer_id', '');
+                if (($tagSubId !== '' && $tagSubId !== (string) $subscription->id)
+                    || ($tagUserId !== '' && $tagUserId !== 'user_'.$subscription->user_id)) {
+                    Log::warning('Cashfree subscription tag mismatch on diet return.', [
+                        'diet_subscription_id' => $subscription->id,
+                        'expected_user' => 'user_'.$subscription->user_id,
+                    ]);
+
+                    return ['success' => false, 'forbidden' => true, 'message' => 'Unauthorized payment verification attempt.'];
+                }
+
                 if ($status === 'BANK_APPROVAL_PENDING') {
-                    \App\Models\Subscription::where('cashfree_subscription_id', $subToCheck)
+                    \App\Models\Subscription::where('cashfree_subscription_id', $orderRef)
+                        ->where('user_id', $subscription->user_id)
                         ->update(['status' => 'BANK_APPROVAL_PENDING']);
 
                     return [
@@ -227,7 +253,18 @@ class DietPaymentService
                     return ['success' => false, 'message' => 'Subscription authorization not completed (Status: ' . ($status ?: 'Unknown') . ').'];
                 }
 
-                $cfPaymentId = $cfSub['cf_subscription_id'] ?? null;
+                // Require an actual captured non-AUTH, non-refundable full-amount payment before marking paid.
+                $expectedAmount = round((float) $subscription->amount_paid, 2);
+                $verifiedCharge = $this->findVerifiedSubscriptionCharge($cfSubService, $orderRef, $expectedAmount);
+                if ($verifiedCharge === null && $expectedAmount > 0) {
+                    return [
+                        'success' => false,
+                        'pending_approval' => true,
+                        'message' => 'Your AutoPay mandate is authorized. Your diet plan will activate once the first payment settles.',
+                    ];
+                }
+
+                $cfPaymentId = (string) ($verifiedCharge['cf_payment_id'] ?? $cfSub['cf_subscription_id'] ?? '');
             } else {
                 // Fallback for one-time Cashfree Orders
                 $baseUrl = \App\Services\Payments\CashfreePaymentService::resolveBaseUrl() . '/orders/';
@@ -241,7 +278,7 @@ class DietPaymentService
                 }
                 $order = $response->json();
                 if (($order['order_id'] ?? null) !== $orderRef
-                    || round((float) ($order['order_amount'] ?? -1), 2) !== round((float) $subscription->amount_paid, 2)
+                    || abs(round((float) ($order['order_amount'] ?? -1), 2) - round((float) $subscription->amount_paid, 2)) > 0.01
                     || strtoupper((string) ($order['order_currency'] ?? '')) !== 'INR'
                     || strtoupper((string) ($order['order_status'] ?? '')) !== 'PAID') {
                     return ['success' => false, 'message' => 'Payment was not successful or was cancelled.'];
@@ -289,12 +326,51 @@ class DietPaymentService
         ];
     }
 
+    private function findVerifiedSubscriptionCharge(
+        \App\Services\Payments\CashfreeSubscriptionService $cfSubService,
+        string $subscriptionId,
+        float $expectedAmount
+    ): ?array {
+        try {
+            $payments = $cfSubService->getSubscriptionPayments($subscriptionId);
+        } catch (\Throwable $e) {
+            Log::warning('Unable to fetch Cashfree diet subscription payments during return check.', [
+                'cashfree_subscription_id' => $subscriptionId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+
+        foreach ($payments as $payment) {
+            if (! is_array($payment)) {
+                continue;
+            }
+            $payStatus = strtoupper((string) ($payment['payment_status'] ?? ''));
+            $payType = strtoupper((string) ($payment['payment_type'] ?? ''));
+            $currency = strtoupper((string) ($payment['payment_currency'] ?? 'INR'));
+            $payAmount = round((float) ($payment['payment_amount'] ?? $payment['amount'] ?? 0), 2);
+            $authRefund = data_get($payment, 'authorization_details.authorization_amount_refund', false);
+
+            if ($payStatus !== 'SUCCESS' || $payType === 'AUTH' || $currency !== 'INR') {
+                continue;
+            }
+            if ($authRefund === true || $authRefund === 1 || $authRefund === 'true' || $authRefund === '1') {
+                continue;
+            }
+            if (abs($payAmount - $expectedAmount) <= 0.01) {
+                return $payment;
+            }
+        }
+
+        return null;
+    }
+
     private function createCashfreeOrder(User $user, SubscriptionPlan $plan, DietSubscription $subscription, float $amount, string $cycle = 'monthly'): array
     {
-        $cashfreePlanId = strtolower($plan->slug . '_' . $cycle . '_' . (int) $amount);
-        $cashfreeSubId = 'sub_usr_' . $user->id . '_' . $plan->slug . '_' . time();
-
         $cfSubService = app(\App\Services\Payments\CashfreeSubscriptionService::class);
+        $cashfreePlanId = $cfSubService->dietCashfreePlanId($plan, $cycle, $amount);
+        $cashfreeSubId = 'sub_usr_' . $user->id . '_' . $plan->slug . '_' . time() . '_' . \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6));
 
         // Ensure the plan exists on Cashfree with this exact price
         try {
@@ -333,17 +409,26 @@ class DietPaymentService
             }
         }
 
+        $customerDetails = [
+            'customer_id' => 'user_' . $user->id,
+            'customer_name' => $user->name ?: 'Customer',
+            'customer_phone' => $this->customerPhone($user),
+        ];
+        if (filled($user->email)) {
+            $customerDetails['customer_email'] = $user->email;
+        }
+
         $payload = [
             'subscription_id' => $cashfreeSubId,
             'plan_details' => [
                 'plan_id' => $cashfreePlanId,
             ],
-            'customer_details' => [
-                'customer_id' => 'user_' . $user->id,
-                'customer_name' => $user->name ?: 'Customer',
-                'customer_email' => $user->email ?: 'user_' . $user->id . '@nutribuddy.in',
-                'customer_phone' => $this->customerPhone($user),
+            'authorization_details' => [
+                'authorization_amount' => round($amount, 2),
+                'authorization_amount_refund' => false,
+                'payment_methods' => ['upi', 'card', 'enach'],
             ],
+            'customer_details' => $customerDetails,
             'subscription_meta' => [
                 'return_url' => route('diet.payment.cashfree.return')
                     . '?subscription_id=' . $subscription->id . '&order_id=' . urlencode($cashfreeSubId),
@@ -397,18 +482,13 @@ class DietPaymentService
             $orderId = 'diet_sub_' . $subscription->id . '_' . uniqid();
             $baseUrl = \App\Services\Payments\CashfreePaymentService::resolveBaseUrl() . '/orders';
             $response = Http::acceptJson()
-                ->withOptions(['verify' => config('app.env') === 'production'])
+                ->withOptions(['verify' => ! app()->environment(['local', 'testing'])])
                 ->withHeaders($this->cashfreeHeaders())
                 ->post($baseUrl, [
                     'order_id' => $orderId,
                     'order_amount' => $amount,
                     'order_currency' => 'INR',
-                    'customer_details' => [
-                        'customer_id' => 'user_' . $user->id,
-                        'customer_name' => $user->name ?: 'Customer',
-                        'customer_email' => $user->email ?: 'user_' . $user->id . '@nutribuddy.in',
-                        'customer_phone' => $this->customerPhone($user),
-                    ],
+                    'customer_details' => $customerDetails,
                     'order_meta' => [
                         'return_url' => route('diet.payment.cashfree.return')
                             . '?order_id={order_id}&subscription_id=' . $subscription->id,

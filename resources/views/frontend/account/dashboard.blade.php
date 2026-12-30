@@ -289,7 +289,7 @@
             <div class="ud-overview-sub-list {{ $dashboardSubs->count() > 1 ? 'is-multi' : '' }}">
               @foreach($dashboardSubs as $subItem)
                 @php
-                  $subItemImg = $subItem->product?->defaultCardImageUrl('img/product2.png') ?? asset('img/product2.png');
+                  $subItemImg = $subItem->product?->defaultCardImageUrl('img/product2.webp') ?? asset('img/product2.webp');
                 @endphp
                 <div class="ud-overview-sub-body">
                   <div class="ud-overview-sub-thumb">
@@ -425,7 +425,7 @@
           </div>
 
           <a href="{{ route('broadcast') }}" class="ud-podcast-media" aria-label="Watch NutriBuddy Podcast episodes">
-            <img src="{{ asset('img/podcast.png') }}" alt="NutriBuddy Podcast — Kids &amp; Immunity" loading="lazy">
+            <img src="{{ asset('img/podcast.webp') }}" alt="NutriBuddy Podcast — Kids &amp; Immunity" loading="lazy">
             <span class="ud-podcast-tag">
               <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <polygon points="6 4 20 12 6 20 6 4" />

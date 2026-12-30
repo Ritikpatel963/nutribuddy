@@ -202,6 +202,8 @@ class CustomerController extends Controller
 
     public function update(CustomerRequest $request, User $customer)
     {
+        abort_unless($customer->role === 'customer', 404);
+
         $validated = $request->validated();
 
         $data = [

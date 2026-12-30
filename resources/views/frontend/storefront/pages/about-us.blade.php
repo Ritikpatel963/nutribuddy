@@ -14,11 +14,11 @@
             <section class="ns-section">
 
                 <div class="ns-gummy ns-gummy--bear">
-                    <img src="{{ asset('img/yammi.png') }}" alt="Gummy bear">
+                    <img loading="lazy" decoding="async" src="{{ asset('img/yammi.webp') }}" alt="Gummy bear">
                 </div>
 
                 <div class="ns-gummy ns-gummy--berry for-left">
-                    <img src="{{ asset('img/yammi.png') }}" alt="Gummy berry">
+                    <img loading="lazy" decoding="async" src="{{ asset('img/yammi.webp') }}" alt="Gummy berry">
                 </div>
 
                 <span class="ns-star-deco">&#10022;</span>
@@ -27,7 +27,7 @@
 
                     <div class="ns-left">
                         <span class="ns-deco-heart-top">
-                            <img src="{{ asset('img/heart.png') }}" alt="">
+                            <img loading="lazy" decoding="async" src="{{ asset('img/heart.webp') }}" alt="">
                         </span>
 
                         <span class="ns-tag">OUR STORY</span>
@@ -49,7 +49,7 @@
                         </p>
 
                         <div class="ns-mascot-wrap">
-                            <img class="ns-mascot-img" src="{{ asset('img/NW.png') }}" alt="NutriBuddy mascot">
+                            <img loading="lazy" decoding="async" class="ns-mascot-img" src="{{ asset('img/NW.webp') }}" alt="NutriBuddy mascot">
                         </div>
                     </div>
 
@@ -62,13 +62,13 @@
 
                         <div class="ns-polar ns-polar--worry">
                             <div class="ns-tape"></div>
-                            <img src="{{ asset('img/Worried-child.jpeg') }}" alt="Worried child" />
+                            <img loading="lazy" decoding="async" src="{{ asset('img/Worried-child.webp') }}" alt="Worried child" />
                             <div class="ns-polar-caption">The worry we felt</div>
                         </div>
 
                         <div class="ns-polar ns-polar--happy">
                             <div class="ns-tape"></div>
-                            <img src="{{ asset('img/aboutb1.jpeg') }}" alt="Happy mother and child" />
+                            <img loading="lazy" decoding="async" src="{{ asset('img/aboutb1.webp') }}" alt="Happy mother and child" />
                             <div class="ns-polar-caption">The reason we started</div>
                         </div>
 
@@ -174,7 +174,7 @@
             <div class="nbs-blob-tl"></div>
             <div class="nbs-blob-br"></div>
             <!-- Leaves -->
-            <img src="img/btn-leafimg.png" alt="">
+            <img loading="lazy" decoding="async" src="img/btn-leafimg.webp" alt="">
 
         </div>
 
@@ -218,19 +218,19 @@
                     <!-- Card 1 – sick child -->
                     <div class="nbs-photo-card nbs-card-1">
                         <div class="nbs-tape"></div>
-                        <div class="nbs-photo-fill"><img src="{{ asset('img/fever2.png') }}" alt=""></div>
+                        <div class="nbs-photo-fill"><img loading="lazy" decoding="async" src="{{ asset('img/fever2.webp') }}" alt=""></div>
                     </div>
 
                     <!-- Card 2 – doctor visit -->
                     <div class="nbs-photo-card nbs-card-2">
                         <div class="nbs-tape nbs-tape-ye"></div>
-                        <div class="nbs-photo-fill"><img src="{{ asset('img/fever1.png') }}" alt=""></div>
+                        <div class="nbs-photo-fill"><img loading="lazy" decoding="async" src="{{ asset('img/fever1.webp') }}" alt=""></div>
                     </div>
 
                     <!-- Card 3 – happy running child -->
                     <div class="nbs-photo-card nbs-card-3">
                         <div class="nbs-tape nbs-tape-pu"></div>
-                        <div class="nbs-photo-fill"><img src="{{ asset('img/fever3.png') }}" alt=""></div>
+                        <div class="nbs-photo-fill"><img loading="lazy" decoding="async" src="{{ asset('img/fever3.webp') }}" alt=""></div>
                     </div>
 
                 </div><!-- /nbs-img-col -->
@@ -264,7 +264,7 @@
                         <div class="nbs-step">
                             <div class="nbs-step-left">
                                 <div class="nbs-step-icon nbs-ic-pk">
-                                    <img src="{{ asset('img/about-boy.png') }}" alt="">
+                                    <img loading="lazy" decoding="async" src="{{ asset('img/about-boy.webp') }}" alt="">
                                 </div>
                             </div>
                             <p class="nbs-step-body">
@@ -277,7 +277,7 @@
                         <div class="nbs-step">
                             <div class="nbs-step-left">
                                 <div class="nbs-step-icon nbs-ic-ye">
-                                    <img src="{{ asset('img/first-addcart.png') }}" alt="">
+                                    <img loading="lazy" decoding="async" src="{{ asset('img/first-addcart.webp') }}" alt="">
                                 </div>
                             </div>
                             <p class="nbs-step-body">
@@ -290,7 +290,7 @@
                         <div class="nbs-step">
                             <div class="nbs-step-left">
                                 <div class="nbs-step-icon nbs-ic-pu">
-                                    <img src="{{ asset('img/herbs.png') }}" alt="">
+                                    <img loading="lazy" decoding="async" src="{{ asset('img/herbs.webp') }}" alt="">
                                 </div>
                             </div>
                             <p class="nbs-step-body">
@@ -305,7 +305,7 @@
                         <div class="nbs-step">
                             <div class="nbs-step-left">
                                 <div class="nbs-step-icon nbs-ic-mn">
-                                    <img src="{{ asset('img/leave-one.png') }}" alt="">
+                                    <img loading="lazy" decoding="async" src="{{ asset('img/leave-one.webp') }}" alt="">
                                 </div>
                             </div>
                             <p class="nbs-step-body">
@@ -318,7 +318,7 @@
                         <div class="nbs-step">
                             <div class="nbs-step-left">
                                 <div class="nbs-step-icon nbs-ic-pk">
-                                    <img src="{{ asset('img/three.png') }}" alt="">
+                                    <img loading="lazy" decoding="async" src="{{ asset('img/three.webp') }}" alt="">
                                 </div>
                             </div>
                             <p class="nbs-step-body">
@@ -337,7 +337,7 @@
 
                 <div class="nbs-stat-item">
                     <div class="nbs-stat-ico nbs-si-pk">
-                        <img src="{{ asset('img/three.png') }}" alt="">
+                        <img loading="lazy" decoding="async" src="{{ asset('img/three.webp') }}" alt="">
                     </div>
                     <div class="nbs-stat-text">
                         <span class="nbs-stat-num nbs-sn-pk"> Our Promise</span>
@@ -347,7 +347,7 @@
 
                 <div class="nbs-stat-item">
                     <div class="nbs-stat-ico nbs-si-pu">
-                        <img src="{{ asset('img/labb-about.png') }}" alt="">
+                        <img loading="lazy" decoding="async" src="{{ asset('img/labb-about.webp') }}" alt="">
                     </div>
                     <div class="nbs-stat-text">
                         <span class="nbs-stat-num nbs-sn-pu">Our Philosophy</span>
@@ -357,7 +357,7 @@
 
                 <div class="nbs-stat-item">
                     <div class="nbs-stat-ico nbs-si-mn">
-                        <img src="{{ asset('img/leaves.png') }}" alt="">
+                        <img loading="lazy" decoding="async" src="{{ asset('img/leaves.webp') }}" alt="">
                     </div>
                     <div class="nbs-stat-text">
                         <span class="nbs-stat-num nbs-sn-mn"> Our Focus</span>
@@ -383,7 +383,7 @@
 
             <!-- Gummy bears bottom-left -->
             <!-- <div class="nbs-gummies">
-                                                                                                                <span class="nbs-gummy"><img src="img/blue-4.png" alt=""></span>
+                                                                                                                <span class="nbs-gummy"><img loading="lazy" decoding="async" src="img/blue-4.webp" alt=""></span>
                                                                                                                 <span class="nbs-gummy">🧸</span>
                                                                                                               </div> -->
 
@@ -432,7 +432,7 @@
 
                     <li class="acc-item open" data-index="0">
                         <div class="acc-header" onclick="toggleAboutUsAccordion(this)">
-                            <div class="acc-icon-wrap" style="background:#fde8f3;"> <img src="{{ asset('img/sec-2.png') }}"
+                            <div class="acc-icon-wrap" style="background:#fde8f3;"> <img loading="lazy" decoding="async" src="{{ asset('img/sec-2.webp') }}"
                                     alt=""></div>
                             <span class="acc-title">Picky eating, every day</span>
                             <span class="acc-toggle">
@@ -454,7 +454,7 @@
 
                     <li class="acc-item" data-index="1">
                         <div class="acc-header" onclick="toggleAboutUsAccordion(this)">
-                            <div class="acc-icon-wrap" style="background:#fff3e0;"><img src="{{ asset('img/sec-3.png') }}"
+                            <div class="acc-icon-wrap" style="background:#fff3e0;"><img loading="lazy" decoding="async" src="{{ asset('img/sec-3.webp') }}"
                                     alt=""></div>
                             <span class="acc-title">Constant worry in the back of your mind</span>
                             <span class="acc-toggle">
@@ -476,7 +476,7 @@
 
                     <li class="acc-item" data-index="2">
                         <div class="acc-header" onclick="toggleAboutUsAccordion(this)">
-                            <div class="acc-icon-wrap" style="background:#e8f0ff;"><img src="{{ asset('img/sec-5.png') }}"
+                            <div class="acc-icon-wrap" style="background:#e8f0ff;"><img loading="lazy" decoding="async" src="{{ asset('img/sec-5.webp') }}"
                                     alt=""></div>
                             <span class="acc-title">Too much advice, too little clarity</span>
                             <span class="acc-toggle">
@@ -498,7 +498,7 @@
 
                     <li class="acc-item" data-index="3">
                         <div class="acc-header" onclick="toggleAboutUsAccordion(this)">
-                            <div class="acc-icon-wrap" style="background:#e8faf2;"><img src="{{ asset('img/sec-4.png') }}"
+                            <div class="acc-icon-wrap" style="background:#e8faf2;"><img loading="lazy" decoding="async" src="{{ asset('img/sec-4.webp') }}"
                                     alt=""></div>
                             <span class="acc-title"> Why Doesn't One Diet Chart Work for Every Child?</span>
                             <span class="acc-toggle">
@@ -521,7 +521,7 @@
 
                     <li class="acc-item" data-index="4">
                         <div class="acc-header" onclick="toggleAboutUsAccordion(this)">
-                            <div class="acc-icon-wrap" style="background:#fde8f3;"><img src="{{ asset('img/sec-6.png') }}"
+                            <div class="acc-icon-wrap" style="background:#fde8f3;"><img loading="lazy" decoding="async" src="{{ asset('img/sec-6.webp') }}"
                                     alt=""></div>
                             <span class="acc-title"> Still Following a Generic Diet Chart?</span>
                             <span class="acc-toggle">
@@ -544,7 +544,7 @@
 
                     <li class="acc-item" data-index="5">
                         <div class="acc-header" onclick="toggleAboutUsAccordion(this)">
-                            <div class="acc-icon-wrap" style="background:#fff3e0;"><img src="{{ asset('img/sec-1.png') }}"
+                            <div class="acc-icon-wrap" style="background:#fff3e0;"><img loading="lazy" decoding="async" src="{{ asset('img/sec-1.webp') }}"
                                     alt=""></div>
                             <span class="acc-title"> Not Sure What's Missing in Your Child's Diet?
                             </span>
@@ -581,8 +581,8 @@
         <div class="gapfix-top">
             <span class="gapfix-eyebrow">The Gap We Found</span>
             <h2 class="gapfix-heading">The gap we found — and <span>fixed.</span> </h2>
-            <!-- <h2 class="gapfix-heading">The gap we found — and <span>fixed.</span> <img class="proper-set"
-                            src="{{ asset('img/heartmim.png') }}" alt=""></h2> -->
+            <!-- <h2 class="gapfix-heading">The gap we found — and <span>fixed.</span> <img loading="lazy" decoding="async" class="proper-set"
+                            src="{{ asset('img/heartmim.webp') }}" alt=""></h2> -->
             <p class="gapfix-subtext">
                 After months of research, lab testing, and consulting paediatricians and Ayurvedic practitioners,
                 we identified four critical gaps in children's nutrition products available in India.
@@ -615,7 +615,7 @@
             <!-- Row 1 -->
             <div class="gapfix-row">
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--problem"> <img src="{{ asset('img/btn-1.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--problem"> <img loading="lazy" decoding="async" src="{{ asset('img/btn-1.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--problem">01</div>
                     <div class="gapfix-card-body">
@@ -636,7 +636,7 @@
                 </div>
 
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--fix"> <img src="{{ asset('img/new-btn-1.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--fix"> <img loading="lazy" decoding="async" src="{{ asset('img/new-btn-1.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--fix">01</div>
                     <div class="gapfix-card-body">
@@ -652,7 +652,7 @@
             <!-- Row 2 -->
             <div class="gapfix-row">
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--problem"><img src="{{ asset('img/btn-2.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--problem"><img loading="lazy" decoding="async" src="{{ asset('img/btn-2.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--problem">02</div>
                     <div class="gapfix-card-body">
@@ -673,7 +673,7 @@
                 </div>
 
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--fix"> <img src="{{ asset('img/new-btn-2.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--fix"> <img loading="lazy" decoding="async" src="{{ asset('img/new-btn-2.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--fix">02</div>
                     <div class="gapfix-card-body">
@@ -689,7 +689,7 @@
             <!-- Row 3 -->
             <div class="gapfix-row">
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--problem"><img src="{{ asset('img/btn-3.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--problem"><img loading="lazy" decoding="async" src="{{ asset('img/btn-3.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--problem">03</div>
                     <div class="gapfix-card-body">
@@ -709,7 +709,7 @@
                 </div>
 
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--fix"><img src="{{ asset('img/new-btn-3.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--fix"><img loading="lazy" decoding="async" src="{{ asset('img/new-btn-3.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--fix">03</div>
                     <div class="gapfix-card-body">
@@ -725,7 +725,7 @@
             <!-- Row 4 -->
             <div class="gapfix-row">
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--problem"><img src="{{ asset('img/btn-4.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--problem"><img loading="lazy" decoding="async" src="{{ asset('img/btn-4.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--problem">04</div>
                     <div class="gapfix-card-body">
@@ -745,7 +745,7 @@
                 </div>
 
                 <div class="gapfix-card">
-                    <div class="gapfix-icon-box gapfix-icon-box--fix"><img src="{{ asset('img/new-btn-4.png') }}" alt="">
+                    <div class="gapfix-icon-box gapfix-icon-box--fix"><img loading="lazy" decoding="async" src="{{ asset('img/new-btn-4.webp') }}" alt="">
                     </div>
                     <div class="gapfix-num gapfix-num--fix">04</div>
                     <div class="gapfix-card-body">
@@ -762,13 +762,13 @@
 
         <!-- Footer Banner -->
         <div class="gapfix-footer-banner">
-            <div class="gapfix-footer-icon"> <img src="{{ asset('img/taddy.png') }}" alt=""></div>
+            <div class="gapfix-footer-icon"> <img loading="lazy" decoding="async" src="{{ asset('img/taddy.webp') }}" alt=""></div>
             <p class="gapfix-footer-text">
                 Because your child deserves more than just nutrition —<br>
                 they deserve <em>The Right Nutrition.</em>
             </p>
             <div>
-                <img src="{{ asset('img/sheeld.png') }}" alt="">
+                <img loading="lazy" decoding="async" src="{{ asset('img/sheeld.webp') }}" alt="">
             </div>
 
         </div>
@@ -798,7 +798,7 @@
                 <div class="nbap-card" data-s="1">
                     <div class="nbap-bubble">
                         <span class="nbap-num">01</span>
-                        <img src="{{ asset('img/blue1.png') }}" alt="Carefully Selected Ingredients"
+                        <img loading="lazy" decoding="async" src="{{ asset('img/blue1.webp') }}" alt="Carefully Selected Ingredients"
                             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nbap-emoji',textContent:'🌿'}))">
                     </div>
                     <div class="nbap-text-wrap">
@@ -822,7 +822,7 @@
                 <div class="nbap-card" data-s="2">
                     <div class="nbap-bubble">
                         <span class="nbap-num">02</span>
-                        <img src="{{ asset('img/blue2.png') }}" alt="Backed by Science and Experts"
+                        <img loading="lazy" decoding="async" src="{{ asset('img/blue2.webp') }}" alt="Backed by Science and Experts"
                             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nbap-emoji',textContent:'🔬'}))">
                     </div>
                     <div class="nbap-text-wrap">
@@ -846,7 +846,7 @@
                 <div class="nbap-card" data-s="3">
                     <div class="nbap-bubble">
                         <span class="nbap-num">03</span>
-                        <img src="{{ asset('img/blue-3.png') }}" alt="Clean and Safe Manufacturing"
+                        <img loading="lazy" decoding="async" src="{{ asset('img/blue-3.webp') }}" alt="Clean and Safe Manufacturing"
                             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nbap-emoji',textContent:'🏭'}))">
                     </div>
                     <div class="nbap-text-wrap">
@@ -869,7 +869,7 @@
                 <div class="nbap-card" data-s="4">
                     <div class="nbap-bubble">
                         <span class="nbap-num">04</span>
-                        <img src="{{ asset('img/blue-4.png') }}" alt="Made Fun and Yummy"
+                        <img loading="lazy" decoding="async" src="{{ asset('img/blue-4.webp') }}" alt="Made Fun and Yummy"
                             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nbap-emoji',textContent:'🐻'}))">
                     </div>
                     <div class="nbap-text-wrap">
@@ -892,7 +892,7 @@
                 <div class="nbap-card" data-s="5">
                     <div class="nbap-bubble">
                         <span class="nbap-num">05</span>
-                        <img src="{{ asset('img/kid.png') }}" alt="Better Nutrition Brighter Future"
+                        <img loading="lazy" decoding="async" src="{{ asset('img/kid.webp') }}" alt="Better Nutrition Brighter Future"
                             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nbap-emoji',textContent:'💪'}))">
                     </div>
                     <div class="nbap-text-wrap">
@@ -908,7 +908,7 @@
         <!-- BADGE BAR -->
         <div class="nbap-badges">
             <div class="nbap-badge">
-                <div class="nbap-bico"><img src="{{ asset('img/new-btn-2.png') }}" alt=""></div><span>NO Refined
+                <div class="nbap-bico"><img loading="lazy" decoding="async" src="{{ asset('img/new-btn-2.webp') }}" alt=""></div><span>NO Refined
                     Sugar</span>
             </div>
             <div class="nbap-bsep"></div>
@@ -926,7 +926,7 @@
 
             <div class="nbap-bsep"></div>
             <div class="nbap-badge nbap-fornon">
-                <div class="nbap-bico"><img src="{{ asset('img/new-btn-1.png') }}" alt=""></div><span> No Gelatin — Plant
+                <div class="nbap-bico"><img loading="lazy" decoding="async" src="{{ asset('img/new-btn-1.webp') }}" alt=""></div><span> No Gelatin — Plant
                     Based</span>
             </div>
         </div>

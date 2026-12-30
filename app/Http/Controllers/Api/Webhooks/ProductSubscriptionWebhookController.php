@@ -65,7 +65,10 @@ class ProductSubscriptionWebhookController extends Controller
 
         $paymentData = $payload['data']['payment'] ?? $payload['data'] ?? [];
         $cfPaymentId = (string) ($paymentData['cf_payment_id'] ?? $paymentData['payment_id'] ?? '');
-        $eventKey = 'psub:' . hash('sha256', "{$subId}:{$eventType}:{$cfPaymentId}:{$timestamp}");
+        $eventKeyParts = $cfPaymentId !== ''
+            ? "{$subId}:{$eventType}:{$cfPaymentId}"
+            : "{$subId}:{$eventType}:{$timestamp}";
+        $eventKey = 'psub:' . hash('sha256', $eventKeyParts);
 
         $existingEvent = WebhookEvent::where('event_key', $eventKey)->first();
         if ($existingEvent && $existingEvent->processed) {
@@ -110,7 +113,8 @@ class ProductSubscriptionWebhookController extends Controller
             $defaultAmount = $subscription
                 ? ($subscription->cycles_completed === 0 ? $subscription->month_1_price : $subscription->recurring_price)
                 : $intent->month_1_price;
-            $amount = (float) ($paymentData['payment_amount'] ?? $paymentData['amount'] ?? $defaultAmount);
+            $amount = round((float) ($paymentData['payment_amount'] ?? $paymentData['amount'] ?? $defaultAmount), 2);
+            $currency = strtoupper(trim((string) ($paymentData['payment_currency'] ?? $paymentData['currency'] ?? 'INR')));
             $paymentType = isset($paymentData['payment_type']) ? (string) $paymentData['payment_type'] : null;
             $authAmountRefund = data_get(
                 $paymentData,
@@ -122,13 +126,14 @@ class ProductSubscriptionWebhookController extends Controller
                 ? $this->subscriptionService->isTokenAuthorizationOnlyPayment($subscription, $amount, $paymentType, $authAmountRefund)
                 : $this->subscriptionService->isTokenAuthorizationOnlyAmount((float) $intent->month_1_price, 0, $amount, $paymentType, $authAmountRefund);
 
-            if ($isAuthToken) {
-                Log::warning('Ignored Cashfree token authorization webhook payment for product subscription.', [
+            if ($isAuthToken || $currency !== 'INR') {
+                Log::warning('Ignored invalid/AUTH/non-INR webhook payment for product subscription.', [
                     'subscription_id' => $subscription?->id,
                     'intent_uuid' => $intent?->uuid,
                     'cf_sub_reference' => $subscription?->cf_sub_reference ?? $intent?->cf_sub_reference,
                     'cf_payment_id' => $paymentIdToSave,
                     'payment_type' => $paymentType,
+                    'currency' => $currency,
                     'amount' => $amount,
                 ]);
                 $webhookEvent->update(['processed' => true]);

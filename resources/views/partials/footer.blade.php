@@ -126,6 +126,13 @@
             </form>
             <div class="newsletterSubscribeMessage" id="footerNewsletterMessage"
                 style="display:none;margin-top:8px;font-size:.8rem;font-weight:800;"></div>
+            @if (app(\App\Services\Security\RecaptchaService::class)->isEnabled() && config('services.recaptcha.site_key'))
+                <p style="margin-top:10px;font-size:.68rem;line-height:1.45;color:#94a3b8;">
+                    Protected by reCAPTCHA ·
+                    <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">Privacy</a> &amp;
+                    <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">Terms</a>
+                </p>
+            @endif
         </div>
     </div>
 

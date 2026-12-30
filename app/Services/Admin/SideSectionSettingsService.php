@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Models\Setting;
+use App\Support\ImageOptimizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -14,7 +15,7 @@ class SideSectionSettingsService
     /** @param array<string, mixed> $data */
     public function update(array $data, ?UploadedFile $logo = null, bool $removeLogo = false): void
     {
-        $logoPath = $logo?->store('settings', 'public');
+        $logoPath = $logo ? ImageOptimizer::storeOptimized($logo, 'settings', 'public', 600, 86) : null;
         $previousLogo = Setting::get('side_section_logo');
         $socialLinks = [];
 

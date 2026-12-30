@@ -125,6 +125,15 @@ class CashfreeSubscriptionSystemTest extends TestCase
         ]);
 
         Http::fake([
+            'https://sandbox.cashfree.com/pg/subscriptions/*/payments' => Http::response([
+                [
+                    'cf_payment_id' => 'cf_pay_plus_999',
+                    'payment_status' => 'SUCCESS',
+                    'payment_type' => 'CHARGE',
+                    'payment_amount' => 999.00,
+                    'payment_currency' => 'INR',
+                ],
+            ], 200),
             'https://sandbox.cashfree.com/pg/subscriptions/*' => Http::response([
                 'subscription_id' => 'sub_test_ Aarav_123',
                 'cf_subscription_id' => 'cf_sub_active_456',

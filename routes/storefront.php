@@ -99,6 +99,8 @@ Route::view('/privacy', 'frontend.storefront.pages.privacy')->name('privacy');
 Route::view('/cookies', 'frontend.storefront.pages.cookies')->name('cookies');
 Route::view('/return-policy', 'frontend.storefront.pages.return-policy')->name('return-policy');
 Route::view('/terms', 'frontend.storefront.pages.terms')->name('terms');
+Route::permanentRedirect('/TOS', '/terms');
+Route::permanentRedirect('/tos', '/terms');
 Route::view('/cart', 'frontend.storefront.checkout.cart')->name('cart.page');
 
 Route::get('/contact', [FrontendContactController::class, 'index'])->name('contact');

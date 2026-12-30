@@ -62,6 +62,10 @@ class AccessControlController extends Controller
 
     public function storeRole(StoreRoleRequest $request)
     {
+        if (! $this->actorCanGrantPermissions($request->user('admin'), $request->input('permissions', []))) {
+            return response()->json(['success' => false, 'message' => 'You cannot grant permissions you do not hold.'], 403);
+        }
+
         $this->accessControl->createRole($request->name, $request->permissions);
 
         return response()->json(['success' => true, 'message' => 'Role created successfully.']);
@@ -73,6 +77,10 @@ class AccessControlController extends Controller
 
         if ($role->name === 'Super Admin') {
             return response()->json(['success' => false, 'message' => 'Cannot edit the Super Admin role.'], 403);
+        }
+
+        if (! $this->actorCanGrantPermissions($request->user('admin'), $request->input('permissions', []))) {
+            return response()->json(['success' => false, 'message' => 'You cannot grant permissions you do not hold.'], 403);
         }
 
         $this->accessControl->updateRole($role, $request->name, $request->permissions);
@@ -97,7 +105,14 @@ class AccessControlController extends Controller
     
     public function storeUser(StoreAdminUserRequest $request)
     {
-        $this->accessControl->createAdmin($request->validated());
+        $actor = $request->user('admin');
+        $validated = $request->validated();
+
+        if ($validated['role'] === 'Super Admin' && ! $actor?->hasRole('Super Admin', 'admin')) {
+            return response()->json(['success' => false, 'message' => 'Only a Super Admin can assign the Super Admin role.'], 403);
+        }
+
+        $this->accessControl->createAdmin($validated);
 
         return response()->json(['success' => true, 'message' => 'User created successfully.']);
     }
@@ -106,8 +121,16 @@ class AccessControlController extends Controller
     {
         abort_unless($this->isManagedAdmin($admin), 404);
 
+        $actor = $request->user('admin');
+        $validated = $request->validated();
+        $isActorSuperAdmin = $actor?->hasRole('Super Admin', 'admin') ?? false;
+
+        if (($admin->hasRole('Super Admin', 'admin') || $validated['role'] === 'Super Admin') && ! $isActorSuperAdmin) {
+            return response()->json(['success' => false, 'message' => 'Only a Super Admin can modify or assign Super Admin accounts.'], 403);
+        }
+
         $rolesBefore = $admin->roles()->pluck('name')->sort()->values()->all();
-        $this->accessControl->updateAdmin($admin, $request->validated());
+        $this->accessControl->updateAdmin($admin, $validated);
         try {
             app(\App\Services\Audit\AuditService::class)->record(
                 $admin,
@@ -130,9 +153,39 @@ class AccessControlController extends Controller
             return response()->json(['success' => false, 'message' => 'Cannot delete yourself.'], 403);
         }
 
+        if ($admin->hasRole('Super Admin', 'admin')) {
+            return response()->json(['success' => false, 'message' => 'Cannot delete a Super Admin account.'], 403);
+        }
+
         $admin->delete();
 
         return response()->json(['success' => true, 'message' => 'User deleted successfully.']);
+    }
+
+    private function actorCanGrantPermissions(?User $actor, mixed $permissions): bool
+    {
+        if (! $actor) {
+            return false;
+        }
+        if ($actor->hasRole('Super Admin', 'admin')) {
+            return true;
+        }
+        if (! is_array($permissions)) {
+            return true;
+        }
+
+        foreach ($permissions as $module => $actions) {
+            if (! is_array($actions)) {
+                continue;
+            }
+            foreach (['view', 'manage'] as $action) {
+                if (($actions[$action] ?? null) === '1' && ! $actor->hasPermissionTo("{$action} {$module}", 'admin')) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private function isManagedAdmin(User $user): bool

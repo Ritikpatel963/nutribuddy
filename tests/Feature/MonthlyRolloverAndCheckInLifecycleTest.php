@@ -589,6 +589,15 @@ class MonthlyRolloverAndCheckInLifecycleTest extends TestCase
         ]);
 
         \Illuminate\Support\Facades\Http::fake([
+            'https://sandbox.cashfree.com/pg/subscriptions/sub_pro_new_1/payments' => \Illuminate\Support\Facades\Http::response([
+                [
+                    'cf_payment_id'    => 'cf_pay_pro_499',
+                    'payment_status'   => 'SUCCESS',
+                    'payment_type'     => 'CHARGE',
+                    'payment_amount'   => 499.00,
+                    'payment_currency' => 'INR',
+                ],
+            ], 200),
             'https://sandbox.cashfree.com/pg/subscriptions/sub_pro_new_1' => \Illuminate\Support\Facades\Http::response([
                 'subscription_id'     => 'sub_pro_new_1',
                 'cf_subscription_id'  => 'cf_sub_pro_new_1',

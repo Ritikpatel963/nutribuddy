@@ -22,6 +22,7 @@ class ReconcilePendingRefundsCommand extends Command
             ->whereIn('provider', ['cashfree', 'razorpay'])
             ->where('status', 'processing')
             ->where('updated_at', '<=', $cutoff)
+            ->orderBy('updated_at')
             ->orderBy('id')
             ->limit(100)
             ->get();
@@ -35,6 +36,9 @@ class ReconcilePendingRefundsCommand extends Command
                 $settled++;
             } elseif (($res['status'] ?? '') === 'failed') {
                 $failed++;
+            } else {
+                // Rotate still-processing refunds to the back of the queue so later rows are never starved.
+                $payment->touch();
             }
         }
 

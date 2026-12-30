@@ -213,7 +213,7 @@
                                     </div>
                                 @else
                                     <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm d-none" style="width:140px;" id="cardImagePreviewWrap">
-                                        <img src="" id="cardImagePreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
+                                        <img id="cardImagePreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
                                     </div>
                                 @endif
                                 <input type="file" name="card_image" id="cardImageInput" class="form-control" accept="image/*">
@@ -233,7 +233,7 @@
                                     </div>
                                 @else
                                     <div class="mb-12 radius-12 overflow-hidden border bg-white shadow-sm d-none" style="width:140px;" id="cardHoverPreviewWrap">
-                                        <img src="" id="cardHoverPreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
+                                        <img id="cardHoverPreviewImg" class="w-100 object-fit-cover" style="aspect-ratio:1/1;">
                                     </div>
                                 @endif
                                 <input type="file" name="card_hover_image" id="cardHoverInput" class="form-control" accept="image/*">

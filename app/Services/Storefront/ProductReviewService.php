@@ -5,6 +5,7 @@ namespace App\Services\Storefront;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductReview;
+use App\Support\ImageOptimizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -23,7 +24,7 @@ class ProductReviewService
 
         try {
             foreach ($images as $image) {
-                $imagePaths[] = $image->store('reviews', 'public');
+                $imagePaths[] = ImageOptimizer::storeOptimized($image, 'reviews', 'public', 1200, 80);
                 $storedPaths[] = end($imagePaths);
             }
 

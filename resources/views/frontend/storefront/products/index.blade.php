@@ -201,8 +201,8 @@
                             }
                             $reviewCount = $product->reviews_count ?? 0;
                             $rating = (float) ($product->reviews_avg_rating ?? 0);
-                            $defaultImageUrl = $product->defaultCardImageUrl('img/product2.png');
-                            $hoverImageUrl = $product->hoverCardImageUrl('img/product2.png');
+                            $defaultImageUrl = $product->defaultCardImageUrl('img/product2.webp');
+                            $hoverImageUrl = $product->hoverCardImageUrl('img/product2.webp');
                         @endphp
 
                         <div class="pc pc-{{ $catSlug }} plp-card {{ $selectedVariant ? 'has-variants' : 'no-variants' }}"

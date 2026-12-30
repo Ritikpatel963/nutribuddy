@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\ProductCashfreeSubscriptionPlan;
 use App\Models\ProductComboItem;
 use App\Models\ProductImage;
+use App\Support\ImageOptimizer;
 use App\Models\ProductSubscriptionPlan;
 use App\Services\InventoryBatchService;
 use App\Services\Payments\CashfreeSubscriptionService;
@@ -134,7 +135,7 @@ class ProductManagementService
             // Handle Image Uploads
             if ($request->hasFile('images')) {
                 foreach ($request->file('images') as $index => $image) {
-                    $path = $image->store('products', 'public');
+                    $path = ImageOptimizer::storeOptimized($image, 'products', 'public', 1200, 82);
                     ProductImage::create([
                         'product_id' => $product->id,
                         'image_path' => $path,
@@ -360,7 +361,7 @@ class ProductManagementService
 
                 $lastSortOrder = $product->images()->max('sort_order') ?? -1;
                 foreach ($request->file('images') as $index => $image) {
-                    $path = $image->store('products', 'public');
+                    $path = ImageOptimizer::storeOptimized($image, 'products', 'public', 1200, 82);
                     ProductImage::create([
                         'product_id' => $product->id,
                         'image_path' => $path,

@@ -1095,7 +1095,8 @@
                     });
                 });
 
-                if (addBtn) {
+                if (addBtn && !addBtn.dataset.nbBound) {
+                    addBtn.dataset.nbBound = '1';
                     addBtn.addEventListener('click', async () => {
                         const productId = card.dataset.productId;
                         const variantId = card.dataset.selectedVariantId || null;
@@ -1608,7 +1609,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
 
     function normalizeImage(src) {
-        if (!src) return '/img/product2.png';
+        if (!src) return '/img/product2.webp';
         if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/')) return src;
         return `/${src.replace(/^\/+/, '')}`;
     }
@@ -1636,7 +1637,7 @@ window.addEventListener("DOMContentLoaded", () => {
             storageImageUrl(item?.product_variant?.image_path) ||
             storageImageUrl(item?.product?.primary_image?.image_path) ||
             storageImageUrl(item?.product?.images?.[0]?.image_path) ||
-            '/img/product2.png'
+            '/img/product2.webp'
         );
     }
 
@@ -1826,7 +1827,7 @@ window.addEventListener("DOMContentLoaded", () => {
             const qty = Number(it.quantity || 1);
             const variantLabel = cartVariantLabel(it);
             const row = createCartRow(
-                it.image || '/img/product2.png',
+                it.image || '/img/product2.webp',
                 it.product_name || 'Product',
                 it.unit_price,
                 qty,
@@ -3011,7 +3012,7 @@ window.addEventListener("DOMContentLoaded", () => {
             checkoutStorageImageUrl(item?.product?.primary_image?.image_path) ||
             checkoutStorageImageUrl(item?.product?.images?.[0]?.image_path) ||
             item?.fallback_image ||
-            '/img/product2.png';
+            '/img/product2.webp';
     }
 
     function escapeCheckoutText(value) {
@@ -3439,7 +3440,7 @@ window.addEventListener("DOMContentLoaded", () => {
                 cart_item: {
                     product: { name: it.product_name },
                     product_variant: { name: it.variant_name },
-                    fallback_image: it.image || '/img/product2.png',
+                    fallback_image: it.image || '/img/product2.webp',
                     id: null,
                     product_id: it.product_id,
                     product_variant_id: it.product_variant_id

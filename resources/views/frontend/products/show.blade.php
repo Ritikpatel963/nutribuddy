@@ -100,7 +100,7 @@
                             <div class="flavor-name">No Added Sugar</div>
                         </div>
                         <div class="flavor-opt active">
-                            <div class="flavor-emoji"> <img src="{{ asset('img/no-preservatives.png') }}" alt=""></div>
+                            <div class="flavor-emoji"> <img src="{{ asset('img/no-preservatives.webp') }}" alt=""></div>
                             <div class="flavor-name">No Preservatives</div>
                         </div>
                         <div class="flavor-opt active">

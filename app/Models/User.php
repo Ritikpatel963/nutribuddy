@@ -15,6 +15,9 @@ class User extends Authenticatable
 {
     use HasFactory, HasRoles, Notifiable;
 
+    /** All Spatie roles and permissions in this application belong to the admin guard. */
+    protected $guard_name = 'admin';
+
     /**
      * The attributes that are mass assignable.
      *

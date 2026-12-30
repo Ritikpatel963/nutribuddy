@@ -86,10 +86,10 @@ class NewsletterSubscriberController extends Controller
                 ->chunk(200, function ($subscribers) use ($handle) {
                     foreach ($subscribers as $subscriber) {
                         fputcsv($handle, [
-                            $subscriber->email,
-                            $subscriber->name,
-                            $subscriber->status,
-                            $subscriber->source,
+                            \App\Support\CsvSanitizer::escapeCell($subscriber->email),
+                            \App\Support\CsvSanitizer::escapeCell($subscriber->name),
+                            \App\Support\CsvSanitizer::escapeCell($subscriber->status),
+                            \App\Support\CsvSanitizer::escapeCell($subscriber->source),
                             optional($subscriber->subscribed_at)->format('Y-m-d H:i:s'),
                             optional($subscriber->unsubscribed_at)->format('Y-m-d H:i:s'),
                             optional($subscriber->created_at)->format('Y-m-d H:i:s'),

@@ -64,6 +64,8 @@ class UserInvoiceController extends Controller
     {
         $this->authorizeOrder($request, $order);
         $order->load(['items', 'payments']);
+        $order->makeHidden(['admin_note', 'pricing_snapshot']);
+        $order->payments->each->makeHidden(['gateway_signature', 'gateway_payload', 'failure_reason']);
 
         return response()->json([
             'invoice_number' => $order->display_invoice_number,
@@ -112,8 +114,18 @@ class UserInvoiceController extends Controller
 
     private function authorizeOrder(Request $request, Order $order): void
     {
+        $admin = auth('admin')->user();
+        if ($admin && (
+            $admin->hasRole('Super Admin', 'admin')
+            || $admin->checkPermissionTo('view orders', 'admin')
+            || $admin->checkPermissionTo('manage orders', 'admin')
+        )) {
+            return;
+        }
+
+        $user = $request->user('web') ?: $request->user();
         abort_unless(
-            (int) $order->user_id === (int) $request->user()->id || $request->user()->role === 'admin',
+            $user && (int) $order->user_id === (int) $user->id,
             403
         );
     }

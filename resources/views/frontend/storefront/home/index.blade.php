@@ -1,5 +1,7 @@
 @extends('layouts.main')
 @section('title', "NutriBuddy – India's #1 Kids Wellness Gummy")
+@section('meta_description', 'Shop NutriBuddy kids wellness gummies, daily nutrition blends, and pediatrician-backed personalized diet charts made with natural Ayurvedic ingredients in India.')
+@section('meta_keywords', 'NutriBuddy, kids wellness gummies India, DHA Brahmi gummies, children immunity nutrition, personalized kids diet chart')
 
 @section('content')
     <!-- ══════════════════════════════════════════

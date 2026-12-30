@@ -7,6 +7,8 @@ use App\Models\OrderShipmentEvent;
 use App\Services\InventoryBatchService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -29,52 +31,70 @@ class ShipmentService
      */
     public function push(Order $order, array $package = []): void
     {
-        if ($order->status === 'cancelled') {
-            throw new RuntimeException('Cancelled orders cannot be sent to Shiprocket.');
-        }
-        if (filled($order->shiprocket_order_id)) {
-            throw new RuntimeException('This order is already in Shiprocket.');
+        $lock = Cache::lock("shiprocket:push:{$order->id}", 30);
+        if (! $lock->get()) {
+            throw new RuntimeException('This order is already being sent to Shiprocket. Please wait a moment.');
         }
 
-        $order->loadMissing('items');
-        if ($order->items->isEmpty()) {
-            throw new RuntimeException('This order has no items.');
+        try {
+            $freshOrder = Order::query()->with('items')->findOrFail($order->id);
+            if ($freshOrder->status === 'cancelled') {
+                throw new RuntimeException('Cancelled orders cannot be sent to Shiprocket.');
+            }
+            if (filled($freshOrder->shiprocket_order_id)) {
+                throw new RuntimeException('This order is already in Shiprocket.');
+            }
+            if ($freshOrder->items->isEmpty()) {
+                throw new RuntimeException('This order has no items.');
+            }
+
+            $batchCheck = app(InventoryBatchService::class)->hasCompleteBatchAllocations($freshOrder);
+            if (! $batchCheck['complete']) {
+                throw new RuntimeException(
+                    'Select inventory batches for all batch-tracked items before sending to Shiprocket: '
+                    .implode(', ', $batchCheck['missing'])
+                );
+            }
+
+            $dimensions = $this->shiprocket->resolvePackageDimensions($freshOrder, $package);
+            $response = $this->shiprocket->createOrder($freshOrder, $dimensions);
+
+            $shiprocketOrderId = $response['order_id'] ?? null;
+            if (blank($shiprocketOrderId)) {
+                throw new RuntimeException('Shiprocket did not return an order id.');
+            }
+
+            $cancelledDuringPush = false;
+            DB::transaction(function () use ($freshOrder, $response, $shiprocketOrderId, $dimensions, &$cancelledDuringPush): void {
+                $locked = Order::query()->whereKey($freshOrder->id)->lockForUpdate()->firstOrFail();
+                $locked->forceFill([
+                    'shiprocket_order_id' => (string) $shiprocketOrderId,
+                    'shiprocket_shipment_id' => filled($response['shipment_id'] ?? null) ? (string) $response['shipment_id'] : null,
+                    'awb_code' => filled($response['awb_code'] ?? null) ? (string) $response['awb_code'] : $locked->awb_code,
+                    'courier_name' => filled($response['courier_name'] ?? null) ? (string) $response['courier_name'] : $locked->courier_name,
+                    'package_length' => $dimensions['length'],
+                    'package_breadth' => $dimensions['breadth'],
+                    'package_height' => $dimensions['height'],
+                    'package_weight' => $dimensions['weight'],
+                    'shiprocket_status' => 'ORDER CREATED',
+                    'shiprocket_status_at' => now(),
+                ])->save();
+
+                $cancelledDuringPush = $locked->status === 'cancelled';
+            });
+
+            $this->recordEvent($freshOrder, [
+                'status' => 'ORDER CREATED',
+                'activity' => 'Order sent to Shiprocket',
+                'occurred_at' => now(),
+            ], 'system');
+
+            if ($cancelledDuringPush) {
+                \App\Jobs\CancelShiprocketOrder::dispatch($freshOrder);
+            }
+        } finally {
+            $lock->release();
         }
-
-        $batchCheck = app(InventoryBatchService::class)->hasCompleteBatchAllocations($order);
-        if (! $batchCheck['complete']) {
-            throw new RuntimeException(
-                'Select inventory batches for all batch-tracked items before sending to Shiprocket: '
-                .implode(', ', $batchCheck['missing'])
-            );
-        }
-
-        $dimensions = $this->shiprocket->resolvePackageDimensions($order, $package);
-        $response = $this->shiprocket->createOrder($order, $dimensions);
-
-        $shiprocketOrderId = $response['order_id'] ?? null;
-        if (blank($shiprocketOrderId)) {
-            throw new RuntimeException('Shiprocket did not return an order id.');
-        }
-
-        $order->forceFill([
-            'shiprocket_order_id' => (string) $shiprocketOrderId,
-            'shiprocket_shipment_id' => filled($response['shipment_id'] ?? null) ? (string) $response['shipment_id'] : null,
-            'awb_code' => filled($response['awb_code'] ?? null) ? (string) $response['awb_code'] : $order->awb_code,
-            'courier_name' => filled($response['courier_name'] ?? null) ? (string) $response['courier_name'] : $order->courier_name,
-            'package_length' => $dimensions['length'],
-            'package_breadth' => $dimensions['breadth'],
-            'package_height' => $dimensions['height'],
-            'package_weight' => $dimensions['weight'],
-            'shiprocket_status' => 'ORDER CREATED',
-            'shiprocket_status_at' => now(),
-        ])->save();
-
-        $this->recordEvent($order, [
-            'status' => 'ORDER CREATED',
-            'activity' => 'Order sent to Shiprocket',
-            'occurred_at' => now(),
-        ], 'system');
     }
 
     public function assignAwb(Order $order, ?int $courierId = null): void
@@ -267,17 +287,24 @@ class ShipmentService
             ], 'webhook');
         }
 
-        if (blank($order->awb_code) && $awb !== '') {
-            $order->forceFill(['awb_code' => $awb]);
-        }
+        DB::transaction(function () use ($order, $awb, $current, $at, $courier): void {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->first();
+            if (! $locked) {
+                return;
+            }
 
-        if ($current !== '') {
-            $this->applyStatus($order, $current, $at, $courier, quiet: true);
-        } else {
-            $order->saveQuietly();
-        }
+            if (blank($locked->awb_code) && $awb !== '') {
+                $locked->forceFill(['awb_code' => $awb]);
+            }
 
-        return $order;
+            if ($current !== '') {
+                $this->applyStatus($locked, $current, $at, $courier, quiet: true);
+            } else {
+                $locked->saveQuietly();
+            }
+        });
+
+        return $order->fresh();
     }
 
     /**

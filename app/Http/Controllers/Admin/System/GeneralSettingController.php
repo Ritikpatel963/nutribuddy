@@ -37,9 +37,31 @@ class GeneralSettingController extends Controller
     public function update(UpdateGeneralSettingsRequest $request): RedirectResponse
     {
         $validated = $request->validated();
+        $customCodeKeys = ['custom_head_css', 'custom_head_scripts', 'custom_body_scripts'];
+        $isSuperAdmin = $request->user('admin')?->hasRole('Super Admin', 'admin') ?? false;
+        $customCodeUpdated = [];
 
         foreach ($validated as $key => $value) {
+            if (in_array($key, $customCodeKeys, true) && ! $isSuperAdmin) {
+                continue;
+            }
+            if (in_array($key, $customCodeKeys, true) && (string) Setting::get($key, '') !== (string) ($value ?? '')) {
+                $customCodeUpdated[] = $key;
+            }
             Setting::set($key, $value ?? '', 'general');
+        }
+
+        if ($customCodeUpdated !== [] && $request->user('admin')) {
+            try {
+                app(\App\Services\Audit\AuditService::class)->record(
+                    $request->user('admin'),
+                    'custom_code_updated',
+                    [],
+                    ['keys' => $customCodeUpdated]
+                );
+            } catch (\Throwable) {
+                // Never block settings save if audit recording fails.
+            }
         }
 
         return back()->with('success', 'Settings updated successfully.');

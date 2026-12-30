@@ -88,33 +88,35 @@ class OrderPlacementService
                 $coupon = Coupon::query()->whereKey($coupon->id)->lockForUpdate()->firstOrFail();
             }
 
-            $cart = $this->resolveUserCart($user)
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            $cart = $this->resolveUserCart($lockedUser)
                 ->load(['items.product.taxRate', 'items.product.primaryImage', 'items.product.images', 'items.productVariant']);
 
             abort_if($cart->items->isEmpty(), 422, 'Cart is empty.');
 
-            // Always use the user's full balance — PricingService caps it to the allowed % automatically.
-            $coinsToRedeem = (int) $user->coins_balance;
+            // Always use the locked user's current balance — PricingService caps it to the allowed % automatically.
+            $coinsToRedeem = max(0, (int) $lockedUser->coins_balance);
 
             $pricing = $this->pricingService->calculate($cart->items, $coupon, $coinsToRedeem, $shippingAddress->state);
-            // R9/R10: COD fee on COD orders; online-switch discount when COD was selected first in this checkout.
+            // R9/R10: COD fee on COD orders; online-switch discount only when confirmed.
             $pricing = $this->pricingService->applyPaymentMethodAdjustments(
                 $pricing,
                 'cod',
                 (bool) session()->get(CheckoutSummaryService::COD_SELECTED_SESSION_KEY, false)
             );
-            $this->validateCouponRules($coupon, (float) $pricing['subtotal'], $user->id);
+            $this->validateCouponRules($coupon, (float) $pricing['display_subtotal'], $lockedUser->id);
             $this->validateInventory($cart);
 
-            $user->syncNameFromInput($billingAddress->full_name ?: $shippingAddress->full_name);
-            $user->syncEmailIfEmpty($validated['customer_email'] ?? ($billingAddress->email ?: $shippingAddress->email));
+            $lockedUser->syncNameFromInput($billingAddress->full_name ?: $shippingAddress->full_name);
+            $lockedUser->syncEmailIfEmpty($validated['customer_email'] ?? ($billingAddress->email ?: $shippingAddress->email));
 
-            $order = $this->createOrder($user, $shippingAddress, $billingAddress, $sameAsBilling, $coupon, $pricing, $validated, $checkoutToken);
-            $this->recordRedeemedCoins($order, $user);
+            $order = $this->createOrder($lockedUser, $shippingAddress, $billingAddress, $sameAsBilling, $coupon, $pricing, $validated, $checkoutToken);
+            $this->recordRedeemedCoins($order, $lockedUser);
             $this->createOrderItems($order, $this->serializeLineItems($pricing['line_items']));
             $this->createPayment($order);
-            $this->recordCouponUsage($order, $coupon, $user);
-            $this->recordStatusHistory($order, $user);
+            $this->recordCouponUsage($order, $coupon, $lockedUser);
+            $this->recordStatusHistory($order, $lockedUser);
 
             $cart->items()->delete();
 
@@ -152,28 +154,40 @@ class OrderPlacementService
                 $coupon = Coupon::query()->whereKey($coupon->id)->lockForUpdate()->firstOrFail();
             }
 
-            $cart = $this->resolveUserCart($user)
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            $cart = $this->resolveUserCart($lockedUser)
                 ->load(['items.product.taxRate', 'items.product.primaryImage', 'items.product.images', 'items.productVariant']);
 
             abort_if($cart->items->isEmpty(), 422, 'Cart is empty.');
 
-            $coinsToRedeem = (int) $user->coins_balance;
-            $codSelectedFirst = (bool) session()->get(CheckoutSummaryService::COD_SELECTED_SESSION_KEY, false);
+            $coinsToRedeem = max(0, (int) $lockedUser->coins_balance);
+            $codSelectedFirst = session()->has(CheckoutSummaryService::PREPAID_SWITCH_CONFIRMED_SESSION_KEY)
+                ? (bool) session()->get(CheckoutSummaryService::PREPAID_SWITCH_CONFIRMED_SESSION_KEY, false)
+                : (bool) session()->get(CheckoutSummaryService::COD_SELECTED_SESSION_KEY, false);
 
             $pricing = $this->pricingService->calculate($cart->items, $coupon, $coinsToRedeem, $shippingAddress->state);
             $pricing = $this->pricingService->applyPaymentMethodAdjustments($pricing, $paymentMethod, $codSelectedFirst);
 
-            $this->validateCouponRules($coupon, (float) $pricing['subtotal'], $user->id);
+            $this->validateCouponRules($coupon, (float) $pricing['display_subtotal'], $lockedUser->id);
             $this->validateInventory($cart);
 
-            $user->syncNameFromInput($billingAddress->full_name ?: $shippingAddress->full_name);
-            $user->syncEmailIfEmpty($validated['customer_email'] ?? ($billingAddress->email ?: $shippingAddress->email));
+            $lockedUser->syncNameFromInput($billingAddress->full_name ?: $shippingAddress->full_name);
+            $lockedUser->syncEmailIfEmpty($validated['customer_email'] ?? ($billingAddress->email ?: $shippingAddress->email));
 
             $serializedLines = $this->serializeLineItems($pricing['line_items']);
             $snapshotPricing = array_diff_key($pricing, ['line_items' => true]);
+            $canonicalHash = hash('sha256', json_encode([
+                'lines' => array_map(fn (array $l) => [$l['product_id'] ?? null, $l['product_variant_id'] ?? null, $l['quantity'] ?? 0], $serializedLines),
+                'shipping_address_id' => $shippingAddress->id,
+                'billing_address_id' => $billingAddress->id,
+                'coupon_id' => $coupon?->id,
+                'grand_total' => round((float) $pricing['grand_total'], 2),
+                'coins_redeemed' => (int) ($pricing['coins_redeemed'] ?? 0),
+            ]));
 
             $existing = CheckoutIntent::query()
-                ->where('user_id', $user->id)
+                ->where('user_id', $lockedUser->id)
                 ->where('uuid', $checkoutToken)
                 ->lockForUpdate()
                 ->first();
@@ -185,18 +199,23 @@ class OrderPlacementService
             if ($existing
                 && $existing->status === 'initiated'
                 && $existing->payment_method === $paymentMethod
-                && abs((float) $existing->amount - (float) $pricing['grand_total']) < 0.01) {
+                && abs((float) $existing->amount - (float) $pricing['grand_total']) < 0.01
+                && (string) data_get($existing->payload_snapshot, 'canonical_hash') === $canonicalHash) {
                 return $existing;
             }
 
             $intentUuid = ($existing && $existing->status !== 'initiated') ? (string) Str::uuid() : $checkoutToken;
+            if ($existing && $existing->status === 'initiated') {
+                $existing->forceFill(['status' => 'expired', 'failure_reason' => 'Superseded by updated checkout snapshot.'])->save();
+                $intentUuid = (string) Str::uuid();
+            }
             $gatewayRef = 'CHK-'.now()->format('Ymd').'-'.strtoupper(Str::random(6));
             $customerEmail = ($validated['customer_email'] ?? null)
-                ?: ($billingAddress->email ?: ($shippingAddress->email ?: $user->email));
+                ?: ($billingAddress->email ?: ($shippingAddress->email ?: $lockedUser->email));
 
             return CheckoutIntent::create([
                 'uuid' => $intentUuid,
-                'user_id' => $user->id,
+                'user_id' => $lockedUser->id,
                 'payment_method' => $paymentMethod,
                 'status' => 'initiated',
                 'gateway_order_ref' => $gatewayRef,
@@ -204,6 +223,7 @@ class OrderPlacementService
                 'currency' => 'INR',
                 'expires_at' => now()->addHours(2),
                 'payload_snapshot' => [
+                    'canonical_hash' => $canonicalHash,
                     'shipping_address_id' => $shippingAddress->id,
                     'billing_address_id' => $billingAddress->id,
                     'shipping_same_as_billing' => $sameAsBilling && (int) $billingAddress->id === (int) $shippingAddress->id,
@@ -351,7 +371,29 @@ class OrderPlacementService
             $user->syncNameFromInput($billingName ?: $shippingName);
             $user->syncEmailIfEmpty($snapshot['customer_email'] ?? ($billingSnap['email'] ?? ($shippingSnap['email'] ?? null)));
 
-            $coinsRedeemed = min((int) ($pricing['coins_redeemed'] ?? 0), max(0, (int) $user->coins_balance));
+            $intendedCoins = (int) ($pricing['coins_redeemed'] ?? 0);
+            if ($intendedCoins > (int) $user->coins_balance) {
+                Log::warning('Coin balance dropped below online intent redemption before finalization.', [
+                    'intent_id' => $lockedIntent->id,
+                    'user_id' => $user->id,
+                    'intended_coins' => $intendedCoins,
+                    'available_coins' => (int) $user->coins_balance,
+                ]);
+            }
+            if ($coupon) {
+                try {
+                    $coupon->assertUsableFor($user->id);
+                } catch (\Throwable $couponErr) {
+                    Log::warning('Coupon reached limit before online intent finalization.', [
+                        'intent_id' => $lockedIntent->id,
+                        'coupon_id' => $coupon->id,
+                        'user_id' => $user->id,
+                        'error' => $couponErr->getMessage(),
+                    ]);
+                }
+            }
+
+            $coinsRedeemed = min($intendedCoins, max(0, (int) $user->coins_balance));
 
             $order = Order::create([
                 'order_number' => $lockedIntent->gateway_order_ref ?: $this->generateOrderNumber(),

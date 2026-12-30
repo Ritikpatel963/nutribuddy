@@ -5,7 +5,7 @@ return [
     'currency_code' => env('STOREFRONT_CURRENCY_CODE', 'INR'),
     'currency_locale' => env('STOREFRONT_CURRENCY_LOCALE', 'en-IN'),
 
-    'default_product_image' => env('STOREFRONT_DEFAULT_PRODUCT_IMAGE', 'img/product2.png'),
+    'default_product_image' => env('STOREFRONT_DEFAULT_PRODUCT_IMAGE', 'img/product2.webp'),
     'default_admin_thumbnail' => env('STOREFRONT_DEFAULT_ADMIN_THUMBNAIL', 'assets/images/logo-icon.png'),
 
     'related_products_limit' => (int) env('STOREFRONT_RELATED_PRODUCTS_LIMIT', 8),

@@ -3,6 +3,7 @@
 namespace App\Services\Ecommerce;
 
 use App\Models\Ingredient;
+use App\Support\ImageOptimizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -14,7 +15,7 @@ class IngredientManagementService
     /** @param array<string, mixed> $data */
     public function create(array $data, ?UploadedFile $icon = null): Ingredient
     {
-        $iconPath = $icon?->store('ingredients/icons', 'public');
+        $iconPath = $icon ? ImageOptimizer::storeOptimized($icon, 'ingredients/icons', 'public', 600, 82) : null;
         $attributes = $this->attributes($data);
         if ($iconPath) {
             $attributes['icon_path'] = $iconPath;
@@ -39,7 +40,7 @@ class IngredientManagementService
     /** @param array<string, mixed> $data */
     public function update(Ingredient $ingredient, array $data, ?UploadedFile $icon = null): void
     {
-        $newIconPath = $icon?->store('ingredients/icons', 'public');
+        $newIconPath = $icon ? ImageOptimizer::storeOptimized($icon, 'ingredients/icons', 'public', 600, 82) : null;
         $previousIconPath = $ingredient->icon_path;
         $attributes = $this->attributes($data, updating: true);
         if ($newIconPath) {

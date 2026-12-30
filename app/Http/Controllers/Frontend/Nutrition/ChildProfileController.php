@@ -213,4 +213,33 @@ class ChildProfileController extends Controller
             ->route('child-profile', ['child_id' => $child->id])
             ->with('success', 'Child profile updated successfully.');
     }
+
+    public function destroyData(Request $request, Child $child, ChildDataPortabilityService $portability)
+    {
+        abort_unless((int) $child->user_id === (int) $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'confirm_deletion' => ['accepted'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $portability->eraseChildData(
+                $child,
+                $request->user(),
+                $validated['reason'] ?? null,
+                'web'
+            );
+        } catch (\Throwable $e) {
+            Log::error('Child data deletion failed.', ['child_id' => $child->id, 'error' => $e->getMessage()]);
+
+            return redirect()
+                ->route('child-profile', ['child_id' => $child->id])
+                ->with('error', 'Unable to complete child data deletion right now. Please contact support.');
+        }
+
+        return redirect()
+            ->route('child-profile')
+            ->with('success', 'Child health profile and related data have been deleted.');
+    }
 }

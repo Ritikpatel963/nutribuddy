@@ -20,19 +20,20 @@ class InvoicesSummarySheet implements FromArray, ShouldAutoSize, WithStyles, Wit
 
     public function array(): array
     {
-        $sellerState = Setting::get('store_state', 'Gujarat');
+        $sellerState = \App\Services\Ecommerce\InvoiceCompanyProfile::resolve()['sellerState'] ?? Setting::get('store_state', 'Gujarat');
+        $activeOrders = $this->orders->reject(fn ($order) => (bool) ($order->is_void_invoice ?? false));
 
-        $totalInvoices = $this->orders->count();
-        $totalInvoiceValue = (float) $this->orders->sum('grand_total');
-        $totalTax = (float) $this->orders->sum('tax_total');
-        $totalSubtotal = (float) $this->orders->sum('subtotal');
+        $totalInvoices = $activeOrders->count();
+        $totalInvoiceValue = (float) $activeOrders->sum('grand_total');
+        $totalTax = (float) $activeOrders->sum('tax_total');
+        $totalSubtotal = (float) $activeOrders->sum('subtotal');
 
         $totalIgst = 0.0;
         $totalCgst = 0.0;
         $totalSgst = 0.0;
         $totalTaxable = 0.0;
 
-        foreach ($this->orders as $order) {
+        foreach ($activeOrders as $order) {
             $customerState = $order->shipping_state ?: ($order->billing_state ?: 'Gujarat');
 
             if ((float) $order->igst_total > 0) {
@@ -51,8 +52,9 @@ class InvoicesSummarySheet implements FromArray, ShouldAutoSize, WithStyles, Wit
                 if ($isInter) {
                     $totalIgst += $tax;
                 } else {
-                    $totalCgst += round($tax / 2, 2);
-                    $totalSgst += round($tax / 2, 2);
+                    $cgst = round($tax / 2, 2);
+                    $totalCgst += $cgst;
+                    $totalSgst += round($tax - $cgst, 2);
                 }
             } else {
                 foreach ($order->items as $item) {

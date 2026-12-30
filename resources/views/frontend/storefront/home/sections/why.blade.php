@@ -9,7 +9,7 @@
             <div class="why-slider-viewport" id="whySliderViewport">
                 <div class="why-grid" id="whySliderTrack">
                     <div class="wc wc1">
-                        <div class="wc-icon" style="background:rgba(0,214,143,.1)"><img src="{{ asset('img/natural.png') }}"
+                        <div class="wc-icon" style="background:rgba(0,214,143,.1)"><img loading="lazy" decoding="async" src="{{ asset('img/natural.png') }}"
                                 alt="">
                         </div>
                         <h3>Ayurveda Meets Science</h3>
@@ -18,7 +18,7 @@
                             century together.</p>
                     </div>
                     <div class="wc wc2">
-                        <div class="wc-icon" style="background:rgba(255,77,143,.1)"><img
+                        <div class="wc-icon" style="background:rgba(255,77,143,.1)"><img loading="lazy" decoding="async"
                                 src="{{ asset('img/observation.png') }}" alt=""></div>
                         <h3> Every Batch is Lab Tested</h3>
                         <p> Each batch is independently tested for heavy metals, safety, and ingredient quality. We don’t
@@ -27,7 +27,7 @@
                         </p>
                     </div>
                     <div class="wc wc3">
-                        <div class="wc-icon" style="background:rgba(0,191,255,.1)"><img src="{{ asset('img/girl.png') }}"
+                        <div class="wc-icon" style="background:rgba(0,191,255,.1)"><img loading="lazy" decoding="async" src="{{ asset('img/girl.png') }}"
                                 alt="">
                         </div>
                         <h3> Made Specifically for Kids </h3>
@@ -35,7 +35,7 @@
                             with age-appropriate nutrition and zero artificial additives.</p>
                     </div>
                     <div class="wc wc4">
-                        <div class="wc-icon" style="background:rgba(255,214,0,.1)"><img src="{{ asset('img/tongue.png') }}"
+                        <div class="wc-icon" style="background:rgba(255,214,0,.1)"><img loading="lazy" decoding="async" src="{{ asset('img/tongue.png') }}"
                                 alt="">
                         </div>
                         <h3> NO Preservatives</h3>
@@ -45,7 +45,7 @@
                             comfortable to give our own child. </p>
                     </div>
                     <div class="wc wc6">
-                        <div class="wc-icon" style="background:rgba(255,107,53,.1)"><img src="{{ asset('img/value.png') }}"
+                        <div class="wc-icon" style="background:rgba(255,107,53,.1)"><img loading="lazy" decoding="async" src="{{ asset('img/value.png') }}"
                                 alt="">
                         </div>
                         <h3>No Artificial Colours Added</h3>

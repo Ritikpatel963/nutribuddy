@@ -71,11 +71,13 @@ class ProductSubscriptionPlan extends Model
             ? $this->cashfree_plan_id
             : $this->expectedCashfreePlanId($product));
         $recurringGross = $maxCycleGrossAmount ?? (float) max($this->month_1_price, $this->recurring_price);
-        $taxPercent = (float) ($product->taxRate?->rate ?? 0);
-        $recurringTotalWithTax = $taxPercent > 0
+        $taxProfile = \App\Services\PricingService::resolveProductTaxProfile($product);
+        $taxPercent = (float) ($taxProfile['tax_percent'] ?? 0);
+        $isInclusive = (bool) ($taxProfile['is_price_inclusive'] ?? true);
+        $recurringTotalWithTax = (! $isInclusive && $taxPercent > 0)
             ? round((float) $this->recurring_price * (1 + ($taxPercent / 100)), 2)
             : round((float) $this->recurring_price, 2);
-        $month1TotalWithTax = $taxPercent > 0
+        $month1TotalWithTax = (! $isInclusive && $taxPercent > 0)
             ? round((float) $this->month_1_price * (1 + ($taxPercent / 100)), 2)
             : round((float) $this->month_1_price, 2);
 

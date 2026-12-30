@@ -186,15 +186,37 @@ class Nb001Nb002FinancialFixesTest extends TestCase
         $this->assertEquals(800.00, (float) $orderReturn->refund_amount);
         $this->assertSame($adminB->id, (int) $orderReturn->refund_override_approved_by);
 
-        // 7. Completing partial refund sets order payment_status to partially_refunded
+        // 7. Online orders cannot jump directly to completed before gateway refund confirmation
         $this->actingAs($adminB, 'admin')
             ->put(route('admin.ecommerce.order-returns.update', $orderReturn), [
                 'status' => 'completed',
                 'refund_amount' => 800.00,
             ])
+            ->assertSessionHasErrors('status');
+
+        // Marking refund_processed initiates gateway refund; confirming completion sets partially_refunded
+        Queue::fake();
+        $this->actingAs($adminB, 'admin')
+            ->put(route('admin.ecommerce.order-returns.update', $orderReturn), [
+                'status' => 'refund_processed',
+                'refund_amount' => 800.00,
+            ])
             ->assertRedirect(route('admin.ecommerce.order-returns.index'));
 
+        $refundPayment = Payment::where('order_id', $order->id)
+            ->where('transaction_type', 'refund')
+            ->latest('id')
+            ->firstOrFail();
+
+        app(\App\Services\Payments\RefundProcessingService::class)->markRefundCompleted(
+            $refundPayment,
+            'webhook',
+            'Cashfree Webhook',
+            ['cf_refund_id' => 'CF_TEST_800', 'refund_arn' => 'ARN800']
+        );
+
         $this->assertSame('partially_refunded', $order->fresh()->payment_status);
+        $this->assertSame('completed', $orderReturn->fresh()->status);
     }
 
     public function test_nb002_orders_have_zero_shipping_and_storewide_shipping_rules_are_removed(): void

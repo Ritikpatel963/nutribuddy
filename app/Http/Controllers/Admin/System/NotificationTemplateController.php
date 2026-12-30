@@ -132,7 +132,16 @@ class NotificationTemplateController extends Controller
     {
         $data = $request->validate([
             'aisensy_enabled' => ['nullable', 'boolean'],
-            'aisensy_endpoint' => ['required', 'url', 'max:255'],
+            'aisensy_endpoint' => [
+                'required',
+                'url',
+                'max:255',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! AiSensyService::isAllowedEndpoint((string) $value)) {
+                        $fail('The AiSensy endpoint must use HTTPS on an approved AiSensy host.');
+                    }
+                },
+            ],
             'aisensy_api_key' => ['nullable', 'string', 'max:500'],
             'clear_aisensy_api_key' => ['nullable', 'boolean'],
             'aisensy_webhook_secret' => ['nullable', 'string', 'max:255'],
@@ -213,7 +222,9 @@ class NotificationTemplateController extends Controller
 
             return back()->with('success', 'Test email dispatched cleanly to '.$data['recipient_email'].'.')->withFragment('tab-settings');
         } catch (\Throwable $e) {
-            return back()->with('error', 'Test email failed: '.$e->getMessage())->withFragment('tab-settings');
+            report($e);
+
+            return back()->with('error', 'Test email failed. Verify your SMTP credentials and check application logs.')->withFragment('tab-settings');
         }
     }
 
@@ -245,7 +256,7 @@ class NotificationTemplateController extends Controller
             return back()->with('success', 'Test AiSensy campaign delivered to '.$data['recipient_phone'].'.')->withFragment('tab-settings');
         }
 
-        return back()->with('error', 'Test AiSensy failed: '.($aiSensy->lastError() ?: 'Check AISENSY_ENABLED and AISENSY_API_KEY configuration.'))->withFragment('tab-settings');
+        return back()->with('error', 'Test AiSensy failed. Verify AiSensy configuration, campaign name, and check application logs.')->withFragment('tab-settings');
     }
 
     public function updateCampaigns(Request $request): RedirectResponse

@@ -101,8 +101,8 @@
                             'available' => $isAvailable,
                         ]];
                     }
-                    $defaultImageUrl = $product->defaultCardImageUrl('img/product2.png');
-                    $hoverImageUrl = $product->hoverCardImageUrl('img/product2.png');
+                    $defaultImageUrl = $product->defaultCardImageUrl('img/product2.webp');
+                    $hoverImageUrl = $product->hoverCardImageUrl('img/product2.webp');
                 @endphp
                 <div class="pc pc-{{ $catSlug }} {{ $selectedVariant ? 'has-variants' : 'no-variants' }}"
                     data-selected-variant-id="{{ $selectedVariant?->id }}" data-selected-variant-label="{{ $selectedLabel }}"

@@ -160,7 +160,12 @@ class NotificationConfigService
         if (str_starts_with($raw, 'enc:')) {
             try {
                 return Crypt::decryptString(substr($raw, 4));
-            } catch (\Throwable) {
+            } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                \Illuminate\Support\Facades\Log::error('Failed to decrypt notification setting secret.', [
+                    'key' => $key,
+                    'error' => $e->getMessage(),
+                ]);
+
                 return null;
             }
         }

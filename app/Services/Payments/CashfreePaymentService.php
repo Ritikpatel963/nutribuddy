@@ -135,7 +135,12 @@ class CashfreePaymentService
         return is_array($decoded['payments'] ?? null) ? $decoded['payments'] : [];
     }
 
-    public function syncIntentStatus(CheckoutIntent $intent, OrderPlacementService $placement, ?array $cashfreeOrder = null): array
+    public function syncIntentStatus(
+        CheckoutIntent $intent,
+        OrderPlacementService $placement,
+        ?array $cashfreeOrder = null,
+        bool $allowEmptyAttemptFailure = true
+    ): array
     {
         $cashfreeOrder ??= $this->fetchOrder($intent->gateway_order_ref);
         $status = strtoupper((string) ($cashfreeOrder['order_status'] ?? ''));
@@ -224,6 +229,17 @@ class CashfreePaymentService
                 'status' => 'processing',
                 'intent' => $intent->fresh(),
                 'message' => 'Your payment is being confirmed by the bank. We will automatically create your order once confirmed.',
+            ];
+        }
+
+        // During background polling, keep ACTIVE orders with no attempt yet in `initiated` until expiry.
+        $isTerminalAttempt = in_array($attemptStatus, ['FAILED', 'USER_DROPPED', 'CANCELLED', 'VOID'], true);
+        $isExpired = $intent->expires_at && $intent->expires_at->isPast();
+        if (! $allowEmptyAttemptFailure && ! $isTerminalAttempt && ! $isExpired && $status === 'ACTIVE') {
+            return [
+                'status' => $intent->status,
+                'intent' => $intent->fresh(),
+                'message' => 'Payment session is still active.',
             ];
         }
 

@@ -61,7 +61,7 @@ class CheckoutSummaryService
         }
 
         $pricing = $this->pricingService->calculate($cart->items, $coupon, $coinsToRedeem, $shippingState);
-        $this->assertCouponMinimum($coupon, (float) $pricing['subtotal']);
+        $this->assertCouponMinimum($coupon, (float) $pricing['display_subtotal']);
 
         // R9/R10: only when the client names a payment method. Without it the summary is unchanged.
         $paymentMethod = $validated['payment_method'] ?? null;
@@ -109,7 +109,7 @@ class CheckoutSummaryService
         abort_if($cartItems->isEmpty(), 422, 'Cart is empty.');
 
         $pricing = $this->pricingService->calculate($cartItems, $coupon, 0, $shippingState);
-        $this->assertCouponMinimum($coupon, (float) $pricing['subtotal']);
+        $this->assertCouponMinimum($coupon, (float) $pricing['display_subtotal']);
 
         return [
             'cart' => ['items' => $cartItems],

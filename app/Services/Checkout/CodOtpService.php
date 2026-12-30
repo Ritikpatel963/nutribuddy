@@ -83,7 +83,6 @@ class CodOtpService
                 Log::debug('Local COD OTP generated without AiSensy delivery.', [
                     'user_id' => $user->id,
                     'phone_last4' => substr($cleanPhone, -4),
-                    'otp' => $otp,
                 ]);
             } elseif (! $this->aiSensyService->sendOtp($cleanPhone, $otp)) {
                 Cache::forget($cacheKey);

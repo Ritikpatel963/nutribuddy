@@ -141,6 +141,13 @@ class OrderReturnController extends Controller
      */
     public function destroy(OrderReturn $orderReturn)
     {
+        if (! in_array($orderReturn->status, ['pending', 'rejected'], true)
+            || $orderReturn->payments()->where('transaction_type', 'refund')->exists()
+            || \App\Models\CreditNote::query()->where('order_return_id', $orderReturn->id)->exists()) {
+            return redirect()->route('admin.ecommerce.order-returns.index')
+                ->with('error', 'Only pending or rejected returns without refund payments or credit notes can be deleted.');
+        }
+
         $orderReturn->delete();
 
         return redirect()->route('admin.ecommerce.order-returns.index')->with('success', 'Order return record deleted.');

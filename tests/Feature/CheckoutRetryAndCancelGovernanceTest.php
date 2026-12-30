@@ -387,6 +387,7 @@ class CheckoutRetryAndCancelGovernanceTest extends TestCase
             'shipping_address' => ['state' => 'Gujarat'],
             'billing_address' => ['state' => 'Gujarat'],
             'cashfree_subscription_id' => 'sub_test_oos_1',
+            'max_cycles' => 3,
             'month_1_price' => 500,
             'recurring_price' => 450,
             'status' => 'active',
