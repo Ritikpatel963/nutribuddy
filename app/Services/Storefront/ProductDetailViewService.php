@@ -645,7 +645,7 @@ class ProductDetailViewService
     /** @return array<string, mixed> */
     private function buildShippingAndOffers(string $currencySymbol): array
     {
-        $freeShippingThreshold = (float) Setting::get('free_shipping_threshold', config('storefront.shipping.free_shipping_threshold', 500));
+        $shippingPolicy = $this->shippingPolicyCopy($currencySymbol);
         $codAvailable = filter_var(Setting::get('cod_enabled', config('storefront.shipping.cod_available', true)), FILTER_VALIDATE_BOOLEAN);
         $minDays = max(0, (int) Setting::get('delivery_min_days', config('storefront.shipping.delivery_min_days', 2)));
         $maxDays = max($minDays, (int) Setting::get('delivery_max_days', config('storefront.shipping.delivery_max_days', 4)));
@@ -684,8 +684,11 @@ class ProductDetailViewService
             ->values();
 
         return [
-            'freeShippingThreshold' => $freeShippingThreshold,
-            'freeShippingFormatted' => $this->formatMoney($freeShippingThreshold, $currencySymbol),
+            'codFeeThreshold' => $shippingPolicy['codFeeThreshold'],
+            'freeShippingBadge' => $shippingPolicy['badge'],
+            'freeShippingModalTitle' => $shippingPolicy['modalTitle'],
+            'freeShippingModalDesc' => $shippingPolicy['modalDesc'],
+            'freeShippingAccordion' => $shippingPolicy['accordion'],
             'codAvailable' => $codAvailable,
             'deliveryStart' => $deliveryStart,
             'deliveryEnd' => $deliveryEnd,
@@ -695,6 +698,37 @@ class ProductDetailViewService
             'bulkQty2' => $tier2Qty,
             'bulkPct2' => $tier2Pct,
             'coupons' => $activeCoupons,
+        ];
+    }
+
+    /**
+     * Single source of truth for storefront shipping copy driven by COD fee threshold.
+     *
+     * @return array{codFeeThreshold: float, badge: string, modalTitle: string, modalDesc: string, accordion: string}
+     */
+    public function shippingPolicyCopy(?string $currencySymbol = null): array
+    {
+        $currencySymbol ??= (string) config('storefront.currency_symbol', '₹');
+        $codFeeThreshold = \App\Services\PricingService::codFeeThreshold();
+
+        if ($codFeeThreshold > 0) {
+            $formatted = $this->formatMoney($codFeeThreshold, $currencySymbol);
+
+            return [
+                'codFeeThreshold' => $codFeeThreshold,
+                'badge' => __('product.offers.free_shipping_badge', ['threshold' => $formatted]),
+                'modalTitle' => __('product.offers.free_shipping_modal_title', ['threshold' => $formatted]),
+                'modalDesc' => __('product.offers.free_shipping_modal_desc'),
+                'accordion' => __('product.accordions.shipping_returns_free', ['threshold' => $formatted]),
+            ];
+        }
+
+        return [
+            'codFeeThreshold' => 0.0,
+            'badge' => __('product.offers.free_shipping_all'),
+            'modalTitle' => __('product.offers.free_shipping_modal_title_all'),
+            'modalDesc' => __('product.offers.free_shipping_modal_desc_all'),
+            'accordion' => __('product.accordions.shipping_returns_free_all'),
         ];
     }
 

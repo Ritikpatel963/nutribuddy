@@ -85,11 +85,7 @@ class ProductController extends Controller
 
     public function store(StoreProductRequest $request, ProductManagementService $products): RedirectResponse
     {
-        $validated = $request->validated();
-        $response = $products->store($request, $validated);
-        $this->flashHighShippingWarningIfApplicable($validated);
-
-        return $response;
+        return $products->store($request, $request->validated());
     }
 
     public function edit(Product $product, ProductContentService $content): View|RedirectResponse
@@ -154,23 +150,7 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, Product $product, ProductManagementService $products): RedirectResponse
     {
-        $validated = $request->validated();
-        $response = $products->update($request, $product, $validated);
-        $this->flashHighShippingWarningIfApplicable($validated);
-
-        return $response;
-    }
-
-    private function flashHighShippingWarningIfApplicable(array $validated): void
-    {
-        $price = (float) ($validated['base_price'] ?? 0);
-        $shipping = (float) ($validated['shipping_price'] ?? 0);
-        if ($price > 0 && $shipping >= ($price * 0.5)) {
-            session()->flash(
-                'warning',
-                'Shipping (INR '.number_format($shipping, 2).') is 50% or more of selling price (INR '.number_format($price, 2).'). Checkout uses store-wide order shipping rules.'
-            );
-        }
+        return $products->update($request, $product, $request->validated());
     }
 
     public function destroy(Product $product, ProductManagementService $products): RedirectResponse

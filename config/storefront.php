@@ -16,7 +16,6 @@ return [
     'family_combo_image_limit' => (int) env('STOREFRONT_FAMILY_COMBO_IMAGE_LIMIT', 3),
 
     'shipping' => [
-        'free_shipping_threshold' => (float) env('STOREFRONT_FREE_SHIPPING_THRESHOLD', 500),
         'cod_available' => filter_var(env('STOREFRONT_COD_AVAILABLE', true), FILTER_VALIDATE_BOOLEAN),
         'delivery_min_days' => (int) env('STOREFRONT_DELIVERY_MIN_DAYS', 2),
         'delivery_max_days' => (int) env('STOREFRONT_DELIVERY_MAX_DAYS', 4),

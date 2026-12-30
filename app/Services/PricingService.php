@@ -188,7 +188,7 @@ class PricingService
                 }
             }
 
-            // Store-wide per-order shipping applies below (never per-unit product shipping).
+            // Shipping is free across orders; COD fees are applied separately via COD Control.
             $lineShipping = 0.0;
 
             if ($isInterstate) {
@@ -321,22 +321,8 @@ class PricingService
         $roundedPreDiscountGross = round($preDiscountGrossTotal, 0);
         $roundedDiscountTotal = round($discountTotal, 0);
         $roundedCoinDiscount = round($coinDiscount, 0);
-
-        $freeShippingThreshold = max(0.0, (float) Setting::get('free_shipping_threshold', 500));
-        $flatShippingFee = max(0.0, (float) Setting::get('flat_shipping_fee', 0));
-        $shippingThresholdBasis = (string) Setting::get('free_shipping_threshold_basis', 'subtotal');
-        $shippingCheckAmount = $shippingThresholdBasis === 'payable'
-            ? max(0.0, $roundedPreDiscountGross - $roundedDiscountTotal - $roundedCoinDiscount)
-            : $roundedPreDiscountGross;
-
-        if ($roundedPreDiscountGross <= 0) {
-            $shippingTotal = 0.0;
-        } elseif ($freeShippingThreshold > 0 && $shippingCheckAmount >= $freeShippingThreshold) {
-            $shippingTotal = 0.0;
-        } else {
-            $shippingTotal = $flatShippingFee;
-        }
-        $roundedShippingTotal = round($shippingTotal, 0);
+        $shippingTotal = 0.0;
+        $roundedShippingTotal = 0.0;
 
         if ($hasBottomPriceFloor) {
             $maxAllowedRoundedDiscount = max(0.0, floor($maxCartDiscountAllowed));

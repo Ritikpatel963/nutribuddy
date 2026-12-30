@@ -65,7 +65,6 @@ class CheckoutRetryAndCancelGovernanceTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => $price,
-            'shipping_price' => 0,
             'is_active' => true,
         ]);
 

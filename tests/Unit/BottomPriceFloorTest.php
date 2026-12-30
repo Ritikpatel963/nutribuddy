@@ -60,7 +60,6 @@ class BottomPriceFloorTest extends TestCase
             'tax_rate_id' => $taxRate->id,
             'base_price' => 500,
             'bottom_price' => 450,
-            'shipping_price' => 0,
         ]);
 
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
@@ -89,9 +88,6 @@ class BottomPriceFloorTest extends TestCase
 
     public function test_variant_bottom_price_overrides_product_bottom_price_and_prevents_over_burning_coins(): void
     {
-        Setting::set('free_shipping_threshold', 0);
-        Setting::set('flat_shipping_fee', 40);
-
         $user = User::factory()->create();
         $category = Category::factory()->create();
 
@@ -101,7 +97,6 @@ class BottomPriceFloorTest extends TestCase
             'tax_rate_id' => null,
             'base_price' => 500,
             'bottom_price' => 300,
-            'shipping_price' => 40,
         ]);
         $variant = ProductVariant::create([
             'product_id' => $product->id,
@@ -127,7 +122,7 @@ class BottomPriceFloorTest extends TestCase
         $this->assertTrue($pricing['bottom_price_cap_applied']);
         $this->assertSame(200, (int) $pricing['coins_redeemed']);
         $this->assertEquals(20.0, (float) $pricing['coin_discount']);
-        // 480 product floor + 40 shipping = 520 total.
-        $this->assertEquals(520.0, (float) $pricing['grand_total']);
+        // 480 product floor + 0 shipping = 480 total.
+        $this->assertEquals(480.0, (float) $pricing['grand_total']);
     }
 }

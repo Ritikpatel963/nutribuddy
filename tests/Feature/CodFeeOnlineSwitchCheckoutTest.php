@@ -20,13 +20,13 @@ use Tests\TestCase;
 
 /**
  * R9 (COD fee) and R10 (online-switch discount) through the checkout summary and order placement.
- * Cart: 2 x Rs 500 (GST-inclusive) + shipping Rs 100. Payable without extras = Rs 1100.
+ * Cart: 2 x Rs 500 (GST-inclusive) + shipping Rs 0. Payable without extras = Rs 1000.
  */
 class CodFeeOnlineSwitchCheckoutTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const BASE_TOTAL = 1100.0;
+    private const BASE_TOTAL = 1000.0;
 
     private User $user;
 
@@ -45,8 +45,6 @@ class CodFeeOnlineSwitchCheckoutTest extends TestCase
         Setting::set('online_switch_discount_amount', 20);
         Setting::set('loyalty_earn_percent', 0.5);
         Setting::set('loyalty_conversion_rate', 10);
-        Setting::set('free_shipping_threshold', 0);
-        Setting::set('flat_shipping_fee', 100);
 
         $this->user = User::factory()->create();
         $category = Category::factory()->create();
@@ -55,7 +53,6 @@ class CodFeeOnlineSwitchCheckoutTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => 500,
-            'shipping_price' => 50,
             'is_active' => true,
         ]);
         Inventory::factory()->create([
@@ -251,7 +248,7 @@ class CodFeeOnlineSwitchCheckoutTest extends TestCase
         // Components that must not carry the fee.
         $this->assertEquals(847.46, (float) $order->subtotal);
         $this->assertEquals(152.54, (float) $order->tax_total);
-        $this->assertEquals(100.0, (float) $order->shipping_total);
+        $this->assertEquals(0.0, (float) $order->shipping_total);
     }
 
     public function test_cod_fee_does_not_change_coins_earned(): void
@@ -316,24 +313,24 @@ class CodFeeOnlineSwitchCheckoutTest extends TestCase
 
     public function test_cod_fee_threshold_and_percentage_online_switch_discount_flow(): void
     {
-        Setting::set('cod_fee_threshold', 1000);
+        Setting::set('cod_fee_threshold', 999);
         Setting::set('online_switch_discount_type', 'percentage');
         Setting::set('online_switch_discount_amount', 10);
 
-        // Cart base total is 1100 > threshold 1000 -> COD fee is waived (0), COD selected flag set.
+        // Cart base total is 1000 > threshold 999 -> COD fee is waived (0), COD selected flag set.
         $cod = $this->summary('cod');
         $this->assertEquals(0.0, $cod['pricing']['cod_fee']);
         $this->assertEquals(0.0, $cod['pricing']['cod_fee_tax']);
         $this->assertEquals(self::BASE_TOTAL, $cod['pricing']['grand_total']);
 
-        // Switching to online payment applies 10% of 1100 = 110 discount -> 990 total.
+        // Switching to online payment applies 10% of 1000 = 100 discount -> 900 total.
         $online = $this->summary('cashfree');
-        $this->assertEquals(110.0, $online['pricing']['online_switch_discount']);
-        $this->assertEquals(990.0, $online['pricing']['grand_total']);
+        $this->assertEquals(100.0, $online['pricing']['online_switch_discount']);
+        $this->assertEquals(900.0, $online['pricing']['grand_total']);
 
         $order = $this->place('cashfree');
-        $this->assertEquals(990.0, (float) $order->grand_total);
-        $this->assertEquals(110.0, (float) data_get($order->pricing_snapshot, 'online_switch_discount'));
+        $this->assertEquals(900.0, (float) $order->grand_total);
+        $this->assertEquals(100.0, (float) data_get($order->pricing_snapshot, 'online_switch_discount'));
         $this->assertEquals(0.0, (float) data_get($order->pricing_snapshot, 'cod_fee_tax'));
     }
 }

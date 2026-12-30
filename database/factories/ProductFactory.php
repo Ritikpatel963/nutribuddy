@@ -29,7 +29,6 @@ class ProductFactory extends Factory
             'base_price' => $basePrice,
             'compare_at_price' => $basePrice + $this->faker->randomFloat(2, 100, 500),
             'cost_price' => $costPrice,
-            'shipping_price' => $this->faker->randomFloat(2, 0, 100),
             'currency' => 'INR',
             'is_active' => true,
             'is_featured' => $this->faker->boolean(20),

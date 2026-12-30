@@ -33,7 +33,6 @@ abstract class ProductMutationRequest extends FormRequest
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'expiry_alert_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'reorder_cycle_days' => ['nullable', 'integer', 'min:1', 'max:365'],
-            'shipping_price' => ['nullable', 'numeric', 'min:0'],
             'meta_title' => ['nullable', 'string', 'max:255'], 'meta_description' => ['nullable', 'string'],
             'meta_keywords' => ['nullable', 'string'], 'is_active' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'], 'variant_types' => ['nullable', 'string'],

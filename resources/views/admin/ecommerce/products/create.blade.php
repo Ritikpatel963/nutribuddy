@@ -82,7 +82,7 @@
                     </div>
                     <div class="card-body p-24">
                         <div class="row g-4">
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <label class="form-label fw-bold">MRP / Compare (₹)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light border-end-0">₹</span>
@@ -91,7 +91,7 @@
                                         placeholder="0.00">
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <label class="form-label fw-bold text-success">Selling Price (₹) <span
                                         class="text-danger">*</span></label>
                                 <div class="input-group">
@@ -102,20 +102,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-md-3">
-                                <label class="form-label fw-bold">Shipping (₹)</label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0">₹</span>
-                                    <input type="number" step="0.01" min="0" name="shipping_price"
-                                        value="{{ old('shipping_price', 0) }}" class="form-control border-start-0"
-                                        placeholder="0.00">
-                                </div>
-                                <small class="text-warning-main fw-semibold d-none mt-1" id="shippingHighWarning">
-                                    Warning: Shipping is 50% or more of selling price.
-                                </small>
-                            </div>
-
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <label class="form-label fw-bold text-primary-600">Bottom Price (Incl. GST ₹)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light border-end-0">₹</span>
@@ -694,22 +681,4 @@
             }
         }
     </style>
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const priceInput = document.querySelector('input[name="base_price"]');
-            const shipInput = document.querySelector('input[name="shipping_price"]');
-            const warnEl = document.getElementById('shippingHighWarning');
-            if (!priceInput || !shipInput || !warnEl) return;
-
-            const syncWarning = () => {
-                const price = parseFloat(priceInput.value || '0');
-                const ship = parseFloat(shipInput.value || '0');
-                const show = Number.isFinite(price) && price > 0 && Number.isFinite(ship) && ship >= (price * 0.5);
-                warnEl.classList.toggle('d-none', !show);
-            };
-            priceInput.addEventListener('input', syncWarning);
-            shipInput.addEventListener('input', syncWarning);
-            syncWarning();
-        });
-    </script>
 @endsection
