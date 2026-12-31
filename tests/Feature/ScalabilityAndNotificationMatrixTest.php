@@ -436,7 +436,7 @@ class ScalabilityAndNotificationMatrixTest extends TestCase
                 'mail_encryption' => 'tls',
                 'mail_username' => 'noreply@nutribuddy.com',
                 'mail_password' => 'super-secret-smtp-pass-99',
-                'mail_from_address' => 'support@nutribuddy.com',
+                'mail_from_address' => 'hello@nutribuddy.com',
                 'mail_from_name' => 'NutriBuddy Care',
             ])
             ->assertRedirect();
@@ -468,7 +468,7 @@ class ScalabilityAndNotificationMatrixTest extends TestCase
                 'mail_encryption' => 'tls',
                 'mail_username' => 'noreply@nutribuddy.com',
                 'mail_password' => '',
-                'mail_from_address' => 'support@nutribuddy.com',
+                'mail_from_address' => 'hello@nutribuddy.com',
                 'mail_from_name' => 'NutriBuddy Care',
             ])
             ->assertRedirect();

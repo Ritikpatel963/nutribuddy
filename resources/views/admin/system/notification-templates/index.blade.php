@@ -520,7 +520,7 @@
                                         <input type="email" name="mail_from_address"
                                             class="form-control form-control-sm"
                                             value="{{ old('mail_from_address', $channelSettings['mail_from_address'] ?? '') }}"
-                                            placeholder="support@nutribuddy.com" required>
+                                            placeholder="hello@nutribuddy.com" required>
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label text-xs fw-semibold text-dark">From Display Name *</label>
