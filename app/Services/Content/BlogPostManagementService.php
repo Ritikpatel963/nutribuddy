@@ -3,6 +3,7 @@
 namespace App\Services\Content;
 
 use App\Models\BlogPost;
+use App\Support\ImageOptimizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -18,8 +19,8 @@ class BlogPostManagementService
         $removeAuthorImage = ! empty($data['remove_author_image']);
         $inheritedAuthorImage = trim((string) ($data['inherited_author_image'] ?? ''));
         $data = $this->prepareAttributes($data);
-        $imagePath = $featuredImage?->store('blog-posts', 'public');
-        $authorImagePath = $authorImage?->store('blog-authors', 'public');
+        $imagePath = $featuredImage ? ImageOptimizer::storeOptimized($featuredImage, 'blog-posts', 'public', 1400, 80) : null;
+        $authorImagePath = $authorImage ? ImageOptimizer::storeOptimized($authorImage, 'blog-authors', 'public', 400, 82) : null;
 
         if (! $authorImagePath && ! $removeAuthorImage && $inheritedAuthorImage !== '') {
             $normalizedInherited = ltrim(str_replace('\\', '/', $inheritedAuthorImage), '/');
@@ -60,8 +61,8 @@ class BlogPostManagementService
     {
         $removeAuthorImage = ! empty($data['remove_author_image']);
         $data = $this->prepareAttributes($data, $post);
-        $newImagePath = $featuredImage?->store('blog-posts', 'public');
-        $newAuthorImagePath = $authorImage?->store('blog-authors', 'public');
+        $newImagePath = $featuredImage ? ImageOptimizer::storeOptimized($featuredImage, 'blog-posts', 'public', 1400, 80) : null;
+        $newAuthorImagePath = $authorImage ? ImageOptimizer::storeOptimized($authorImage, 'blog-authors', 'public', 400, 82) : null;
         $previousImagePath = $post->featured_image;
         $previousAuthorImagePath = $post->author_image;
 

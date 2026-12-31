@@ -150,7 +150,7 @@
                             <small class="text-secondary-light text-xs">Recommended dimensions: 1200x630px for crisp social sharing.</small>
                         </div>
                         <div class="flex-shrink-0 border rounded overflow-hidden d-flex align-items-center justify-content-center bg-light" id="featured_image_preview_container" style="display: none !important; width: 100px; height: 100px;">
-                            <img id="featured_image_preview" src="" alt="Preview" class="object-fit-cover w-100 h-100">
+                            <img id="featured_image_preview" alt="Preview" class="object-fit-cover w-100 h-100">
                         </div>
                     </div>
                 </div>

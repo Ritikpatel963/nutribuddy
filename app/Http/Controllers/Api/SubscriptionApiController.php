@@ -258,8 +258,36 @@ class SubscriptionApiController extends Controller
             $cfData = $this->cashfree->getSubscription($cashfreeSubId);
             $cfStatus = strtoupper($cfData['subscription_status'] ?? '');
 
-            // Never mark paid or activate paid diet entitlements during BANK_APPROVAL_PENDING or INITIALIZED.
             $isSuccessful = $cfStatus === 'ACTIVE';
+            $needsQuestionnaire = false;
+            $childId = $dietSub?->child_id;
+            $planSlug = $dietSub?->subscriptionPlan?->slug;
+
+            if ($isSuccessful && $dietSub) {
+                $expectedAmount = round((float) $dietSub->amount_paid, 2);
+                $hasCapturedCharge = $expectedAmount <= 0;
+                $verifiedCfPayId = null;
+                if (! $hasCapturedCharge) {
+                    foreach ($this->cashfree->getSubscriptionPayments($cashfreeSubId) as $pay) {
+                        if (! is_array($pay)) {
+                            continue;
+                        }
+                        $pStatus = strtoupper((string) ($pay['payment_status'] ?? ''));
+                        $pType = strtoupper((string) ($pay['payment_type'] ?? ''));
+                        $pCurrency = strtoupper((string) ($pay['payment_currency'] ?? 'INR'));
+                        $pAmount = round((float) ($pay['payment_amount'] ?? $pay['amount'] ?? 0), 2);
+                        $pRefund = data_get($pay, 'authorization_details.authorization_amount_refund', false);
+                        if ($pStatus === 'SUCCESS' && $pType !== 'AUTH' && $pCurrency === 'INR'
+                            && ! in_array($pRefund, [true, 1, 'true', '1'], true)
+                            && abs($pAmount - $expectedAmount) <= 0.01) {
+                            $hasCapturedCharge = true;
+                            $verifiedCfPayId = (string) ($pay['cf_payment_id'] ?? '');
+                            break;
+                        }
+                    }
+                }
+                $isSuccessful = $hasCapturedCharge;
+            }
 
             if ($subscription) {
                 $subscription->update([
@@ -268,22 +296,23 @@ class SubscriptionApiController extends Controller
                 ]);
             }
 
-            $needsQuestionnaire = false;
-            $childId = $dietSub?->child_id;
-            $planSlug = $dietSub?->subscriptionPlan?->slug;
-
             if ($isSuccessful && $dietSub) {
-                if ($dietSub->payment_status !== 'paid') {
-                    $dietSub->update([
+                DB::transaction(function () use ($dietSub, $cfData, $verifiedCfPayId, &$needsQuestionnaire): void {
+                    $locked = DietSubscription::query()->whereKey($dietSub->id)->lockForUpdate()->first();
+                    if (! $locked || $locked->payment_status === 'paid') {
+                        return;
+                    }
+
+                    $locked->update([
                         'status' => 'active',
                         'payment_status' => 'paid',
-                        'razorpay_payment_id' => $cfData['cf_subscription_id'] ?? 'cf_sub_' . time(),
+                        'razorpay_payment_id' => $verifiedCfPayId ?: ($cfData['cf_subscription_id'] ?? 'cf_sub_' . time()),
                     ]);
 
-                    // Generate chart (review_status stays pending_review, never auto-approved)
-                    $ready = $this->chartService->generateIfReady($dietSub);
+                    app(\App\Services\Nutrition\DietPaymentService::class)->supersedeLowerPlans($locked->fresh());
+                    $ready = $this->chartService->generateIfReady($locked->fresh());
                     $needsQuestionnaire = ! $ready;
-                }
+                });
             }
 
             if ($request->expectsJson()) {
@@ -301,12 +330,11 @@ class SubscriptionApiController extends Controller
 
             // Redirect back to child profile or questionnaire
             if ($needsQuestionnaire && $childId && $planSlug) {
-                return redirect()->route('frontend.nutrition.questionnaire.child', $childId)
-                    ->with('success', 'Subscription activated! Please complete the additional questions.')
-                    ->with('plan', $planSlug);
+                return redirect()->route('frontend.nutrition.questionnaire.child', ['child' => $childId, 'plan' => $planSlug])
+                    ->with('success', 'Subscription activated! Please complete the additional questions.');
             }
 
-            return redirect()->route('child.profile')
+            return redirect()->route('child-profile', $childId ? ['child_id' => $childId] : [])
                 ->with('success', 'Subscription activated successfully! Your diet chart has been submitted to our nutritionist for review.');
 
         } catch (Throwable $e) {
@@ -348,7 +376,10 @@ class SubscriptionApiController extends Controller
         $eventType = strtoupper((string) ($payload['type'] ?? $payload['event'] ?? 'UNKNOWN'));
         $cfSubKey = (string) ($payload['data']['subscription_details']['subscription_id'] ?? '');
         $cfPayKey = (string) ($payload['data']['payment_details']['cf_payment_id'] ?? $payload['data']['payment']['cf_payment_id'] ?? '');
-        $eventKey = hash('sha256', "{$cfSubKey}:{$eventType}:{$cfPayKey}:{$timestamp}");
+        $eventKeyParts = $cfPayKey !== ''
+            ? "{$cfSubKey}:{$eventType}:{$cfPayKey}"
+            : "{$cfSubKey}:{$eventType}:{$timestamp}";
+        $eventKey = hash('sha256', $eventKeyParts);
 
         // Idempotency check
         $existingEvent = WebhookEvent::where('event_key', $eventKey)->first();
@@ -366,7 +397,9 @@ class SubscriptionApiController extends Controller
             ]
         );
 
-        DB::transaction(function () use ($payload, $eventType, $webhookEvent) {
+        $afterCommitNotifications = [];
+
+        DB::transaction(function () use ($payload, $eventType, $webhookEvent, &$afterCommitNotifications) {
             $data = $payload['data'] ?? [];
             $subDetails = $data['subscription_details'] ?? [];
             $cashfreeSubId = $subDetails['subscription_id'] ?? null;
@@ -376,8 +409,8 @@ class SubscriptionApiController extends Controller
                 return;
             }
 
-            $subscription = Subscription::where('cashfree_subscription_id', $cashfreeSubId)->first();
-            $dietSub = DietSubscription::where('razorpay_order_id', $cashfreeSubId)->latest()->first();
+            $subscription = Subscription::where('cashfree_subscription_id', $cashfreeSubId)->lockForUpdate()->first();
+            $dietSub = DietSubscription::where('razorpay_order_id', $cashfreeSubId)->latest()->lockForUpdate()->first();
 
             switch ($eventType) {
                 case 'SUBSCRIPTION_STATUS_CHANGE':
@@ -388,15 +421,12 @@ class SubscriptionApiController extends Controller
                     }
 
                     if ($newStatus === 'ACTIVE') {
-                        $updateData = ['status' => 'active'];
-                        if (DietSubscription::supportsPausedByColumn()) {
-                            $updateData['paused_by'] = null;
-                        }
-                        if ($dietSub && $dietSub->payment_status !== 'paid') {
-                            $updateData['payment_status'] = 'paid';
-                            $updateData['razorpay_payment_id'] = $subDetails['cf_subscription_id'] ?? null;
-                        }
-                        if ($dietSub) {
+                        // Never mark payment_status = 'paid' solely from mandate ACTIVE; wait for SUBSCRIPTION_PAYMENT_SUCCESS.
+                        if ($dietSub && $dietSub->payment_status === 'paid') {
+                            $updateData = ['status' => 'active'];
+                            if (DietSubscription::supportsPausedByColumn()) {
+                                $updateData['paused_by'] = null;
+                            }
                             $dietSub->update($updateData);
                             $this->chartService->generateIfReady($dietSub);
                         }
@@ -418,7 +448,7 @@ class SubscriptionApiController extends Controller
                             $dietSub->update($updateData);
 
                             if ($wasActive && in_array($newStatus, ['CANCELLED', 'CUSTOMER_CANCELLED'], true) && $dietSub->user?->email) {
-                                Mail::to($dietSub->user->email)->queue(new DietSubscriptionCancelledCustomerMail($dietSub));
+                                $afterCommitNotifications[] = fn () => Mail::to($dietSub->user->email)->queue(new DietSubscriptionCancelledCustomerMail($dietSub));
                             }
                         }
                     }
@@ -426,28 +456,46 @@ class SubscriptionApiController extends Controller
 
                 case 'SUBSCRIPTION_PAYMENT_SUCCESS':
                     $paymentData = $data['payment_details'] ?? ($data['payment'] ?? []);
-                    $cfPaymentId = (string) ($paymentData['cf_payment_id'] ?? '');
-                    $amount = (float) ($paymentData['payment_amount'] ?? $paymentData['amount'] ?? 0);
+                    $cfPaymentId = trim((string) ($paymentData['cf_payment_id'] ?? ''));
+                    $amount = round((float) ($paymentData['payment_amount'] ?? $paymentData['amount'] ?? 0), 2);
+                    $currency = strtoupper(trim((string) ($paymentData['payment_currency'] ?? 'INR')));
                     $paymentType = strtoupper(trim((string) ($paymentData['payment_type'] ?? '')));
                     $authAmountRefund = data_get(
                         $paymentData,
                         'authorization_details.authorization_amount_refund',
                         data_get($data, 'authorization_details.authorization_amount_refund')
                     );
-                    $expectedPlanPrice = (float) ($dietSub?->amount_paid ?? $subscription?->plan?->monthly_price ?? 0);
+
+                    // Strictly deduplicate retried payments by gateway_payment_id before extending expiry!
+                    if ($cfPaymentId !== '' && Payment::query()
+                        ->where('provider', 'cashfree')
+                        ->where('transaction_type', 'capture')
+                        ->where('gateway_payment_id', $cfPaymentId)
+                        ->exists()) {
+                        Log::info('Duplicate diet subscription payment webhook ignored.', [
+                            'cashfree_subscription_id' => $cashfreeSubId,
+                            'cf_payment_id' => $cfPaymentId,
+                        ]);
+                        break;
+                    }
+
+                    $expectedPlanPrice = round((float) ($dietSub?->amount_paid ?? $subscription?->plan?->monthly_price ?? 0), 2);
                     $isTokenAuthOnly = $authAmountRefund === true
                         || $authAmountRefund === 1
                         || $authAmountRefund === 'true'
                         || $authAmountRefund === '1'
                         || $paymentType === 'AUTH'
-                        || ($expectedPlanPrice >= 20.0 && $amount > 0 && $amount < round($expectedPlanPrice * 0.5, 2) && ($dietSub?->payment_status !== 'paid'));
+                        || $currency !== 'INR'
+                        || ($expectedPlanPrice > 0 && abs($amount - $expectedPlanPrice) > 0.01);
 
                     if ($isTokenAuthOnly) {
-                        Log::warning('Ignored Cashfree Rs 1/AUTH token authorization payment on Diet subscription webhook.', [
+                        Log::warning('Ignored invalid/AUTH/underpaid Cashfree payment on Diet subscription webhook.', [
                             'cashfree_subscription_id' => $cashfreeSubId,
                             'cf_payment_id' => $cfPaymentId,
                             'payment_type' => $paymentType,
+                            'currency' => $currency,
                             'amount' => $amount,
+                            'expected' => $expectedPlanPrice,
                         ]);
                         break;
                     }
@@ -485,7 +533,7 @@ class SubscriptionApiController extends Controller
                             $periodEnd = $newExpiry;
 
                             if ($dietSub->user?->email) {
-                                Mail::to($dietSub->user->email)->queue(new DietSubscriptionRenewalSuccessMail($dietSub, $amount));
+                                $afterCommitNotifications[] = fn () => Mail::to($dietSub->user->email)->queue(new DietSubscriptionRenewalSuccessMail($dietSub, $amount));
                             }
                         }
                     } else {
@@ -539,11 +587,13 @@ class SubscriptionApiController extends Controller
                         ]);
 
                         if ($dietSub?->user?->email) {
-                            Mail::to($dietSub->user->email)->queue(new DietSubscriptionPaymentFailedMail($dietSub, $paymentData['failure_reason'] ?? 'Payment failed'));
+                            $failureReason = (string) ($paymentData['failure_reason'] ?? 'Payment failed');
+                            $afterCommitNotifications[] = fn () => Mail::to($dietSub->user->email)->queue(new DietSubscriptionPaymentFailedMail($dietSub, $failureReason));
                         }
                         if ($dietSub?->user?->phone) {
                             $dietSub->loadMissing('subscriptionPlan');
-                            SendLifecycleWhatsAppJob::dispatch(
+                            $dedupeKey = (string) ($paymentData['cf_payment_id'] ?? now()->format('Y-m-d-H'));
+                            $afterCommitNotifications[] = fn () => SendLifecycleWhatsAppJob::dispatch(
                                 event: 'diet_sub_payment_failed',
                                 entityType: 'diet_subscription',
                                 entityId: $dietSub->id,
@@ -552,9 +602,9 @@ class SubscriptionApiController extends Controller
                                 values: [
                                     'customer_name' => $dietSub->user->name ?: 'Customer',
                                     'plan_name' => $dietSub->subscriptionPlan?->name ?? $dietSub->model ?? 'Diet Plan',
-                                    'portal_link' => route('user.nutrition.index'),
+                                    'portal_link' => route('nutrition.index'),
                                 ],
-                                dedupeKey: (string) ($paymentData['cf_payment_id'] ?? now()->format('Y-m-d-H')),
+                                dedupeKey: $dedupeKey,
                             );
                         }
                     }
@@ -563,6 +613,14 @@ class SubscriptionApiController extends Controller
 
             $webhookEvent->update(['processed' => true]);
         });
+
+        foreach ($afterCommitNotifications as $notify) {
+            try {
+                $notify();
+            } catch (\Throwable $e) {
+                Log::warning('Diet webhook post-commit notification failed.', ['error' => $e->getMessage()]);
+            }
+        }
 
         return response()->json(['status' => 'ok']);
     }

@@ -372,7 +372,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
 
 // ── Assessment / Quiz Management ─────────────────────────────────────────────
 Route::prefix('admin/assessment')->name('admin.assessment.')->middleware('auth:admin')->group(function () {
-    Route::middleware('permission:manage assessment questions,admin')->get('questions/create', [AssessmentQuestionController::class, 'create'])->name('questions.create');
+    Route::middleware('permission:manage assessment,admin')->get('questions/create', [AssessmentQuestionController::class, 'create'])->name('questions.create');
     Route::middleware('permission:view assessment|manage assessment,admin')->group(function () {
         Route::resource('questions', AssessmentQuestionController::class)->only(['index', 'show']);
     });

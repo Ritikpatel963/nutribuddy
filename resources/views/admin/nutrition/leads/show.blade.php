@@ -292,19 +292,29 @@
                             countEl.textContent = checked + ' selected';
                         }
 
+                        function escapeHtml(value) {
+                            return String(value ?? '')
+                                .replace(/&/g, '&amp;')
+                                .replace(/</g, '&lt;')
+                                .replace(/>/g, '&gt;')
+                                .replace(/"/g, '&quot;')
+                                .replace(/'/g, '&#39;');
+                        }
+
                         function buildCard(product) {
                             var card = document.createElement('div');
                             card.className = 'product-picker-card';
-                            card.dataset.productName = (product.name || '').toLowerCase();
+                            var safeId = escapeHtml(product.id);
+                            card.dataset.productName = String(product.name || '').toLowerCase();
                             var flavours = Array.isArray(product.flavours) ? product.flavours : [];
                             var flavourControl = flavours.length > 1
-                                ? '<select class="form-select form-select-sm" name="supplement_recommendations[' + product.id + '][flavour]"><option value="">Select flavour</option>' +
-                                  flavours.map(function (fl) { return '<option value="' + String(fl).replace(/"/g, '&quot;') + '">' + fl + '</option>'; }).join('') + '</select>'
-                                : '<input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][flavour]" value="' + (flavours[0] || '') + '" placeholder="e.g. Red Grape / Mango">';
+                                ? '<select class="form-select form-select-sm" name="supplement_recommendations[' + safeId + '][flavour]"><option value="">Select flavour</option>' +
+                                  flavours.map(function (fl) { return '<option value="' + escapeHtml(fl) + '">' + escapeHtml(fl) + '</option>'; }).join('') + '</select>'
+                                : '<input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + safeId + '][flavour]" value="' + escapeHtml(flavours[0] || '') + '" placeholder="e.g. Red Grape / Mango">';
 
                             card.innerHTML =
                                 '<label class="product-picker-main">' +
-                                    '<input type="checkbox" class="product-picker-check" name="supplement_product_ids[]" value="' + product.id + '">' +
+                                    '<input type="checkbox" class="product-picker-check" name="supplement_product_ids[]" value="' + safeId + '">' +
                                     '<span class="product-picker-info">' +
                                         '<span class="product-picker-name"></span>' +
                                         '<span class="product-picker-meta"></span>' +
@@ -312,9 +322,9 @@
                                 '</label>' +
                                 '<div class="product-override-fields">' +
                                     '<div><label class="form-label mb-1" style="font-size:.72rem;">Flavour</label>' + flavourControl + '</div>' +
-                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Dosage</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][dosage]" value="' + (product.dosage || '') + '" placeholder="e.g. 1 Gummy daily"></div>' +
-                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Timing</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][routine]" value="' + (product.routine || '') + '" placeholder="e.g. Morning after breakfast"></div>' +
-                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Nutrition Note</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + product.id + '][note]" value="" placeholder="e.g. Supports immunity &amp; iron"></div>' +
+                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Dosage</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + safeId + '][dosage]" value="' + escapeHtml(product.dosage || '') + '" placeholder="e.g. 1 Gummy daily"></div>' +
+                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Timing</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + safeId + '][routine]" value="' + escapeHtml(product.routine || '') + '" placeholder="e.g. Morning after breakfast"></div>' +
+                                    '<div><label class="form-label mb-1" style="font-size:.72rem;">Nutrition Note</label><input type="text" class="form-control form-control-sm" name="supplement_recommendations[' + safeId + '][note]" value="" placeholder="e.g. Supports immunity &amp; iron"></div>' +
                                 '</div>';
                             card.querySelector('.product-picker-name').textContent = product.name || '';
                             card.querySelector('.product-picker-meta').textContent = (flavours.length ? 'Flavour: ' + flavours.join(', ') : 'Active product') + (product.dosage ? ' · ' + product.dosage : '');

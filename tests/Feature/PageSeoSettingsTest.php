@@ -53,7 +53,7 @@ class PageSeoSettingsTest extends TestCase
             ->assertSee('name="description" content="Learn about NutriBuddy and our approach to child wellness."', false)
             ->assertSee('name="keywords" content="NutriBuddy, child wellness"', false)
             ->assertDontSee('name="robots"', false)
-            ->assertDontSee('rel="canonical"', false)
+            ->assertSee('<link rel="canonical" href="'.route('about').'">', false)
             ->assertSee('property="og:title" content="Meet NutriBuddy"', false)
             ->assertSee('property="og:description" content="Our child wellness story."', false)
             ->assertSee('property="og:image" content="https://nutribuddy.in/images/about-share.jpg"', false)

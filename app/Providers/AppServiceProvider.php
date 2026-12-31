@@ -141,7 +141,7 @@ class AppServiceProvider extends ServiceProvider
             $data = $view->getData();
 
             $siteName = Setting::get('site_name', 'NutriBuddy');
-            $defaultDescription = Setting::get('meta_description', 'Your Health Partner Store');
+            $defaultDescription = Setting::get('meta_description', 'Shop NutriBuddy kids wellness gummies, daily nutrition blends, and pediatrician-backed personalized diet charts made with natural Ayurvedic ingredients in India.');
             $defaultKeywords = Setting::get('meta_keywords', 'nutrition, wellness, health, supplements');
 
             $metaTitle = $data['meta_title'] ?? null;

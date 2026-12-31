@@ -64,6 +64,12 @@ class GoogleAuthController extends Controller
             $user = User::where('email', $googleUser->getEmail())->first();
 
             if ($user) {
+                $emailVerified = filter_var(data_get($googleUser->user, 'email_verified'), FILTER_VALIDATE_BOOLEAN);
+                if (! $emailVerified) {
+                    return redirect()->route('home', ['login' => 1])
+                        ->with('error', 'Google did not verify this email address. Please sign in with OTP instead.');
+                }
+
                 $user->forceFill([
                     'google_id' => $googleUser->getId(),
                     'google_avatar' => $googleUser->getAvatar(),

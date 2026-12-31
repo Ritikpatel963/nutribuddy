@@ -33,10 +33,10 @@
                     <div class="diet-editorial-spark diet-editorial-spark-one">✦</div>
                     <div class="diet-editorial-spark diet-editorial-spark-two">✳</div>
                     <figure class="diet-editorial-photo">
-                        <img src="{{ asset('img/mommi.jpeg') }}" alt="A mother sharing a playful moment with her child">
+                        <img src="{{ asset('img/mommi.webp') }}" alt="A mother sharing a playful moment with her child">
                         <figcaption>A little care goes a long way</figcaption>
                     </figure>
-                    <img class="diet-editorial-kid" src="{{ asset('img/kid.png') }}" alt="" aria-hidden="true">
+                    <img class="diet-editorial-kid" src="{{ asset('img/kid.webp') }}" alt="" aria-hidden="true">
                     <div class="diet-editorial-note diet-editorial-note-plan">
                         <span>🥣</span><div><strong>Smart Meal Planner</strong><small>2-day preview · full 7-day plan after unlock</small></div>
                     </div>

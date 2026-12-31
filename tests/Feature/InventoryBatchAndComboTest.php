@@ -410,7 +410,7 @@ class InventoryBatchAndComboTest extends TestCase
 
         $this->actingAs($admin, 'admin')
             ->put(route('admin.ecommerce.order-returns.update', $return1), [
-                'status' => 'completed',
+                'status' => 'refund_processed',
                 'refund_amount' => 499,
                 'restock_to_batch' => 0,
             ])
@@ -437,7 +437,7 @@ class InventoryBatchAndComboTest extends TestCase
 
         $this->actingAs($admin, 'admin')
             ->put(route('admin.ecommerce.order-returns.update', $return2), [
-                'status' => 'completed',
+                'status' => 'refund_processed',
                 'refund_amount' => 499,
                 'restock_to_batch' => 1,
             ])

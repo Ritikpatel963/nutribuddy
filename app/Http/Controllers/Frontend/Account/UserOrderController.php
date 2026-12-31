@@ -150,7 +150,7 @@ class UserOrderController extends Controller
 
         return response()->json([
             'message' => 'Order cancelled successfully.',
-            'order' => $order->fresh(),
+            'order' => $order->fresh()->makeHidden(['admin_note', 'pricing_snapshot']),
         ]);
     }
 }

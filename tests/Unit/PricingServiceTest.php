@@ -21,10 +21,6 @@ class PricingServiceTest extends TestCase
 
     public function test_it_calculates_totals_with_percentage_coupon_and_tax(): void
     {
-        Setting::set('free_shipping_threshold', 500);
-        Setting::set('flat_shipping_fee', 20);
-        Setting::set('free_shipping_threshold_basis', 'subtotal');
-
         $user = User::factory()->create();
         $category = Category::factory()->create();
         $taxRate = TaxRate::factory()->create(['rate' => 18, 'code' => 'GST18']);
@@ -32,7 +28,6 @@ class PricingServiceTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => 100,
-            'shipping_price' => 10,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $cartItem = CartItem::create([
@@ -52,13 +47,13 @@ class PricingServiceTest extends TestCase
         $result = app(PricingService::class)->calculate(collect([$cartItem]), $coupon);
 
         // Catalog price is GST-inclusive: Rs 200 product payable, less Rs 20 coupon,
-        // plus Rs 20 shipping = Rs 200. GST is extracted from the discounted gross amount.
+        // plus Rs 0 shipping = Rs 180. GST is extracted from the discounted gross amount.
         $this->assertSame(169.49, $result['subtotal']);
         $this->assertSame(20.0, $result['discount_total']);
         $this->assertSame(152.54, $result['net_taxable_total']);
         $this->assertSame(27.46, $result['tax_total']);
-        $this->assertSame(20.0, $result['shipping_total']);
-        $this->assertSame(200.0, $result['grand_total']);
+        $this->assertSame(0.0, $result['shipping_total']);
+        $this->assertSame(180.0, $result['grand_total']);
     }
 
     public function test_catalog_price_is_final_gst_inclusive_whole_rupee_amount(): void
@@ -70,7 +65,6 @@ class PricingServiceTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => 681,
-            'shipping_price' => 0,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $item = CartItem::create(['cart_id' => $cart->id, 'product_id' => $product->id, 'quantity' => 1]);
@@ -116,7 +110,6 @@ class PricingServiceTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => null,
             'base_price' => 649.5,
-            'shipping_price' => 0,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $item = CartItem::create(['cart_id' => $cart->id, 'product_id' => $product->id, 'quantity' => 3]);
@@ -143,7 +136,6 @@ class PricingServiceTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => null,
             'base_price' => 100,
-            'shipping_price' => 0,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $cartItem = CartItem::create([
@@ -178,7 +170,6 @@ class PricingServiceTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => 1000,
-            'shipping_price' => 0,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $cartItem = CartItem::create([
@@ -219,7 +210,6 @@ class PricingServiceTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => 1000,
-            'shipping_price' => 0,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $cartItem = CartItem::create([

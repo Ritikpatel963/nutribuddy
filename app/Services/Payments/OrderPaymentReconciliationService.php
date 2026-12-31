@@ -70,7 +70,7 @@ class OrderPaymentReconciliationService
 
             try {
                 if ($intent->payment_method === 'cashfree' && $this->cashfree->hasCredentials()) {
-                    $result = $this->cashfree->syncIntentStatus($intent, $this->placement);
+                    $result = $this->cashfree->syncIntentStatus($intent, $this->placement, null, false);
                 } elseif ($intent->payment_method === 'razorpay' && config('services.razorpay.key_id') && config('services.razorpay.key_secret')) {
                     $result = $this->razorpay->syncIntentStatus($intent, $this->placement);
                 } else {

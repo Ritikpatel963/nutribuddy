@@ -7,9 +7,12 @@ use Illuminate\Http\Request;
 
 // Laravel 11.57's framework defaults still reference the deprecated PDO MySQL
 // SSL constant on PHP 8.5 while the application config uses the replacement.
-set_error_handler(static function (int $severity, string $message): bool {
-    return $severity === E_DEPRECATED
-        && str_contains($message, 'PDO::MYSQL_ATTR_SSL_CA');
+$previousErrorHandler = set_error_handler(static function (int $severity, string $message, string $file = '', int $line = 0) use (&$previousErrorHandler): bool {
+    if ($severity === E_DEPRECATED && str_contains($message, 'PDO::MYSQL_ATTR_SSL_CA')) {
+        return true;
+    }
+
+    return $previousErrorHandler ? (bool) $previousErrorHandler($severity, $message, $file, $line) : false;
 });
 
 $app = Application::configure(basePath: dirname(__DIR__))
@@ -19,10 +22,14 @@ $app = Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $trustedProxiesEnv = trim((string) env('TRUSTED_PROXIES', '127.0.0.1'));
+        $trustedProxies = $trustedProxiesEnv === '*'
+            ? '*'
+            : array_values(array_filter(array_map('trim', explode(',', $trustedProxiesEnv))));
+
         $middleware->trustProxies(
-            at: '*',
+            at: $trustedProxies,
             headers: Request::HEADER_X_FORWARDED_FOR |
-                Request::HEADER_X_FORWARDED_HOST |
                 Request::HEADER_X_FORWARDED_PORT |
                 Request::HEADER_X_FORWARDED_PROTO |
                 Request::HEADER_X_FORWARDED_AWS_ELB

@@ -4,7 +4,7 @@
 <section class="hero {{ $isBroadcastHero ? 'broadcast-hero' : '' }}">
     <!-- Slide 1 -->
     <div class="slide slide-1 active" data-slide="0">
-        <!-- <img src="{{ asset('img/img1.jpeg') }}" alt=""> -->
+        <!-- <img src="{{ asset('img/img1.webp') }}" alt=""> -->
         <div class="blob b1"></div>
         <div class="blob b2"></div>
         <div class="slide-text">
@@ -45,10 +45,10 @@
 
                 </div>
                 <div class="hero-trust">
-                    <div class="htrust"><img src="{{ asset('img/act1.png') }}" alt=""> Supports Focus</div>
-                    <div class="htrust"><img src="{{ asset('img/act2.png') }}" alt="">No Refined Sugar</div>
-                    <div class="htrust"> <img src="{{ asset('img/act3.png') }}" alt="">Brain Development</div>
-                    <div class="htrust"><img src="{{ asset('img/act4.png') }}" alt="">Fruits and Vegetable Extract</div>
+                    <div class="htrust"><img src="{{ asset('img/act1.webp') }}" alt=""> Supports Focus</div>
+                    <div class="htrust"><img src="{{ asset('img/act2.webp') }}" alt="">No Refined Sugar</div>
+                    <div class="htrust"> <img src="{{ asset('img/act3.webp') }}" alt="">Brain Development</div>
+                    <div class="htrust"><img src="{{ asset('img/act4.webp') }}" alt="">Fruits and Vegetable Extract</div>
                 </div>
             @endif
         </div>
@@ -59,7 +59,7 @@
 
                     <!-- Left Icon Circle -->
                     <div class="icon-circle">
-                        <img src="{{ asset('img/b-2.png') }}" alt="">
+                        <img src="{{ asset('img/b-2.webp') }}" alt="">
                     </div>
 
                     <!-- Right Text Card -->
@@ -72,7 +72,7 @@
 
                     <!-- Left Icon Circle -->
                     <div class="icon-circle">
-                        <img src="{{ asset('img/b-3.png') }}" alt="">
+                        <img src="{{ asset('img/b-3.webp') }}" alt="">
                     </div>
 
                     <!-- Right Text Card -->
@@ -85,7 +85,7 @@
 
                     <!-- Left Icon Circle -->
                     <div class="icon-circle">
-                        <img src="{{ asset('img/brahmi.png') }}" alt="">
+                        <img src="{{ asset('img/brahmi.webp') }}" alt="">
                     </div>
 
                     <!-- Right Text Card -->
@@ -99,7 +99,7 @@
 
                     <!-- Left Icon Circle -->
                     <div class="icon-circle">
-                        <img src="{{ asset('img/b-1.png') }}" alt="">
+                        <img src="{{ asset('img/b-1.webp') }}" alt="">
                     </div>
 
                     <!-- Right Text Card -->
@@ -112,7 +112,7 @@
 
                     <!-- Left Icon Circle -->
                     <div class="icon-circle">
-                        <img src="{{ asset('img/b-6.png') }}" alt="">
+                        <img src="{{ asset('img/b-6.webp') }}" alt="">
                     </div>
 
                     <!-- Right Text Card -->
@@ -127,13 +127,13 @@
                                                                                                                                                                         class="fg fg4">🍊</span><span class="fg fg5">✨</span><span class="fg fg6">💊</span> -->
                 @if ($isBroadcastHero)
                     <div class="broadcast-hero-visual">
-                        <img src="{{ asset('img/podcast.png') }}" alt="The Nutri Buddy Podcast — Expert Conversations">
+                        <img src="{{ asset('img/podcast.webp') }}" alt="The Nutri Buddy Podcast — Expert Conversations">
                     </div>
                 @else
                     <div class="jar-wrap">
 
                         <div class="jar-body1 for-sat">
-                            <img src="{{ asset('img/02.png') }}" alt="">
+                            <img src="{{ asset('img/02.webp') }}" alt="">
                         </div>
                     </div>
                 @endif
@@ -161,10 +161,10 @@
                     </a>
                 </div>
                 <div class="hero-trust">
-                    <div class="htrust"><img src="{{ asset('img/b-5.png') }}" alt=""> Contains Long Pepper</div>
-                    <div class="htrust"><img src="{{ asset('img/btn-3.png') }}" alt=""> Effervescent Formula</div>
-                    <div class="htrust"><img src="{{ asset('img/bread1.png') }}" alt=""> Ginger Lemon Flavour</div>
-                    <div class="htrust"><img src="{{ asset('img/sec-2.png') }}" alt=""> For Kids 5+</div>
+                    <div class="htrust"><img src="{{ asset('img/b-5.webp') }}" alt=""> Contains Long Pepper</div>
+                    <div class="htrust"><img src="{{ asset('img/btn-3.webp') }}" alt=""> Effervescent Formula</div>
+                    <div class="htrust"><img src="{{ asset('img/bread1.webp') }}" alt=""> Ginger Lemon Flavour</div>
+                    <div class="htrust"><img src="{{ asset('img/sec-2.webp') }}" alt=""> For Kids 5+</div>
                 </div>
             </div>
             <div class="slide-visual">
@@ -173,7 +173,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/c4.png') }}" alt="">
+                            <img src="{{ asset('img/c4.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -187,7 +187,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/bb2.png') }}" alt="">
+                            <img src="{{ asset('img/bb2.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -201,7 +201,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/im.png') }}" alt="">
+                            <img src="{{ asset('img/im.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -214,7 +214,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/lemon.png') }}" alt="">
+                            <img src="{{ asset('img/lemon.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -228,7 +228,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/btn-3.png') }}" alt="">
+                            <img src="{{ asset('img/btn-3.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -241,7 +241,7 @@
                     <div class="jar-wrap">
 
                         <div class="jar-body1">
-                            <img src="{{ asset('img/kadda.png') }}" alt="">
+                            <img src="{{ asset('img/kadda.webp') }}" alt="">
 
 
                         </div>
@@ -271,8 +271,8 @@
                 </div>
                 <div class="hero-trust">
                     <div class="htrust"><img src="{{ asset('img/vegan.png') }}" alt=""> Supports Immunity</div>
-                    <div class="htrust"><img src="{{ asset('img/b-2.png') }}" alt=""> 12+ Essential Nutrients</div>
-                    <div class="htrust"><img src="{{ asset('img/new-btn-4.png') }}" alt=""> No Refined Sugar</div>
+                    <div class="htrust"><img src="{{ asset('img/b-2.webp') }}" alt=""> 12+ Essential Nutrients</div>
+                    <div class="htrust"><img src="{{ asset('img/new-btn-4.webp') }}" alt=""> No Refined Sugar</div>
                     <div class="htrust"><img src="{{ asset('img/pro-1.png') }}" alt="">
                         No Gelatin</div>
                 </div>
@@ -283,7 +283,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/every.png') }}" alt="">
+                            <img src="{{ asset('img/every.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -309,7 +309,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/hh1.png') }}" alt="">
+                            <img src="{{ asset('img/hh1.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -322,7 +322,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/about-boy.png') }}" alt="">
+                            <img src="{{ asset('img/about-boy.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -335,7 +335,7 @@
 
                         <!-- Left Icon Circle -->
                         <div class="icon-circle">
-                            <img src="{{ asset('img/manggo.png') }}" alt="">
+                            <img src="{{ asset('img/manggo.webp') }}" alt="">
                         </div>
 
                         <!-- Right Text Card -->
@@ -348,7 +348,7 @@
                     <div class="jar-wrap">
 
                         <div class="jar-body1">
-                            <img src="{{ asset('img/01.png') }}" alt="">
+                            <img src="{{ asset('img/01.webp') }}" alt="">
 
 
                         </div>
@@ -374,48 +374,48 @@
                     <a href="#products" class="hbtn hbtn-ghost">Shop Nutri Buddy &rarr;</a>
                 </div>
                 <div class="hero-trust">
-                    <div class="htrust"><img src="{{ asset('img/act1.png') }}" alt=""> Balanced Nutrition</div>
-                    <div class="htrust"><img src="{{ asset('img/act2.png') }}" alt=""> Growth Tracking</div>
-                    <div class="htrust"><img src="{{ asset('img/act3.png') }}" alt=""> Daily Wellness Routine</div>
-                    <div class="htrust"><img src="{{ asset('img/act4.png') }}" alt=""> Expert Nutritionist</div>
+                    <div class="htrust"><img src="{{ asset('img/act1.webp') }}" alt=""> Balanced Nutrition</div>
+                    <div class="htrust"><img src="{{ asset('img/act2.webp') }}" alt=""> Growth Tracking</div>
+                    <div class="htrust"><img src="{{ asset('img/act3.webp') }}" alt=""> Daily Wellness Routine</div>
+                    <div class="htrust"><img src="{{ asset('img/act4.webp') }}" alt=""> Expert Nutritionist</div>
                 </div>
             </div>
             <div class="slide-visual">
                 <div class="gummy-showcase fourth-showcase">
                     <div class="benefit-card bb1">
-                        <div class="icon-circle"><img src="{{ asset('img/23.png') }}" alt=""></div>
+                        <div class="icon-circle"><img src="{{ asset('img/23.webp') }}" alt=""></div>
                         <div class="text-card">
                             <div class="label">Personalized <br>Nutrition</div>
                         </div>
                     </div>
                     <div class="benefit-card bb2">
-                        <div class="icon-circle"><img src="{{ asset('img/bread2.png') }}" alt=""></div>
+                        <div class="icon-circle"><img src="{{ asset('img/bread2.webp') }}" alt=""></div>
                         <div class="text-card">
                             <div class="label">Custom <br>Diet Plan
                             </div>
                         </div>
                     </div>
                     <div class="benefit-card bb3">
-                        <div class="icon-circle"><img src="{{ asset('img/bb1.png') }}" alt=""></div>
+                        <div class="icon-circle"><img src="{{ asset('img/bb1.webp') }}" alt=""></div>
                         <div class="text-card">
                             <div class="label">Protein <br> Tracker</div>
                         </div>
                     </div>
                     <div class="benefit-card bb4">
-                        <div class="icon-circle"><img src="{{ asset('img/first-addcart.png') }}" alt=""></div>
+                        <div class="icon-circle"><img src="{{ asset('img/first-addcart.webp') }}" alt=""></div>
                         <div class="text-card">
                             <div class="label">Expert <br>Guidance </div>
                         </div>
                     </div>
                     <div class="benefit-card bb5">
-                        <div class="icon-circle"><img src="{{ asset('img/btn-1.png') }}" alt=""></div>
+                        <div class="icon-circle"><img src="{{ asset('img/btn-1.webp') }}" alt=""></div>
                         <div class="text-card">
                             <div class="label">Balanced <br>Meals</div>
                         </div>
                     </div>
                     <div class="jar-wrap fourth-jar-wrap">
                         <div class="jar-body1 fourth-jar-body">
-                            <img src="{{ asset('img/04.png') }}"
+                            <img src="{{ asset('img/04.webp') }}"
                                 alt="NutriBuddy products with a personalised kids diet plan" loading="lazy"
                                 decoding="async">
                         </div>
@@ -518,7 +518,7 @@
         <div class="hero-trust-bar">
             <div class="trust-feature">
                 <div class="trust-icon">
-                    <img src="{{ asset('img/act2.png') }}" alt="">
+                    <img src="{{ asset('img/act2.webp') }}" alt="">
                 </div>
                 <div class="trust-content">
                     <h4>Ayurveda + Science</h4>
@@ -527,7 +527,7 @@
             </div>
             <div class="trust-feature">
                 <div class="trust-icon">
-                    <img src="{{ asset('img/bread1.png') }}" alt="">
+                    <img src="{{ asset('img/bread1.webp') }}" alt="">
                 </div>
                 <div class="trust-content">
                     <h4>Safe & Clean</h4>
@@ -536,7 +536,7 @@
             </div>
             <div class="trust-feature">
                 <div class="trust-icon">
-                    <img src="{{ asset('img/bread2.png') }}" alt="">
+                    <img src="{{ asset('img/bread2.webp') }}" alt="">
                 </div>
                 <div class="trust-content">
                     <h4>Loved by Kids</h4>
@@ -545,7 +545,7 @@
             </div>
             <div class="trust-feature">
                 <div class="trust-icon">
-                    <img src="{{ asset('img/bread3.png') }}" alt="">
+                    <img src="{{ asset('img/bread3.webp') }}" alt="">
                 </div>
                 <div class="trust-content">
                     <h4>Made with Care</h4>

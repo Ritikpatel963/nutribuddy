@@ -39,7 +39,7 @@ class CoinsBeforeCouponTest extends TestCase
         $tax = TaxRate::query()->where('code', 'GST18')->first()
             ?? TaxRate::factory()->create(['rate' => 18, 'code' => 'GST18']);
         $product = Product::factory()->create([
-            'category_id' => $category->id, 'tax_rate_id' => $tax->id, 'base_price' => 500, 'shipping_price' => 0,
+            'category_id' => $category->id, 'tax_rate_id' => $tax->id, 'base_price' => 500,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $item = CartItem::create(['cart_id' => $cart->id, 'product_id' => $product->id, 'quantity' => 2]);

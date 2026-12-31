@@ -47,7 +47,15 @@ class TwoFactorController extends Controller
 
     public function enable(Request $request): RedirectResponse
     {
-        $secret = $this->twoFactor->generateSecret(auth('admin')->user());
+        $request->validate(['password' => ['required', 'current_password:admin']]);
+
+        $admin = auth('admin')->user();
+        if ($admin && $admin->two_factor_confirmed_at !== null) {
+            return redirect()->route('admin.2fa.setup')
+                ->with('error', 'Two-factor authentication is already enabled. Disable it first to reconfigure.');
+        }
+
+        $secret = $this->twoFactor->generateSecret($admin);
         $request->session()->put('2fa_pending_secret', $secret);
 
         return redirect()->route('admin.2fa.setup')
@@ -101,7 +109,7 @@ class TwoFactorController extends Controller
             return redirect()->route('signin');
         }
 
-        if (request()->session()->get('admin_2fa_verified')) {
+        if (request()->session()->get('admin_2fa_verified') === auth('admin')->id()) {
             return redirect()->route('admin.index');
         }
 

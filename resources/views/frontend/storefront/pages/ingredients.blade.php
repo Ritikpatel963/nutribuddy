@@ -151,48 +151,48 @@
             </button>
             <div class="ing-tabs"
                 style="margin: 0; flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; gap: 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch;">
-                <button class="itab active" data-ing="0"> <img src="img/Algal.png" alt="" width="16" height="16">
+                <button class="itab active" data-ing="0"> <img loading="lazy" decoding="async" src="img/Algal.webp" alt="" width="16" height="16">
                     Algal DHA</button>
-                <button class="itab" data-ing="1"> <img src="img/bb.png" alt="" width="16" height="16">Brahmi</button>
-                <button class="itab" data-ing="2"> <img src="img/haldi.webp" alt="" width="16" height="16">
+                <button class="itab" data-ing="1"> <img loading="lazy" decoding="async" src="img/bb.webp" alt="" width="16" height="16">Brahmi</button>
+                <button class="itab" data-ing="2"> <img loading="lazy" decoding="async" src="img/haldi.webp" alt="" width="16" height="16">
                     Turmeric</button>
-                <button class="itab" data-ing="3"> <img src="img/Amla.webp" alt="" width="16" height="16"> Amla</button>
-                <button class="itab" data-ing="4"> <img src="img/Shankhapushpi.png" alt="" width="16" height="16">
+                <button class="itab" data-ing="3"> <img loading="lazy" decoding="async" src="img/Amla.webp" alt="" width="16" height="16"> Amla</button>
+                <button class="itab" data-ing="4"> <img loading="lazy" decoding="async" src="img/Shankhapushpi.webp" alt="" width="16" height="16">
                     Shankhapushpi</button>
-                <button class="itab" data-ing="5"> <img src="img/vitamin.webp" alt="" width="16" height="16">
+                <button class="itab" data-ing="5"> <img loading="lazy" decoding="async" src="img/vitamin.webp" alt="" width="16" height="16">
                     Vitamins</button>
-                <button class="itab" data-ing="6"> <img src="img/minerals.webp" alt="" width="16" height="16">
+                <button class="itab" data-ing="6"> <img loading="lazy" decoding="async" src="img/minerals.webp" alt="" width="16" height="16">
                     Minerals</button>
-                <button class="itab" data-ing="7"> <img src="img/gradient1.webp" alt="" width="16" height="16"> Tulsi
+                <button class="itab" data-ing="7"> <img loading="lazy" decoding="async" src="img/gradient1.webp" alt="" width="16" height="16"> Tulsi
                     Extract</button>
-                <button class="itab" data-ing="8"> <img src="img/haldi.webp" alt="" width="16" height="16"> Mulethi
+                <button class="itab" data-ing="8"> <img loading="lazy" decoding="async" src="img/haldi.webp" alt="" width="16" height="16"> Mulethi
                     Extract</button>
-                <button class="itab" data-ing="9"> <img src="img/kantkari.png" alt="" width="16" height="16"
+                <button class="itab" data-ing="9"> <img loading="lazy" decoding="async" src="img/kantkari.webp" alt="" width="16" height="16"
                         style="border-radius:50%;object-fit:cover;"> Kantkari
                     Extract</button>
-                <button class="itab" data-ing="10"> <img src="img/pectin.png" alt="" width="16" height="16"
+                <button class="itab" data-ing="10"> <img loading="lazy" decoding="async" src="img/pectin.webp" alt="" width="16" height="16"
                         style="border-radius:50%;object-fit:cover;"> Pectin</button>
-                <button class="itab" data-ing="11"> <img src="img/talis.png" alt="" width="16" height="16">
+                <button class="itab" data-ing="11"> <img loading="lazy" decoding="async" src="img/talis.webp" alt="" width="16" height="16">
                     Talispatra</button>
-                <button class="itab" data-ing="12"> <img src="img/adrak.png" alt="" width="16" height="16"> Ginger
+                <button class="itab" data-ing="12"> <img loading="lazy" decoding="async" src="img/adrak.webp" alt="" width="16" height="16"> Ginger
                     Extract</button>
-                <button class="itab" data-ing="13"> <img src="img/piper.png" alt="" width="16" height="16"> Piper Longum
+                <button class="itab" data-ing="13"> <img loading="lazy" decoding="async" src="img/piper.webp" alt="" width="16" height="16"> Piper Longum
                     Extract</button>
-                <button class="itab" data-ing="14"> <img src="img/Selenium.png" alt="" width="16" height="16">
+                <button class="itab" data-ing="14"> <img loading="lazy" decoding="async" src="img/Selenium.webp" alt="" width="16" height="16">
                     Selenium</button>
-                <button class="itab" data-ing="15"> <img src="img/vasa.png" alt="" width="16" height="16"
+                <button class="itab" data-ing="15"> <img loading="lazy" decoding="async" src="img/vasa.webp" alt="" width="16" height="16"
                         style="border-radius:50%;object-fit:cover;"> Vasa Extract</button>
-                <button class="itab" data-ing="16"> <img src="img/pudina.png" alt="" width="16" height="16"
+                <button class="itab" data-ing="16"> <img loading="lazy" decoding="async" src="img/pudina.webp" alt="" width="16" height="16"
                         style="border-radius:50%;object-fit:cover;"> Pudina Extract</button>
-                <button class="itab" data-ing="17"> <img src="img/gajar.png" alt="" width="16" height="16"> Carrot
+                <button class="itab" data-ing="17"> <img loading="lazy" decoding="async" src="img/gajar.webp" alt="" width="16" height="16"> Carrot
                     Extract</button>
-                <button class="itab" data-ing="18"> <img src="img/pome.png" alt="" width="16" height="16"> Pomegranate
+                <button class="itab" data-ing="18"> <img loading="lazy" decoding="async" src="img/pome.webp" alt="" width="16" height="16"> Pomegranate
                     Extract</button>
-                <button class="itab" data-ing="19"> <img src="img/beetroot.png" alt="" width="16" height="16"> Beetroot
+                <button class="itab" data-ing="19"> <img loading="lazy" decoding="async" src="img/beetroot.webp" alt="" width="16" height="16"> Beetroot
                     Extract</button>
-                <button class="itab" data-ing="20"> <img src="img/beer.png" alt="" width="16" height="16"> Raspberry
+                <button class="itab" data-ing="20"> <img loading="lazy" decoding="async" src="img/beer.webp" alt="" width="16" height="16"> Raspberry
                     Extract</button>
-                <button class="itab" data-ing="21"> <img src="img/vanksha.png" alt="" width="16" height="16"
+                <button class="itab" data-ing="21"> <img loading="lazy" decoding="async" src="img/vanksha.webp" alt="" width="16" height="16"
                         style="border-radius:50%;object-fit:cover;"> Vanksha</button>
             </div>
             <button type="button" class="ing-slider-btn" aria-label="Next ingredients"
@@ -211,7 +211,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center ">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#3A3108,#241B06);--pglow:rgba(255,214,0,.35)">
-                        <img class="image-big" src="img/Algal.png" alt="Algal DHA" width="300" height="300" loading="lazy">
+                        <img class="image-big" src="img/Algal.webp" alt="Algal DHA" width="300" height="300" loading="lazy">
                         <div class="orbit-i" style="--orr:8s">⭐</div>
                         <div class="orbit-i" style="--orr:8s">⭐</div>
                         <div class="orbit-i" style="--orr:13s;font-size:1.1rem">⭐</div>
@@ -243,7 +243,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#0A1A3A,#0A0A2A);--pglow:rgba(0,191,255,.35)">
-                        <img class="image-big" src="img/bb.png" alt="Brahmi" width="300" height="300" loading="lazy">
+                        <img class="image-big" src="img/bb.webp" alt="Brahmi" width="300" height="300" loading="lazy">
                         <div class="orbit-i" style="--orr:6s">⭐</div>
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:11s;font-size:1rem">⭐</div>
@@ -341,7 +341,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#18331A,#071A0D);--pglow:rgba(0,214,143,.3)">
-                        <img class="image-big" src="img/Shankhapushpi.png" alt="Shankhapushpi" width="300" height="300"
+                        <img class="image-big" src="img/Shankhapushpi.webp" alt="Shankhapushpi" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7.5s">⭐</div>
                         <div class="orbit-i" style="--orr:10s;font-size:.9rem">⭐</div>
@@ -443,7 +443,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#2A4A2A,#0D2A0D);--pglow:rgba(0,214,143,.35)">
-                        <img class="image-big" src="img/tulsi.png" alt="Tulsi Extract" width="300" height="300"
+                        <img class="image-big" src="img/tulsi.webp" alt="Tulsi Extract" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -503,7 +503,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#0A1A3A,#0A0A2A);--pglow:rgba(0,191,255,.35)">
-                        <img class="image-big" src="img/kantkari.png" alt="Kantkari Extract" width="300" height="300"
+                        <img class="image-big" src="img/kantkari.webp" alt="Kantkari Extract" width="300" height="300"
                             style="width:100%;height:100%;border-radius:50%;object-fit:cover" loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -533,7 +533,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#2A4A2A,#0D2A0D);--pglow:rgba(0,214,143,.35)">
-                        <img class="image-big" src="img/pectin.png" alt="Pectin" width="300" height="300"
+                        <img class="image-big" src="img/pectin.webp" alt="Pectin" width="300" height="300"
                             style="width:100%;height:100%;border-radius:50%;object-fit:cover" loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -563,7 +563,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#1A3A1A,#0A2A0A);--pglow:rgba(0,214,143,.3)">
-                        <img class="image-big" src="img/talis.png" alt="Talispatra" width="300" height="300" loading="lazy">
+                        <img class="image-big" src="img/talis.webp" alt="Talispatra" width="300" height="300" loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
                         <div class="orbit-i" style="--orr:14s;font-size:.9rem">⭐</div>
@@ -591,7 +591,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#3A2A00,#2A1800);--pglow:rgba(255,214,0,.4)">
-                        <img class="image-big" src="img/adrak.png" alt="Ginger Extract" width="300" height="300"
+                        <img class="image-big" src="img/adrak.webp" alt="Ginger Extract" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -621,7 +621,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#2A4A2A,#0D2A0D);--pglow:rgba(0,214,143,.35)">
-                        <img class="image-big" src="img/piper.png" alt="Piper Longum Extract" width="300" height="300"
+                        <img class="image-big" src="img/piper.webp" alt="Piper Longum Extract" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -651,7 +651,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#0A1A3A,#0A0A2A);--pglow:rgba(0,191,255,.35)">
-                        <img class="image-big" src="img/Selenium.png" alt="Selenium" width="300" height="300"
+                        <img class="image-big" src="img/Selenium.webp" alt="Selenium" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -681,7 +681,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#2A4A2A,#0D2A0D);--pglow:rgba(0,214,143,.35)">
-                        <img class="image-big" src="img/vasa.png" alt="Vasa Extract" width="300" height="300"
+                        <img class="image-big" src="img/vasa.webp" alt="Vasa Extract" width="300" height="300"
                             style="width:100%;height:100%;border-radius:50%;object-fit:cover" loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -711,7 +711,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#0A3A3A,#072222);--pglow:rgba(0,214,143,.35)">
-                        <img class="image-big" src="img/pudina.png" alt="Pudina Extract" width="300" height="300"
+                        <img class="image-big" src="img/pudina.webp" alt="Pudina Extract" width="300" height="300"
                             style="width:100%;height:100%;border-radius:50%;object-fit:cover" loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -741,7 +741,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#3A2A00,#2A1800);--pglow:rgba(255,214,0,.4)">
-                        <img class="image-big" src="img/gajar.png" alt="Carrot Extract" width="300" height="300"
+                        <img class="image-big" src="img/gajar.webp" alt="Carrot Extract" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -770,7 +770,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#1A3A1A,#0A2A0A);--pglow:rgba(0,214,143,.3)">
-                        <img class="image-big" src="img/pome.png" alt="Pomegranate Extract" width="300" height="300"
+                        <img class="image-big" src="img/pome.webp" alt="Pomegranate Extract" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -799,7 +799,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#0A1A3A,#0A0A2A);--pglow:rgba(0,191,255,.35)">
-                        <img class="image-big" src="img/beetroot.png" alt="Beetroot Extract" width="300" height="300"
+                        <img class="image-big" src="img/beetroot.webp" alt="Beetroot Extract" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -828,7 +828,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#2A4A2A,#0D2A0D);--pglow:rgba(0,214,143,.35)">
-                        <img class="image-big" src="img/beer.png" alt="Raspberry Extract" width="300" height="300"
+                        <img class="image-big" src="img/beer.webp" alt="Raspberry Extract" width="300" height="300"
                             loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>
@@ -856,7 +856,7 @@
                 <div class="for-large-img" style="display:flex;justify-content:center">
                     <div class="ing-planet"
                         style="background:radial-gradient(circle at 35% 35%,#3A2A00,#2A1800);--pglow:rgba(255,214,0,.4)">
-                        <img class="image-big" src="img/vanksha.png" alt="Vanksha" width="300" height="300"
+                        <img class="image-big" src="img/vanksha.webp" alt="Vanksha" width="300" height="300"
                             style="width:100%;height:100%;border-radius:50%;object-fit:cover" loading="lazy">
                         <div class="orbit-i" style="--orr:7s">⭐</div>
                         <div class="orbit-i" style="--orr:9s">⭐</div>

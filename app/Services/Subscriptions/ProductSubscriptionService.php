@@ -795,7 +795,8 @@ class ProductSubscriptionService
         if ($gatewaySubId !== '' && ($subscription->cashfree_subscription_id === null || ctype_digit((string) $subscription->cashfree_subscription_id))) {
             $updates['cashfree_subscription_id'] = $gatewaySubId;
         }
-        if ($cfStatus !== '' && $cfStatus !== strtoupper((string) $subscription->status)) {
+        $localTerminal = in_array(strtoupper((string) $subscription->status), ['CANCELLED', 'COMPLETED'], true);
+        if ($cfStatus !== '' && $cfStatus !== strtoupper((string) $subscription->status) && ! $localTerminal) {
             $updates['status'] = $cfStatus;
         }
         if (! empty($cfData['next_schedule_date'])) {

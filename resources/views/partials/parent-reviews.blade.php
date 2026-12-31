@@ -412,7 +412,7 @@
                 style="position:absolute; left:-52px; background:rgba(255,255,255,0.12); border:none; color:#fff; width:44px; height:44px; border-radius:50%; font-size:26px; cursor:pointer; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); transition:.2s; z-index:2;"
                 onmouseenter="this.style.background='rgba(255,255,255,0.28)'"
                 onmouseleave="this.style.background='rgba(255,255,255,0.12)'">‹</button>
-            <img id="lbMainImg" src="" alt="Review photo"
+            <img id="lbMainImg" alt="Review photo"
                 style="max-width:92vw; max-height:75vh; object-fit:contain; border-radius:10px; box-shadow:0 8px 40px rgba(0,0,0,0.6); user-select:none;">
             <button id="lbNext"
                 style="position:absolute; right:-52px; background:rgba(255,255,255,0.12); border:none; color:#fff; width:44px; height:44px; border-radius:50%; font-size:26px; cursor:pointer; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); transition:.2s; z-index:2;"
@@ -477,6 +477,8 @@
         }
 
         function closeLightbox() {
+            const mainImg = document.getElementById('lbMainImg');
+            if (mainImg) mainImg.removeAttribute('src');
             document.getElementById('imageLightbox').style.display = 'none';
             document.body.style.overflow = '';
         }

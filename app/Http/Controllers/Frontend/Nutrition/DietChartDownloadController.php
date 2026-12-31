@@ -18,12 +18,13 @@ class DietChartDownloadController extends Controller
 
         try {
             $this->chartDisplay->authorizeChildAccess($child);
-            $assessment = $child->assessments()->latest()->first();
-            $dietPlan = $assessment?->dietPlans()
+            $dietPlan = \App\Models\Nutrition\DietPlan::query()
+                ->whereHas('assessment', fn ($q) => $q->where('child_id', $child->id))
                 ->where('status', 'active')
                 ->where('review_status', 'approved')
                 ->latest()
                 ->first();
+            $assessment = $dietPlan?->assessment ?: $child->assessments()->latest()->orderByDesc('id')->first();
 
             if (! $dietPlan) {
                 return redirect()->back()->with('error', 'No approved diet plan found to download.');
@@ -49,10 +50,14 @@ class DietChartDownloadController extends Controller
                 ? (int) $request->query('week')
                 : null;
 
-            $downloadTitle = "NutriBuddy-Diet-Plan-{$child->name}";
+            $safeChildSlug = \Illuminate\Support\Str::slug((string) $child->name) ?: 'child-'.$child->id;
+            $downloadTitle = "NutriBuddy-Diet-Plan-{$safeChildSlug}";
 
             if ($dayIndexParam !== null) {
                 $matchedDay = collect($formattedPlan)->firstWhere('index', $dayIndexParam);
+                if (! $matchedDay) {
+                    return redirect()->back()->with('error', 'Requested day was not found in this diet plan.');
+                }
                 $requestedWeek = $matchedDay
                     ? (int) ($matchedDay['week'] ?? (intdiv($dayIndexParam, 7) + 1))
                     : (intdiv(max(0, $dayIndexParam), 7) + 1);

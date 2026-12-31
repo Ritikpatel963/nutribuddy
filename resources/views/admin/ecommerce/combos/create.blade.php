@@ -146,7 +146,7 @@
                     </div>
                     <div class="card-body p-24">
                         <div class="row g-4">
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <label class="form-label fw-bold">Combo MRP / Compare (₹)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light border-end-0">₹</span>
@@ -155,7 +155,7 @@
                                         placeholder="0.00">
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <label class="form-label fw-bold text-success">Combo Selling Price (₹) <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light border-end-0">₹</span>
@@ -165,18 +165,7 @@
                                 </div>
                             </div>
 
-                            <div class="col-md-3">
-                                <label class="form-label fw-bold">Shipping (₹)</label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0">₹</span>
-                                    <input type="number" step="0.01" min="0" name="shipping_price"
-                                        value="0" class="form-control border-start-0 bg-light"
-                                        placeholder="0.00" readonly>
-                                </div>
-                                <small class="text-muted">Combos use store-wide order shipping (₹0 per pack).</small>
-                            </div>
-
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <label class="form-label fw-bold text-primary-600">Bottom Price (Incl. GST ₹)</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light border-end-0">₹</span>

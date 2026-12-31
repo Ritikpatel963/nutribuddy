@@ -24,7 +24,7 @@ Route::prefix('/checkout')->name('checkout.')->group(function () {
 });
 
 Route::prefix('/payment/cashfree')->name('cashfree.')->group(function () {
-    Route::get('/return', [CashfreePaymentController::class, 'return'])->name('return');
+    Route::match(['get', 'post'], '/return', [CashfreePaymentController::class, 'return'])->name('return');
     Route::post('/webhook', [CashfreePaymentController::class, 'webhook'])->name('webhook');
 });
 

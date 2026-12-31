@@ -27,19 +27,19 @@ class CreditNotesSheet implements FromArray, ShouldAutoSize, WithStyles, WithTit
             $order = $note->order;
             $rows[] = [
                 $note->credit_note_number,
-                $note->issued_at->format('Y-m-d'),
+                $note->issued_at?->format('Y-m-d') ?? '',
                 $note->invoice_number,
-                $order->invoice_date?->format('Y-m-d'),
-                $order->order_number,
-                $order->customer_name,
-                $order->customer_gstin ?: 'URP',
-                $order->shipping_state ?: ($order->billing_state ?: 'India'),
+                $order?->invoice_date?->format('Y-m-d') ?? '',
+                $order?->order_number ?? '',
+                \App\Support\CsvSanitizer::escapeCell($order?->customer_name),
+                \App\Support\CsvSanitizer::escapeCell($order?->customer_gstin ?: 'URP'),
+                \App\Support\CsvSanitizer::escapeCell($order?->shipping_state ?: ($order?->billing_state ?: 'India')),
                 $note->amount,
                 $note->taxable_value,
                 $note->igst,
                 $note->cgst,
                 $note->sgst,
-                $note->reason,
+                \App\Support\CsvSanitizer::escapeCell($note->reason),
             ];
         }
 

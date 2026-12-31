@@ -81,7 +81,6 @@ class CheckoutBillingCodSettingsTaxTest extends TestCase
             'category_id' => $category->id,
             'is_active' => true,
             'base_price' => 500,
-            'shipping_price' => 0,
         ], $attributes));
 
         Inventory::factory()->create([
@@ -546,7 +545,6 @@ class CheckoutBillingCodSettingsTaxTest extends TestCase
         [, $product] = $this->createProductWithStock([
             'base_price' => 649,
             'tax_rate_id' => null,
-            'shipping_price' => 0,
         ]);
 
         $address = CustomerAddress::create([

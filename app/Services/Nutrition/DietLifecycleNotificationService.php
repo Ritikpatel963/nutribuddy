@@ -89,7 +89,7 @@ class DietLifecycleNotificationService
                     values: [
                         'customer_name' => $lead->customer->name ?: 'Customer',
                         'child_name' => $childName,
-                        'portal_link' => route('user.nutrition.index'),
+                        'portal_link' => route('nutrition.index'),
                     ],
                 );
             }

@@ -186,18 +186,40 @@ class Nb001Nb002FinancialFixesTest extends TestCase
         $this->assertEquals(800.00, (float) $orderReturn->refund_amount);
         $this->assertSame($adminB->id, (int) $orderReturn->refund_override_approved_by);
 
-        // 7. Completing partial refund sets order payment_status to partially_refunded
+        // 7. Online orders cannot jump directly to completed before gateway refund confirmation
         $this->actingAs($adminB, 'admin')
             ->put(route('admin.ecommerce.order-returns.update', $orderReturn), [
                 'status' => 'completed',
                 'refund_amount' => 800.00,
             ])
+            ->assertSessionHasErrors('status');
+
+        // Marking refund_processed initiates gateway refund; confirming completion sets partially_refunded
+        Queue::fake();
+        $this->actingAs($adminB, 'admin')
+            ->put(route('admin.ecommerce.order-returns.update', $orderReturn), [
+                'status' => 'refund_processed',
+                'refund_amount' => 800.00,
+            ])
             ->assertRedirect(route('admin.ecommerce.order-returns.index'));
 
+        $refundPayment = Payment::where('order_id', $order->id)
+            ->where('transaction_type', 'refund')
+            ->latest('id')
+            ->firstOrFail();
+
+        app(\App\Services\Payments\RefundProcessingService::class)->markRefundCompleted(
+            $refundPayment,
+            'webhook',
+            'Cashfree Webhook',
+            ['cf_refund_id' => 'CF_TEST_800', 'refund_arn' => 'ARN800']
+        );
+
         $this->assertSame('partially_refunded', $order->fresh()->payment_status);
+        $this->assertSame('completed', $orderReturn->fresh()->status);
     }
 
-    public function test_nb002_storewide_shipping_charges_once_per_order_and_combos_have_zero_shipping(): void
+    public function test_nb002_orders_have_zero_shipping_and_storewide_shipping_rules_are_removed(): void
     {
         $permission = Permission::firstOrCreate([
             'name' => 'manage administration',
@@ -206,15 +228,31 @@ class Nb001Nb002FinancialFixesTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $admin->givePermissionTo($permission);
 
-        // Admin configures threshold = 500, flat_shipping_fee = 60, basis = payable
+        // Store-Wide Order Shipping Rules UI & persistence must not exist anymore.
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.settings.payment-gateways'))
+            ->assertOk()
+            ->assertDontSee('Store-Wide Order Shipping Rules')
+            ->assertDontSee('name="free_shipping_threshold"', false)
+            ->assertDontSee('name="flat_shipping_fee"', false)
+            ->assertDontSee('name="free_shipping_threshold_basis"', false);
+
         $this->actingAs($admin, 'admin')
             ->post(route('admin.ecommerce.settings.payment-gateways.update'), [
                 'gateway' => 'cod',
+                'cod_fee' => 45,
+                'cod_fee_threshold' => 600,
                 'free_shipping_threshold' => 500,
                 'flat_shipping_fee' => 60,
                 'free_shipping_threshold_basis' => 'payable',
             ])
             ->assertRedirect();
+
+        $this->assertSame(45.0, (float) Setting::get('cod_fee'));
+        $this->assertSame(600.0, (float) Setting::get('cod_fee_threshold'));
+        $this->assertNull(Setting::get('free_shipping_threshold'));
+        $this->assertNull(Setting::get('flat_shipping_fee'));
+        $this->assertNull(Setting::get('free_shipping_threshold_basis'));
 
         $user = User::factory()->create();
         $category = Category::factory()->create();
@@ -225,7 +263,6 @@ class Nb001Nb002FinancialFixesTest extends TestCase
             'tax_rate_id' => $taxRate->id,
             'name' => 'Sibling Pack',
             'base_price' => 1189.52,
-            'shipping_price' => 1249.00,
             'is_combo' => true,
         ]);
 
@@ -233,17 +270,14 @@ class Nb001Nb002FinancialFixesTest extends TestCase
         $item5 = CartItem::create(['cart_id' => $cart->id, 'product_id' => $combo->id, 'quantity' => 5]);
         $item5->load(['product.taxRate', 'productVariant']);
 
-        // 5 Sibling Packs -> well above 500 -> shipping_total must be 0, NOT 5 * 1249 = 6245
-        $aboveThreshold = app(PricingService::class)->calculate(collect([$item5]));
-        $this->assertSame(0.0, (float) $aboveThreshold['shipping_total']);
+        $largeOrder = app(PricingService::class)->calculate(collect([$item5]));
+        $this->assertSame(0.0, (float) $largeOrder['shipping_total']);
 
-        // Small single-item order below 500 -> flat 60 once per order (even with quantity = 2)
         $smallProduct = Product::factory()->create([
             'category_id' => $category->id,
             'base_price' => 200,
-            'shipping_price' => 150,
         ]);
-        $smallItem = CartItem::create(['cart_id' => $cart->id, 'product_id' => $smallProduct->id, 'quantity' => 2]);
+        $smallItem = CartItem::create(['cart_id' => $cart->id, 'product_id' => $smallProduct->id, 'quantity' => 1]);
         $smallItem->load(['product.taxRate', 'productVariant']);
 
         $coupon = Coupon::create([
@@ -253,26 +287,51 @@ class Nb001Nb002FinancialFixesTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Pre-discount = 400 (< 500), payable = 350 -> flat 60 once per order
-        $belowThreshold = app(PricingService::class)->calculate(collect([$smallItem]), $coupon);
-        $this->assertSame(60.0, (float) $belowThreshold['shipping_total']);
+        // Even below any old threshold, shipping_total is always 0 (COD fee applies only on COD via COD Control).
+        $smallOrder = app(PricingService::class)->calculate(collect([$smallItem]), $coupon);
+        $this->assertSame(0.0, (float) $smallOrder['shipping_total']);
 
-        // Verify basis = 'subtotal' vs 'payable' around threshold boundary (520 - 50 = 470)
-        $midProduct = Product::factory()->create([
-            'category_id' => $category->id,
-            'base_price' => 520,
-        ]);
-        $midItem = CartItem::create(['cart_id' => $cart->id, 'product_id' => $midProduct->id, 'quantity' => 1]);
-        $midItem->load(['product.taxRate', 'productVariant']);
+        // Storefront PDP & pincode copy dynamically follow cod_fee_threshold.
+        $this->get(route('product.show', $smallProduct->slug))
+            ->assertOk()
+            ->assertSee('Free shipping above ₹600');
 
-        // With basis = payable, 470 < 500 -> charges 60
-        $payableResult = app(PricingService::class)->calculate(collect([$midItem]), $coupon);
-        $this->assertSame(60.0, (float) $payableResult['shipping_total']);
+        $this->getJson(route('storefront.pincode.check', ['pincode' => '560001']))
+            ->assertOk()
+            ->assertJson(['cod_fee_threshold' => 600])
+            ->assertJsonMissingPath('free_shipping_threshold');
 
-        // Switch basis = subtotal -> 520 >= 500 -> free shipping (0)
-        Setting::set('free_shipping_threshold_basis', 'subtotal');
-        $subtotalResult = app(PricingService::class)->calculate(collect([$midItem]), $coupon);
-        $this->assertSame(0.0, (float) $subtotalResult['shipping_total']);
+        Setting::set('cod_fee_threshold', 0);
+        $this->get(route('product.show', $smallProduct->slug))
+            ->assertOk()
+            ->assertSee('Free shipping on all orders')
+            ->assertDontSee('Free shipping above ₹');
+
+        // Product & Combo admin forms no longer expose shipping_price.
+        Permission::firstOrCreate(['name' => 'manage products', 'guard_name' => 'admin']);
+        $admin->givePermissionTo('manage products');
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.create'))
+            ->assertOk()
+            ->assertDontSee('name="shipping_price"', false);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.products.edit', $smallProduct))
+            ->assertOk()
+            ->assertDontSee('name="shipping_price"', false);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.combos.create'))
+            ->assertOk()
+            ->assertDontSee('name="shipping_price"', false);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.ecommerce.combos.edit', $combo))
+            ->assertOk()
+            ->assertDontSee('name="shipping_price"', false);
+
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('products', 'shipping_price'));
     }
 
     public function test_nb001_rest_of_a_partially_returned_order_cannot_be_refunded_from_the_order_page(): void

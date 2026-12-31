@@ -5,6 +5,7 @@ namespace App\Exports\Invoices;
 use App\Models\Order;
 use App\Services\Ecommerce\InvoiceCompanyProfile;
 use App\Services\PricingService;
+use App\Support\CsvSanitizer;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -43,10 +44,10 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
 
         foreach ($this->orders as $order) {
             /** @var Order $order */
-            $invoiceNumber = $order->display_invoice_number;
+            $invoiceNumber = CsvSanitizer::escapeCell($order->display_invoice_number);
             $invoiceDate = $order->invoice_date?->format('Y-m-d');
             $invoiceValue = number_format((float) $order->grand_total, 2, '.', '');
-            $customerName = $order->customer_name ?: ($order->shipping_name ?: 'N/A');
+            $customerName = CsvSanitizer::escapeCell($order->customer_name ?: ($order->shipping_name ?: 'N/A'));
 
             $addressParts = array_filter([
                 $order->shipping_address_line_1,
@@ -56,9 +57,9 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
                 $order->shipping_state ? ($order->shipping_state.($order->shipping_postal_code ? ' - '.$order->shipping_postal_code : '')) : null,
                 $order->shipping_country ?: 'India',
             ]);
-            $customerAddress = ! empty($addressParts) ? implode(', ', $addressParts) : 'N/A';
-            $customerGst = $order->customer_gstin ?: ($order->user?->gstin ?: 'URP');
-            $placeOfSupply = $order->shipping_state ?: ($order->billing_state ?: 'India');
+            $customerAddress = CsvSanitizer::escapeCell(! empty($addressParts) ? implode(', ', $addressParts) : 'N/A');
+            $customerGst = CsvSanitizer::escapeCell($order->customer_gstin ?: ($order->user?->gstin ?: 'URP'));
+            $placeOfSupply = CsvSanitizer::escapeCell($order->shipping_state ?: ($order->billing_state ?: 'India'));
 
             if ($order->is_void_invoice) {
                 $rows[] = [
@@ -156,9 +157,9 @@ class InvoicesRegisterSheet implements FromArray, ShouldAutoSize, WithStyles, Wi
                     $invoiceNumber,
                     $invoiceDate,
                     $invoiceValue,
-                    (string) $hsn,
-                    $goodsDescription,
-                    $uom,
+                    CsvSanitizer::escapeCell((string) $hsn),
+                    CsvSanitizer::escapeCell($goodsDescription),
+                    CsvSanitizer::escapeCell($uom),
                     $quantity,
                     number_format($totalValue, 2, '.', ''),
                     $gstRate,

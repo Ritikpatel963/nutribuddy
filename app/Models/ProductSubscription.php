@@ -108,7 +108,7 @@ class ProductSubscription extends Model
 
     public function canResume(): bool
     {
-        return in_array(strtoupper((string) $this->status), ['PAUSED', 'CUSTOMER_PAUSED'], true)
+        return strtoupper((string) $this->status) === 'PAUSED'
             && $this->cycles_completed < $this->max_cycles;
     }
 

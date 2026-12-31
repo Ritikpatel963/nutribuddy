@@ -81,6 +81,14 @@
                     <button type="submit" class="btn btn-primary text-sm btn-sm px-12 py-16 w-100 radius-12 mt-32"> Sign
                         In</button>
 
+                    @if (app(\App\Services\Security\RecaptchaService::class)->isEnabled() && config('services.recaptcha.site_key'))
+                        <p class="text-center text-secondary-light mt-16 mb-0" style="font-size:12px;">
+                            Protected by reCAPTCHA ·
+                            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" class="text-decoration-underline">Privacy Policy</a> &amp;
+                            <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" class="text-decoration-underline">Terms of Service</a>
+                        </p>
+                    @endif
+
                     <!-- <div class="mt-32 center-border-horizontal text-center">
                         <span class="bg-base z-1 px-4">Or sign in with</span>
                     </div>

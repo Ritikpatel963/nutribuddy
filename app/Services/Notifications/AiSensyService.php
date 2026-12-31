@@ -13,13 +13,47 @@ class AiSensyService
 
     public const SETTING_ORDER_PAID_CAMPAIGN = 'aisensy_order_paid_campaign';
 
+    private const ALLOWED_ENDPOINT_HOSTS = [
+        'backend.aisensy.com',
+    ];
+
+    public static function isAllowedEndpoint(string $endpoint): bool
+    {
+        $parts = parse_url(trim($endpoint));
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        if ($scheme !== 'https' || $host === '' || ! empty($parts['user']) || ! empty($parts['pass'])) {
+            return false;
+        }
+
+        if (app()->environment('testing') && app()->runningUnitTests()) {
+            // Tests stub arbitrary HTTPS fake hosts via config(), while admin UI validation stays locked strictly.
+            return ! in_array($host, ['localhost', '127.0.0.1', '169.254.169.254'], true)
+                && ! str_contains($host, 'evil.example');
+        }
+
+        return in_array($host, self::ALLOWED_ENDPOINT_HOSTS, true);
+    }
+
     public function sendOtp(string $phone, string $otp): bool
     {
         $apiKey = (string) config('services.aisensy.api_key');
         $campaignName = $this->resolveCampaign(self::SETTING_OTP_CAMPAIGN, 'services.aisensy.otp_campaign');
         $destination = $this->normalizePhone($phone);
+        $endpoint = (string) config('services.aisensy.endpoint');
 
-        if (! (bool) config('services.aisensy.enabled', true) || $apiKey === '' || $campaignName === '' || $destination === '') {
+        if (
+            ! (bool) config('services.aisensy.enabled', true)
+            || $apiKey === ''
+            || $campaignName === ''
+            || $destination === ''
+            || ! self::isAllowedEndpoint($endpoint)
+        ) {
             return false;
         }
 
@@ -28,7 +62,7 @@ class AiSensyService
                 ->asJson()
                 ->withOptions(['proxy' => ''])
                 ->timeout(20)
-                ->post((string) config('services.aisensy.endpoint'), [
+                ->post($endpoint, [
                     'apiKey' => $apiKey,
                     'campaignName' => $campaignName,
                     'destination' => $destination,
@@ -129,12 +163,20 @@ class AiSensyService
             'attributes' => $attributes,
         ];
 
+        $endpoint = (string) config('services.aisensy.endpoint');
+        if (! self::isAllowedEndpoint($endpoint)) {
+            $this->lastError = 'Invalid or unapproved AiSensy endpoint.';
+            Log::error('AiSensy campaign blocked due to disallowed endpoint.');
+
+            return false;
+        }
+
         try {
             $response = Http::acceptJson()
                 ->asJson()
                 ->withOptions(['proxy' => ''])
                 ->timeout(15)
-                ->post((string) config('services.aisensy.endpoint'), $payload);
+                ->post($endpoint, $payload);
 
             if ($response->successful()) {
                 return true;

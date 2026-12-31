@@ -169,7 +169,7 @@ function initNutriBuddy() {
           existing.product_variant_id = existing.product_variant_id || normalizedItem.product_variant_id;
           existing.product_name = existing.product_name || normalizedItem.product_name || 'Product';
           existing.variant_name = existing.variant_name || normalizedItem.variant_name || '';
-          existing.image = existing.image || normalizedItem.image || '/img/product2.png';
+          existing.image = existing.image || normalizedItem.image || '/img/product2.webp';
           existing.unit_price = Number(existing.unit_price || 0) || normalizedItem.unit_price;
           existing.product_url = existing.product_url || normalizedItem.product_url || '/product';
         } else {
@@ -212,7 +212,7 @@ function initNutriBuddy() {
       found.product_variant_id = found.product_variant_id || (productVariantId ? Number(productVariantId) : null);
       found.product_name = meta.product_name || found.product_name || 'Product';
       found.variant_name = meta.variant_name || found.variant_name || '';
-      found.image = meta.image || found.image || '/img/product2.png';
+      found.image = meta.image || found.image || '/img/product2.webp';
       found.unit_price = Number(meta.unit_price ?? found.unit_price ?? 0);
       found.product_url = meta.product_url || found.product_url || '/product';
     } else {
@@ -222,7 +222,7 @@ function initNutriBuddy() {
         quantity: Number(quantity || 1),
         product_name: meta.product_name || 'Product',
         variant_name: meta.variant_name || '',
-        image: meta.image || '/img/product2.png',
+        image: meta.image || '/img/product2.webp',
         unit_price: Number(meta.unit_price || 0),
         product_url: meta.product_url || '/product'
       });
@@ -335,7 +335,7 @@ function initNutriBuddy() {
   }
 
   function normalizeCartImage(src) {
-    if (!src) return '/img/product2.png';
+    if (!src) return '/img/product2.webp';
     if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/')) return src;
     return `/${src.replace(/^\/+/, '')}`;
   }
@@ -355,7 +355,7 @@ function initNutriBuddy() {
       storageImageUrl(item?.product_variant?.image_path) ||
       storageImageUrl(item?.product?.primary_image?.image_path) ||
       storageImageUrl(item?.product?.images?.[0]?.image_path) ||
-      '/img/product2.png'
+      '/img/product2.webp'
     );
   }
 
@@ -526,6 +526,32 @@ function initNutriBuddy() {
     cartPayloadCacheAt = 0;
   }
 
+  function isGuestSession() {
+    if (cartCountEl && cartCountEl.dataset.guest === 'true') return true;
+    if (cartCountEl && cartCountEl.dataset.guest === 'false') return false;
+    return storefrontConfig.isAuthenticated !== true;
+  }
+
+  function syncCartPopupSummary(payload = null) {
+    const countEl = document.getElementById('cartPopupCount');
+    const subtotalEl = document.getElementById('cartPopupSubtotal');
+    if (payload?.guest || isGuestSession()) {
+      const pendingCount = getPendingCartCount();
+      if (cartCountEl) cartCountEl.textContent = String(pendingCount);
+      if (countEl) countEl.textContent = String(pendingCount);
+      if (subtotalEl) subtotalEl.textContent = formatCartMoney(getPendingCartSubtotal());
+      return;
+    }
+
+    if (!payload) return;
+    const items = payload.cart?.items || [];
+    const count = Number(payload.cart_count || 0) || getCartCount(items);
+    const subtotal = Number(payload.pricing?.display_subtotal ?? 0);
+    if (cartCountEl) cartCountEl.textContent = String(count);
+    if (countEl) countEl.textContent = String(count);
+    if (subtotalEl) subtotalEl.textContent = formatCartMoney(subtotal);
+  }
+
   async function fetchCartPayload(options = {}) {
     const force = !!options.force;
     const now = Date.now();
@@ -537,9 +563,8 @@ function initNutriBuddy() {
     if (cartFetchPromise) return cartFetchPromise;
 
     cartFetchPromise = (async () => {
-      // Early return if we already know they are a guest from the HTML attribute
-      // This prevents the browser from logging an unavoidable 401 Unauthorized error
-      if (cartCountEl && cartCountEl.dataset.guest === 'true') {
+      // Skip /user/cart entirely when unauthenticated so guests never trigger 401 console errors
+      if (isGuestSession()) {
         cartPayloadCache = { guest: true };
         cartPayloadCacheAt = Date.now();
         return cartPayloadCache;
@@ -593,14 +618,7 @@ function initNutriBuddy() {
     cartCountSyncPromise = (async () => {
       try {
         const payload = await fetchCartPayload({ force });
-        if (payload?.guest) {
-          cartCountEl.textContent = String(getPendingCartCount());
-          cartCountLastSyncedAt = Date.now();
-          return;
-        }
-
-        const items = payload.cart?.items || [];
-        cartCountEl.textContent = String(getCartCount(items));
+        syncCartPopupSummary(payload);
         cartCountLastSyncedAt = Date.now();
       } catch (_) { }
     })();
@@ -1391,7 +1409,7 @@ function initNutriBuddy() {
       : (defaultVariant?.name ? { __pack: String(defaultVariant.name).trim() } : {});
 
     const productName = card.dataset.productName || card.querySelector('.pc-name, h3')?.textContent?.trim() || 'Product';
-    const productImage = card.dataset.productImage || card.querySelector('.default-img, .hover-img, img')?.getAttribute('src') || '/img/product2.png';
+    const productImage = card.dataset.productImage || card.querySelector('.default-img, .hover-img, img')?.getAttribute('src') || '/img/product2.webp';
     const productUrl = card.dataset.productUrl || card.querySelector('.pc-name a, .pc-emoji, .pdp-family-link, .pdp-family-image')?.getAttribute('href') || '/product';
     const ageGroup = (card.dataset.ageGroup || '').trim();
     if (variantModalName) variantModalName.textContent = productName;
@@ -1519,6 +1537,8 @@ function initNutriBuddy() {
   }
 
   document.querySelectorAll('.btn-add').forEach(btn => {
+    if (btn.dataset.nbBound === '1') return;
+    btn.dataset.nbBound = '1';
     btn.addEventListener('click', async () => {
       const productId = btn.getAttribute('data-id');
       if (!productId || btn.disabled) return;
@@ -2450,8 +2470,7 @@ function initNutriBuddy() {
       if (isGuest) {
         addPendingCartItem(productId, quantity, productVariantId, itemMeta);
         invalidateCartPayloadCache();
-        const pendingCount = getPendingCartCount();
-        if (cartCountEl) cartCountEl.textContent = String(pendingCount);
+        syncCartPopupSummary({ guest: true });
         _flashCartBtn(sourceEl);
         if (cartPopup?.classList.contains('open')) loadCartPopup({ force: true });
         notifyCartUpdated('add');
@@ -2502,8 +2521,7 @@ function initNutriBuddy() {
       if (isGuestFallback) {
         addPendingCartItem(productId, quantity, productVariantId, itemMeta);
         invalidateCartPayloadCache();
-        const pendingCount = getPendingCartCount();
-        if (cartCountEl) cartCountEl.textContent = String(pendingCount);
+        syncCartPopupSummary({ guest: true });
         if (cartPopup?.classList.contains('open')) loadCartPopup({ force: true });
         notifyCartUpdated('add');
         return true;
@@ -2520,10 +2538,10 @@ function initNutriBuddy() {
       const payload = await res.json().catch(() => ({}));
       cartPayloadCache = payload;
       cartPayloadCacheAt = Date.now();
-      const items = payload.cart?.items || [];
-      const countNow = Number(payload.cart_count || 0) || items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-      if (cartCountEl) cartCountEl.textContent = String(countNow);
-      if (cartPopup?.classList.contains('open')) loadCartPopup({ force: true });
+      syncCartPopupSummary(payload);
+      if (cartPopup?.classList.contains('open')) {
+        loadCartPopup({ force: true });
+      }
       notifyCartUpdated('add');
       return true;
 

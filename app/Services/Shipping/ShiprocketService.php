@@ -31,37 +31,41 @@ class ShiprocketService
     {
         $cacheKey = 'shiprocket_token';
 
-        if (Cache::has($cacheKey)) {
-            return Cache::get($cacheKey);
-        }
+        $lock = Cache::lock('shiprocket_token_lock', 15);
 
-        if (empty($this->email) || empty($this->password)) {
-            throw new Exception('Shiprocket credentials are not configured in .env (SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD).');
-        }
-
-        $response = Http::post("{$this->baseUrl}/v1/external/auth/login", [
-            'email' => $this->email,
-            'password' => $this->password,
-        ]);
-
-        if ($response->successful()) {
-            $data = $response->json();
-            $token = $data['token'] ?? null;
-
-            if ($token) {
-                // Token is valid for 10 days, cache for 9 days to be safe
-                Cache::put($cacheKey, $token, now()->addDays(9));
-
-                return $token;
+        return $lock->block(10, function () use ($cacheKey): string {
+            if (Cache::has($cacheKey)) {
+                return (string) Cache::get($cacheKey);
             }
-        }
 
-        Log::error('Shiprocket Authentication Failed', [
-            'status' => $response->status(),
-            'body' => $response->body(),
-        ]);
+            if (empty($this->email) || empty($this->password)) {
+                throw new Exception('Shiprocket credentials are not configured in .env (SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD).');
+            }
 
-        throw new Exception('Failed to authenticate with Shiprocket API.');
+            $response = Http::timeout(15)->post("{$this->baseUrl}/v1/external/auth/login", [
+                'email' => $this->email,
+                'password' => $this->password,
+            ]);
+
+            if ($response->successful()) {
+                $data = $response->json();
+                $token = $data['token'] ?? null;
+
+                if ($token) {
+                    // Token is valid for 10 days, cache for 9 days to be safe
+                    Cache::put($cacheKey, $token, now()->addDays(9));
+
+                    return (string) $token;
+                }
+            }
+
+            Log::error('Shiprocket Authentication Failed', [
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+
+            throw new Exception('Failed to authenticate with Shiprocket API.');
+        });
     }
 
     /**
@@ -388,7 +392,11 @@ class ShiprocketService
     /** Cancel the order on Shiprocket (works only before the courier has picked it up). */
     public function cancelOrder(Order $order): void
     {
-        $this->request('post', 'orders/cancel', ['ids' => [(int) $order->shiprocket_order_id]]);
+        $response = $this->request('post', 'orders/cancel', ['ids' => [(int) $order->shiprocket_order_id]]);
+        $statusCode = $response['status_code'] ?? $response['status'] ?? null;
+        if ($statusCode !== null && is_numeric($statusCode) && (int) $statusCode >= 400) {
+            throw new Exception((string) ($response['message'] ?? 'Shiprocket rejected order cancellation.'));
+        }
     }
 
     /**

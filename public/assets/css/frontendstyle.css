@@ -21631,7 +21631,7 @@ textarea.contact-form-control {
     height: 188px;
     pointer-events: none;
     z-index: 0;
-    background: url("/img/la-leaves.png") center / contain no-repeat;
+    background: url("/img/la-leaves.webp") center / contain no-repeat;
 }
 
 .nb__leaf-cluster--tl {
@@ -26734,7 +26734,7 @@ textarea.contact-form-control {
 }
 
 .diet-hero-visual::before {
-    background: url('/img/kid.png') center bottom / contain no-repeat;
+    background: url('/img/kid.webp') center bottom / contain no-repeat;
     border-radius: 0;
     content: '';
     height: 190px;

@@ -58,7 +58,6 @@ class PricingPaymentAdjustmentsTest extends TestCase
             'category_id' => $category->id,
             'tax_rate_id' => $taxRate->id,
             'base_price' => $price,
-            'shipping_price' => $shippingPerUnit,
         ]);
         $cart = Cart::create(['user_id' => $user->id, 'currency' => 'INR']);
         $cartItem = CartItem::create(['cart_id' => $cart->id, 'product_id' => $product->id, 'quantity' => $qty]);
@@ -79,15 +78,10 @@ class PricingPaymentAdjustmentsTest extends TestCase
 
     public function test_coins_earned_exclude_gst_and_shipping(): void
     {
-        Setting::set('free_shipping_threshold', 0);
-        Setting::set('flat_shipping_fee', 50);
-        $withShipping = app(PricingService::class)->calculate($this->cartItems(500, 2, 50));
-        Setting::set('flat_shipping_fee', 0);
-        $noShipping = app(PricingService::class)->calculate($this->cartItems(500, 2, 0));
+        $result = app(PricingService::class)->calculate($this->cartItems(500, 2, 0));
 
-        $this->assertGreaterThan($noShipping['grand_total'], $withShipping['grand_total']);
-        $this->assertSame(42, $withShipping['total_coins_earned']);
-        $this->assertSame(42, $noShipping['total_coins_earned']);
+        $this->assertSame(0.0, (float) $result['shipping_total']);
+        $this->assertSame(42, $result['total_coins_earned']);
     }
 
     public function test_coins_earned_are_the_same_before_and_after_coupon_and_coin_discounts(): void

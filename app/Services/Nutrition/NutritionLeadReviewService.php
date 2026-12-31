@@ -239,7 +239,10 @@ class NutritionLeadReviewService
 
         DB::transaction(function () use ($dietPlan, $data, $meals, $selectedFoods): void {
             foreach ($selectedFoods as $mealId => $foodId) {
-                $meals->get($mealId)?->items()->update(['food_id' => $foodId]);
+                $firstItem = $meals->get($mealId)?->items()->orderBy('id')->first();
+                if ($firstItem && (int) $firstItem->food_id !== $foodId) {
+                    $firstItem->update(['food_id' => $foodId]);
+                }
             }
 
             $planData = $dietPlan->plan_data ?? [];

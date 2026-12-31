@@ -37,9 +37,31 @@ class GeneralSettingController extends Controller
     public function update(UpdateGeneralSettingsRequest $request): RedirectResponse
     {
         $validated = $request->validated();
+        $customCodeKeys = ['custom_head_css', 'custom_head_scripts', 'custom_body_scripts'];
+        $isSuperAdmin = $request->user('admin')?->hasRole('Super Admin', 'admin') ?? false;
+        $customCodeUpdated = [];
 
         foreach ($validated as $key => $value) {
+            if (in_array($key, $customCodeKeys, true) && ! $isSuperAdmin) {
+                continue;
+            }
+            if (in_array($key, $customCodeKeys, true) && (string) Setting::get($key, '') !== (string) ($value ?? '')) {
+                $customCodeUpdated[] = $key;
+            }
             Setting::set($key, $value ?? '', 'general');
+        }
+
+        if ($customCodeUpdated !== [] && $request->user('admin')) {
+            try {
+                app(\App\Services\Audit\AuditService::class)->record(
+                    $request->user('admin'),
+                    'custom_code_updated',
+                    [],
+                    ['keys' => $customCodeUpdated]
+                );
+            } catch (\Throwable) {
+                // Never block settings save if audit recording fails.
+            }
         }
 
         return back()->with('success', 'Settings updated successfully.');
@@ -99,9 +121,6 @@ class GeneralSettingController extends Controller
             'cod_fee' => Setting::get('cod_fee', 0),
             'cod_fee_threshold' => Setting::get('cod_fee_threshold', 0),
             'cod_limit' => Setting::get('cod_limit', 5000),
-            'free_shipping_threshold' => Setting::get('free_shipping_threshold', 500),
-            'flat_shipping_fee' => Setting::get('flat_shipping_fee', 0),
-            'free_shipping_threshold_basis' => Setting::get('free_shipping_threshold_basis', 'subtotal'),
             'online_switch_discount_enabled' => Setting::get('online_switch_discount_enabled', '0'),
             'online_switch_discount_type' => Setting::get('online_switch_discount_type', 'flat'),
             'online_switch_discount_amount' => Setting::get('online_switch_discount_amount', 20),
@@ -152,15 +171,6 @@ class GeneralSettingController extends Controller
         }
         if ($request->filled('cod_fee')) {
             Setting::set('cod_fee', $request->input('cod_fee'), 'payment');
-        }
-        if ($request->filled('free_shipping_threshold')) {
-            Setting::set('free_shipping_threshold', $request->input('free_shipping_threshold'), 'payment');
-        }
-        if ($request->filled('flat_shipping_fee')) {
-            Setting::set('flat_shipping_fee', $request->input('flat_shipping_fee'), 'payment');
-        }
-        if ($request->filled('free_shipping_threshold_basis')) {
-            Setting::set('free_shipping_threshold_basis', $request->input('free_shipping_threshold_basis'), 'payment');
         }
         if ($request->filled('online_switch_discount_type')) {
             Setting::set('online_switch_discount_type', $request->input('online_switch_discount_type'), 'payment');

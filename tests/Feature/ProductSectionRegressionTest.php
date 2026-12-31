@@ -155,7 +155,7 @@ class ProductSectionRegressionTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-11-15 10:00:00'));
 
-        Setting::set('free_shipping_threshold', '500');
+        Setting::set('cod_fee_threshold', '500');
         Setting::set('cod_enabled', '1');
         Setting::set('delivery_min_days', '2');
         Setting::set('delivery_max_days', '4');
@@ -820,7 +820,7 @@ class ProductSectionRegressionTest extends TestCase
                 'valid',
                 'pincode',
                 'cod_available',
-                'free_shipping_threshold',
+                'cod_fee_threshold',
                 'delivery_start',
                 'delivery_end',
                 'message',

@@ -8,11 +8,25 @@
     $nbDecodeSection = static fn (string $section, string $fallback): string => $__env->hasSection($section)
         ? trim(html_entity_decode((string) $__env->yieldContent($section), ENT_QUOTES | ENT_HTML5, 'UTF-8'))
         : $fallback;
+    $nbRouteName = (string) (request()->route()?->getName() ?? '');
     $nbResolvedTitle = $nbPageTitle !== '' ? $nbPageTitle : $nbDecodeSection('title', $nbBrand['siteName']);
-    $nbResolvedDesc = $nbPageDescription !== '' ? $nbPageDescription : $nbDecodeSection('meta_description', $nbBrand['metaDescription']);
+    $nbRawDesc = $nbPageDescription !== '' ? $nbPageDescription : $nbDecodeSection('meta_description', $nbBrand['metaDescription']);
+    $nbResolvedDesc = stripos($nbRawDesc, 'Your Health Partner') === 0 ? $nbBrand['metaDescription'] : $nbRawDesc;
     $nbResolvedKeywords = $nbPageKeywords !== '' ? $nbPageKeywords : $nbDecodeSection('meta_keywords', $nbBrand['metaKeywords']);
-    $nbCanonical = $nbDecodeSection('canonical', url()->current());
+    $nbBaseCanonical = url()->current();
+    if (in_array($nbRouteName, ['blog', 'product', 'testimonials'], true)) {
+        $nbPageNum = (int) request()->query('page', 1);
+        if ($nbPageNum > 1) {
+            $nbBaseCanonical .= '?page=' . $nbPageNum;
+        }
+    }
+    $nbCanonical = $nbDecodeSection('canonical', $nbBaseCanonical);
     $nbRobots = $nbDecodeSection('robots', 'index, follow');
+    $nbNonCanonicalPrefixes = ['admin.', 'user.', 'checkout.', 'subscribe.', 'diet.payment.', 'nutrition.', 'password.', 'verification.', 'login', 'register'];
+    $nbNonCanonicalExact = ['cart.page', 'search', 'frontend.logout', 'storefront.pincode.check'];
+    $nbShouldEmitCanonical = ! str_contains(strtolower($nbRobots), 'noindex')
+        && ! in_array($nbRouteName, $nbNonCanonicalExact, true)
+        && ! \Illuminate\Support\Str::startsWith($nbRouteName, $nbNonCanonicalPrefixes);
     $nbOgType = $nbDecodeSection('og_type', 'website');
     $nbOgTitle = trim((string) ($nbPageSeo['og_title'] ?? '')) ?: $nbResolvedTitle;
     $nbOgDesc = trim((string) ($nbPageSeo['og_description'] ?? '')) ?: $nbResolvedDesc;
@@ -35,7 +49,7 @@
     @if(!str_contains($nbPushedMeta, 'name="keywords"') && $nbResolvedKeywords !== '')
         <meta name="keywords" content="{{ $nbResolvedKeywords }}">
     @endif
-    @if(!str_contains($nbPushedMeta, 'rel="canonical"') && $__env->hasSection('canonical'))
+    @if(!str_contains($nbPushedMeta, 'rel="canonical"') && ($__env->hasSection('canonical') || $nbShouldEmitCanonical))
         <link rel="canonical" href="{{ $nbCanonical }}">
     @endif
     @if(!str_contains($nbPushedMeta, 'property="og:site_name"'))
@@ -649,7 +663,7 @@
                 </div>
                 <div class="nb-variant-modal__summary">
                     <div class="nb-variant-modal__image">
-                        <img src="{{ asset('img/product2.png') }}" alt="" id="nbVariantModalImage">
+                        <img src="{{ asset('img/product2.webp') }}" alt="" id="nbVariantModalImage">
                     </div>
                     <div class="nb-variant-modal__name" id="nbVariantModalName">Product</div>
                     <div class="nb-variant-modal__price-qty-row">
@@ -673,13 +687,14 @@
 
     @php
         $nbStorefrontConfig = [
+            'isAuthenticated' => auth()->check(),
             'cartUrl' => route('user.cart.store'),
             'cartIndexUrl' => route('user.cart.index'),
             'cartItemBaseUrl' => url('/user/cart/items'),
             'checkoutUrl' => route('checkout.index'),
             'productListUrl' => route('product'),
             'pincodeCheckUrl' => route('storefront.pincode.check'),
-            'defaultProductImage' => \App\Models\Product::resolveImageUrl(null, (string) config('storefront.default_product_image', 'img/product2.png')) ?: asset((string) config('storefront.default_product_image', 'img/product2.png')),
+            'defaultProductImage' => \App\Models\Product::resolveImageUrl(null, (string) config('storefront.default_product_image', 'img/product2.webp')) ?: asset((string) config('storefront.default_product_image', 'img/product2.webp')),
             'currencySymbol' => (string) config('storefront.currency_symbol', '₹'),
             'currencyLocale' => (string) config('storefront.currency_locale', 'en-IN'),
             'pincodeInvalid' => __('product.offers.pincode_invalid'),

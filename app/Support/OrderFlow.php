@@ -41,6 +41,28 @@ class OrderFlow
         'completed',
     ];
 
+    /** Allowed admin transitions between return statuses; terminal states cannot revert. */
+    public const RETURN_STATUS_TRANSITIONS = [
+        'pending' => ['approved', 'rejected', 'pickup_scheduled', 'refund_processed', 'completed'],
+        'approved' => ['pickup_scheduled', 'pickup_done', 'in_transit', 'product_received', 'refund_processed', 'completed', 'rejected'],
+        'pickup_scheduled' => ['pickup_done', 'in_transit', 'product_received', 'refund_processed', 'completed', 'rejected'],
+        'pickup_done' => ['in_transit', 'product_received', 'refund_processed', 'completed', 'rejected'],
+        'in_transit' => ['product_received', 'refund_processed', 'completed', 'rejected'],
+        'product_received' => ['refund_processed', 'completed', 'rejected'],
+        'refund_processed' => ['completed'],
+        'completed' => [],
+        'rejected' => [],
+    ];
+
+    public static function canAdminMoveReturnTo(string $from, string $to): bool
+    {
+        if ($from === $to) {
+            return true;
+        }
+
+        return in_array($to, self::RETURN_STATUS_TRANSITIONS[$from] ?? [], true);
+    }
+
     /** Return statuses representing active/fulfilled return requests (excluding rejected). */
     public const ACTIVE_RETURN_STATUSES = [
         'pending',

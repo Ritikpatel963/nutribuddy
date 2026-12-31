@@ -51,7 +51,11 @@ final class StorefrontSettings
         $address = trim((string) (Setting::get('side_section_address') ?: Setting::get('address', ''))) ?: self::DEFAULT_ADDRESS;
         $description = trim((string) Setting::get('side_section_description', ''));
         $websiteUrl = trim((string) Setting::get('website_url', config('app.url', 'https://nutribuddy.in')));
-        $metaDescription = trim((string) Setting::get('meta_description', 'Your Health Partner - Premium Nutrition & Wellness Store'));
+        $defaultMetaDescription = 'Shop NutriBuddy kids wellness gummies, daily nutrition blends, and pediatrician-backed personalized diet charts made with natural Ayurvedic ingredients in India.';
+        $storedMetaDescription = trim((string) Setting::get('meta_description', ''));
+        $metaDescription = ($storedMetaDescription !== '' && stripos($storedMetaDescription, 'Your Health Partner') !== 0)
+            ? $storedMetaDescription
+            : $defaultMetaDescription;
         $metaKeywords = trim((string) Setting::get('meta_keywords', 'nutrition, wellness, health, supplements'));
 
         $resolved = [

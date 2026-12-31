@@ -802,7 +802,7 @@ html body .pdp-hero .pdp-gallery .thumb img {
                             <circle cx="7.5" cy="18" r="2" fill="#fff" stroke="currentColor" stroke-width="1.8" />
                             <circle cx="17.5" cy="18" r="2" fill="#fff" stroke="currentColor" stroke-width="1.8" />
                         </svg>
-                        {{ __('product.offers.free_shipping_badge', ['threshold' => $shippingAndOffers['freeShippingFormatted']]) }}
+                        {{ $shippingAndOffers['freeShippingBadge'] }}
                     </span>
                     <span>{{ $shippingAndOffers['codAvailable'] ? __('product.offers.cod_available') : __('product.offers.cod_unavailable') }}</span>
                 </div>
@@ -878,7 +878,7 @@ html body .pdp-hero .pdp-gallery .thumb img {
                         <details class="pdp-accordion" name="pdp-info-accordion">
                             <summary>{{ __('product.accordions.shipping_returns') }}</summary>
                             <div class="pdp-accordion-content">
-                                <p>{{ __('product.accordions.shipping_returns_free', ['threshold' => $shippingAndOffers['freeShippingFormatted']]) }} {{ __('product.accordions.shipping_returns_cod') }}</p>
+                                <p>{{ $shippingAndOffers['freeShippingAccordion'] }} {{ __('product.accordions.shipping_returns_cod') }}</p>
                                 <p>{{ __('product.accordions.shipping_returns_support', ['brand' => config('app.name')]) }}</p>
                             </div>
                         </details>
@@ -920,8 +920,8 @@ html body .pdp-hero .pdp-gallery .thumb img {
                             <circle cx="17.5" cy="18" r="2" fill="#fff" stroke="currentColor" stroke-width="1.8" />
                         </svg>
                         <div class="pdp-coupon-modal-copy">
-                            <h3>{{ __('product.offers.free_shipping_modal_title', ['threshold' => $shippingAndOffers['freeShippingFormatted']]) }}</h3>
-                            <p>{{ __('product.offers.free_shipping_modal_desc') }}</p>
+                            <h3>{{ $shippingAndOffers['freeShippingModalTitle'] }}</h3>
+                            <p>{{ $shippingAndOffers['freeShippingModalDesc'] }}</p>
                         </div>
                     </div>
                     <p class="pdp-coupon-modal-note">{{ __('product.offers.coupon_modal_note') }}</p>

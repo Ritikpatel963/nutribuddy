@@ -77,7 +77,6 @@ class ProductController extends Controller
                 'short_description',
                 'base_price',
                 'compare_at_price',
-                'shipping_price',
                 'is_active',
                 'is_combo',
                 'combo_tagline',
@@ -161,13 +160,11 @@ class ProductController extends Controller
 
         $minDays = max(0, (int) Setting::get('delivery_min_days', config('storefront.shipping.delivery_min_days', 2)));
         $maxDays = max($minDays, (int) Setting::get('delivery_max_days', config('storefront.shipping.delivery_max_days', 4)));
-        $freeShippingThreshold = (float) Setting::get('free_shipping_threshold', config('storefront.shipping.free_shipping_threshold', 500));
+        $shippingPolicy = $pdpViewService->shippingPolicyCopy();
 
         $start = Carbon::now()->addDays($minDays)->translatedFormat('j F');
         $end = Carbon::now()->addDays($maxDays)->translatedFormat('j F');
-        $shippingLabel = __('product.offers.free_shipping_badge', [
-            'threshold' => $pdpViewService->formatMoney($freeShippingThreshold),
-        ]);
+        $shippingLabel = $shippingPolicy['badge'];
 
         $codAvailable = filter_var(
             Setting::get('cod_enabled', config('storefront.shipping.cod_available', true)),
@@ -178,7 +175,7 @@ class ProductController extends Controller
             'valid' => true,
             'pincode' => $pincode,
             'cod_available' => $codAvailable,
-            'free_shipping_threshold' => $freeShippingThreshold,
+            'cod_fee_threshold' => $shippingPolicy['codFeeThreshold'],
             'delivery_start' => $start,
             'delivery_end' => $end,
             'message' => __('product.offers.pincode_valid', [

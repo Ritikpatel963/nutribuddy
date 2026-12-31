@@ -6,13 +6,14 @@ use App\Models\Order;
 use App\Services\Shipping\ShipmentService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /** Cancels the Shiprocket order when the store order is cancelled, so a courier is not sent for it. */
 class CancelShiprocketOrder implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, SerializesModels;
 
     public int $tries = 1;
 
