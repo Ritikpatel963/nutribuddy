@@ -6,16 +6,22 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Marketing\StoreNewsletterSubscriberRequest;
 use App\Http\Requests\Admin\Marketing\UpdateNewsletterSubscriberRequest;
 use App\Models\NewsletterSubscriber;
+use App\Support\CsvSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NewsletterSubscriberController extends Controller
 {
     use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
+
     public function index(Request $request): View
     {
+        $summary = NewsletterSubscriber::query()
+            ->selectRaw("COUNT(*) as total, COALESCE(SUM(CASE WHEN status = 'subscribed' THEN 1 ELSE 0 END), 0) as subscribed_count, COALESCE(SUM(CASE WHEN status = 'unsubscribed' THEN 1 ELSE 0 END), 0) as unsubscribed_count, COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) as recent_count", [now()->subDays(30)])
+            ->first();
+
         $query = NewsletterSubscriber::query();
 
         if ($request->filled('search')) {
@@ -26,8 +32,32 @@ class NewsletterSubscriberController extends Controller
             });
         }
 
+        if (in_array($request->input('status'), ['subscribed', 'unsubscribed'], true)) {
+            $query->where('status', $request->input('status'));
+        }
+
+        if ($request->filled('source')) {
+            $query->where('source', trim((string) $request->input('source')));
+        }
+
+        $allowedPerPage = [10, 15, 25, 50];
+        $perPage = (int) $request->input('per_page', 15);
+        if (! in_array($perPage, $allowedPerPage, true)) {
+            $perPage = 15;
+        }
+
+        $sources = NewsletterSubscriber::query()
+            ->whereNotNull('source')
+            ->where('source', '!=', '')
+            ->distinct()
+            ->orderBy('source')
+            ->pluck('source');
+
         return view('admin.marketing.newsletter.index', [
-            'subscribers' => $query->latest()->paginate(25)->withQueryString(),
+            'subscribers' => $query->latest()->paginate($perPage)->withQueryString(),
+            'summary' => $summary,
+            'sources' => $sources,
+            'perPage' => $perPage,
         ]);
     }
 
@@ -70,10 +100,10 @@ class NewsletterSubscriberController extends Controller
     {
         $status = $request->string('status')->toString();
 
-        $fileName = 'newsletter-subscribers-' . now()->format('Y-m-d-His') . '.csv';
+        $fileName = 'newsletter-subscribers-'.now()->format('Y-m-d-His').'.csv';
         $headers = [
             'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+            'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
         ];
 
         return response()->streamDownload(function () use ($status) {
@@ -86,10 +116,10 @@ class NewsletterSubscriberController extends Controller
                 ->chunk(200, function ($subscribers) use ($handle) {
                     foreach ($subscribers as $subscriber) {
                         fputcsv($handle, [
-                            \App\Support\CsvSanitizer::escapeCell($subscriber->email),
-                            \App\Support\CsvSanitizer::escapeCell($subscriber->name),
-                            \App\Support\CsvSanitizer::escapeCell($subscriber->status),
-                            \App\Support\CsvSanitizer::escapeCell($subscriber->source),
+                            CsvSanitizer::escapeCell($subscriber->email),
+                            CsvSanitizer::escapeCell($subscriber->name),
+                            CsvSanitizer::escapeCell($subscriber->status),
+                            CsvSanitizer::escapeCell($subscriber->source),
                             optional($subscriber->subscribed_at)->format('Y-m-d H:i:s'),
                             optional($subscriber->unsubscribed_at)->format('Y-m-d H:i:s'),
                             optional($subscriber->created_at)->format('Y-m-d H:i:s'),

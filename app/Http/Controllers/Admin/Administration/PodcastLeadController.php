@@ -15,19 +15,39 @@ class PodcastLeadController extends Controller
     {
         $selectedType = $request->string('type')->trim()->toString();
         $selectedStatus = $request->string('status')->trim()->toString();
+        $search = $request->string('search')->trim()->toString();
 
-        $leads = PodcastLead::query()
+        $allowedPerPage = [10, 15, 25, 50];
+        $perPage = (int) $request->input('per_page', 15);
+        if (! in_array($perPage, $allowedPerPage, true)) {
+            $perPage = 15;
+        }
+
+        $query = PodcastLead::query()
             ->ofType($selectedType)
-            ->ofStatus($selectedStatus)
-            ->latest('id')
-            ->paginate(20)
-            ->withQueryString();
+            ->ofStatus($selectedStatus);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('message', 'like', "%{$search}%")
+                    ->orWhere('expertise', 'like', "%{$search}%");
+            });
+        }
+
+        $leads = $query->latest('id')->paginate($perPage)->withQueryString();
+
+        $summary = PodcastLead::query()
+            ->selectRaw("COUNT(*) as total, COALESCE(SUM(CASE WHEN lead_type = 'question' THEN 1 ELSE 0 END), 0) as questions, COALESCE(SUM(CASE WHEN lead_type = 'guest' THEN 1 ELSE 0 END), 0) as guests, COALESCE(SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END), 0) as new_count")
+            ->first();
 
         $counts = [
-            'total' => PodcastLead::count(),
-            'questions' => PodcastLead::where('lead_type', PodcastLead::TYPE_QUESTION)->count(),
-            'guests' => PodcastLead::where('lead_type', PodcastLead::TYPE_GUEST)->count(),
-            'new' => PodcastLead::where('status', 'new')->count(),
+            'total' => (int) ($summary->total ?? 0),
+            'questions' => (int) ($summary->questions ?? 0),
+            'guests' => (int) ($summary->guests ?? 0),
+            'new' => (int) ($summary->new_count ?? 0),
         ];
 
         return view('admin.administration.podcast-leads.index', [
@@ -37,6 +57,7 @@ class PodcastLeadController extends Controller
             'selectedStatus' => $selectedStatus,
             'types' => PodcastLead::TYPES,
             'statuses' => PodcastLead::STATUSES,
+            'perPage' => $perPage,
         ]);
     }
 
