@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Support;
 
+use App\Http\Controllers\Admin\ResourceIndexFallbacks;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Support\ReplySupportTicketRequest;
 use App\Http\Requests\Admin\Support\StoreSupportTicketRequest;
@@ -14,22 +15,43 @@ use Illuminate\View\View;
 
 class SupportTicketController extends Controller
 {
-    use \App\Http\Controllers\Admin\ResourceIndexFallbacks;
+    use ResourceIndexFallbacks;
+
     public function index(Request $request): View
     {
-        $query = SupportTicket::with('user');
+        $summary = SupportTicket::query()
+            ->selectRaw("COUNT(*) as total, COALESCE(SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END), 0) as open_count, COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0) as in_progress_count, COALESCE(SUM(CASE WHEN status IN ('resolved', 'closed') THEN 1 ELSE 0 END), 0) as resolved_count")
+            ->first();
+
+        $query = SupportTicket::query()->with('user:id,name,email,phone');
 
         if ($request->filled('search')) {
             $term = trim((string) $request->input('search'));
             $query->where(function ($q) use ($term) {
                 $q->where('ticket_number', 'like', "%{$term}%")
                     ->orWhere('subject', 'like', "%{$term}%")
-                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$term}%"));
+                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%"));
             });
         }
 
+        if (in_array($request->input('status'), ['open', 'in_progress', 'resolved', 'closed'], true)) {
+            $query->where('status', $request->input('status'));
+        }
+
+        if (in_array($request->input('priority'), ['low', 'medium', 'high'], true)) {
+            $query->where('priority', $request->input('priority'));
+        }
+
+        $allowedPerPage = [10, 15, 25, 50];
+        $perPage = (int) $request->input('per_page', 15);
+        if (! in_array($perPage, $allowedPerPage, true)) {
+            $perPage = 15;
+        }
+
         return view('admin.support.support-tickets.index', [
-            'tickets' => $query->latest()->paginate(25)->withQueryString(),
+            'tickets' => $query->latest()->paginate($perPage)->withQueryString(),
+            'summary' => $summary,
+            'perPage' => $perPage,
         ]);
     }
 
@@ -37,7 +59,7 @@ class SupportTicketController extends Controller
     {
         $validated = $request->validated();
 
-        $validated['ticket_number'] = 'NB-' . now()->format('Ymd') . '-' . Str::upper(Str::random(6));
+        $validated['ticket_number'] = 'NB-'.now()->format('Ymd').'-'.Str::upper(Str::random(6));
         $validated['last_replied_at'] = now();
 
         SupportTicket::create($validated);
@@ -59,7 +81,7 @@ class SupportTicketController extends Controller
     public function show(SupportTicket $supportTicket): View
     {
         $supportTicket->load('messages.user');
-        
+
         return view('admin.support.support-tickets.show', [
             'ticket' => $supportTicket,
         ]);
