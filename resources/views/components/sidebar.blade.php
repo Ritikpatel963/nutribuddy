@@ -75,91 +75,159 @@
 
 <style>
     .nb-admin-sidebar {
-        display: flex;
-        flex-direction: column;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    .nb-admin-sidebar .nb-sidebar-head,
+    .nb-admin-sidebar .nb-sidebar-scroll,
+    .nb-admin-sidebar .nb-sidebar-footer {
+        position: relative;
+        z-index: 1;
     }
     .nb-admin-sidebar .nb-sidebar-head {
         flex-shrink: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding-bottom: 10px;
+    }
+    .nb-admin-sidebar .sidebar-logo {
+        padding: 18px 18px 6px !important;
     }
     .nb-admin-sidebar .nb-sidebar-scroll {
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
-        padding-bottom: 12px;
+        padding: 10px 12px 14px !important;
         scrollbar-width: thin;
-        scrollbar-color: rgba(100, 116, 139, 0.25) transparent;
+        scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
     }
     .nb-admin-sidebar .nb-sidebar-scroll::-webkit-scrollbar {
         width: 5px;
     }
     .nb-admin-sidebar .nb-sidebar-scroll::-webkit-scrollbar-thumb {
-        background: rgba(100, 116, 139, 0.25);
+        background: rgba(255, 255, 255, 0.22);
         border-radius: 999px;
     }
     .nb-admin-sidebar .sidebar-menu .nb-group-title {
         font-size: 10px !important;
-        font-weight: 700 !important;
-        letter-spacing: 0.08em;
+        font-weight: 800 !important;
+        letter-spacing: 0.09em !important;
         text-transform: uppercase;
-        color: #94a3b8 !important;
-        margin: 14px 12px 4px !important;
-        padding: 0 4px !important;
+        color: rgba(167, 243, 208, 0.62) !important;
+        margin: 14px 6px 5px !important;
+        padding: 0 8px !important;
     }
     .nb-admin-sidebar .sidebar-menu .nb-group-title:first-child {
-        margin-top: 6px !important;
+        margin-top: 4px !important;
     }
     .nb-admin-sidebar .sidebar-menu > li > a {
+        min-height: 40px !important;
+        margin-bottom: 3px !important;
         padding: 8px 12px !important;
         font-size: 13.5px !important;
+        font-weight: 600 !important;
         line-height: 1.3;
-        border-radius: 8px;
+        border-radius: 10px !important;
+        color: rgba(255, 255, 255, 0.9) !important;
+        transition: background-color 0.16s ease, color 0.16s ease;
+    }
+    .nb-admin-sidebar .sidebar-menu > li > a:hover {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ffffff !important;
+    }
+    .nb-admin-sidebar .sidebar-menu > li.active-page > a,
+    .nb-admin-sidebar .sidebar-menu > li > a.active-page,
+    .nb-admin-sidebar .sidebar-menu > li.open > a,
+    .nb-admin-sidebar .sidebar-menu > li.dropdown-open > a {
+        background: rgba(16, 185, 129, 0.22) !important;
+        box-shadow: inset 3px 0 0 #34d399;
+        color: #ffffff !important;
     }
     .nb-admin-sidebar .sidebar-submenu {
-        padding-top: 2px !important;
-        padding-bottom: 4px !important;
-        margin-top: 2px !important;
+        background: rgba(0, 0, 0, 0.18) !important;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 10px !important;
+        padding: 6px !important;
+        margin: 2px 0 8px !important;
     }
     .nb-admin-sidebar .sidebar-submenu .nb-submenu-section {
         font-size: 9.5px;
         font-weight: 700;
-        letter-spacing: 0.07em;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: #94a3b8;
-        padding: 8px 12px 2px 32px;
+        color: rgba(167, 243, 208, 0.56);
+        padding: 7px 10px 2px 26px;
         pointer-events: none;
         user-select: none;
         list-style: none;
     }
     .nb-admin-sidebar .sidebar-submenu .nb-submenu-section:first-child {
-        padding-top: 4px;
+        padding-top: 2px;
     }
     .nb-admin-sidebar .sidebar-submenu li > a {
-        padding: 5.5px 12px 5.5px 28px !important;
-        font-size: 13px !important;
+        padding: 6px 10px 6px 24px !important;
+        font-size: 12.75px !important;
+        font-weight: 500 !important;
         line-height: 1.3;
+        border-radius: 7px !important;
+        color: rgba(236, 253, 245, 0.82) !important;
+    }
+    .nb-admin-sidebar .sidebar-submenu li > a:hover {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ffffff !important;
+    }
+    .nb-admin-sidebar .sidebar-submenu li.active-page > a,
+    .nb-admin-sidebar .sidebar-submenu li > a.active-page {
+        background: rgba(16, 185, 129, 0.28) !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
     }
     .nb-admin-sidebar .nb-sidebar-footer {
         flex-shrink: 0;
-        border-top: 1px solid rgba(148, 163, 184, 0.22);
-        padding: 10px 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+        padding: 12px;
+        background: rgba(0, 0, 0, 0.14);
     }
     .nb-admin-sidebar .nb-sidebar-logout {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 8px 12px;
-        border-radius: 8px;
-        color: #dc2626;
-        font-size: 13.5px;
+        justify-content: center;
+        gap: 9px;
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #f8fafc !important;
+        font-size: 13px;
         font-weight: 600;
         text-decoration: none;
-        transition: background-color 0.15s ease;
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .nb-admin-sidebar .nb-sidebar-logout .menu-icon {
+        color: #fca5a5 !important;
+        font-size: 17px;
+        transition: color 0.16s ease;
     }
     .nb-admin-sidebar .nb-sidebar-logout:hover {
-        background-color: rgba(220, 38, 38, 0.08);
+        background: rgba(239, 68, 68, 0.28);
+        border-color: rgba(248, 113, 113, 0.55);
+        color: #ffffff !important;
     }
+    .nb-admin-sidebar .nb-sidebar-logout:hover .menu-icon {
+        color: #ffffff !important;
+    }
+    /* Clean collapsed state */
+    .sidebar.active .nb-group-title,
     .sidebar.active .nb-submenu-section,
-    .sidebar.active .nb-sidebar-logout span {
-        display: none;
+    .sidebar.active .nb-sidebar-logout span,
+    .sidebar.active .nb-sidebar-brand-text {
+        display: none !important;
+    }
+    .sidebar.active .sidebar-menu > li > a {
+        justify-content: center;
+        padding: 10px 8px !important;
+    }
+    .sidebar.active .nb-sidebar-logout {
+        padding: 9px 6px;
     }
 </style>

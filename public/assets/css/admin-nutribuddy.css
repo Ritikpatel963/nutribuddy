@@ -287,7 +287,7 @@ body.admin-nb-theme {
 }
 
 .sidebar-menu-area {
-    padding: 22 14px 22px;
+    padding: 12px 12px 18px;
 }
 
 .sidebar-menu>li>a,
@@ -558,8 +558,8 @@ body.admin-nb-theme {
 
 .admin-nb-theme .switch,
 .admin-nb-theme .form-switch .form-check-input {
-    --secondary-container: #3a4b39;
-    --primary: #84da89;
+    --secondary-container: #10b981;
+    --primary: #ffffff;
 }
 
 .admin-nb-theme .form-switch {
@@ -573,32 +573,33 @@ body.admin-nb-theme {
     position: relative;
     flex: 0 0 auto;
     display: inline-block;
-    width: 3.7em;
-    height: 1.8em;
+    width: 36px;
+    height: 20px;
     margin: 0 !important;
     float: none !important;
     cursor: pointer;
     appearance: none;
-    background-color: #313033 !important;
+    background-color: #cbd5e1 !important;
     background-image: none !important;
     border: 0 !important;
-    border-radius: 30px !important;
+    border-radius: 999px !important;
     box-shadow: none !important;
-    transition: 0.2s;
+    transition: background-color 0.2s ease;
 }
 
 .admin-nb-theme .form-switch .form-check-input::before {
     position: absolute;
     content: "";
-    width: 1.4em;
-    height: 1.4em;
-    left: 0.2em;
-    bottom: 0.2em;
+    width: 16px;
+    height: 16px;
+    left: 2px;
+    bottom: 2px;
     top: auto;
-    border-radius: 20px;
-    background-color: #aeaaae;
+    border-radius: 50%;
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
     transform: none;
-    transition: 0.4s;
+    transition: transform 0.2s ease;
 }
 
 .admin-nb-theme .form-switch .form-check-input:checked {
@@ -606,13 +607,13 @@ body.admin-nb-theme {
 }
 
 .admin-nb-theme .form-switch .form-check-input:checked::before {
-    left: 0.2em;
+    left: 2px;
     background-color: var(--primary);
-    transform: translateX(1.9em);
+    transform: translateX(16px);
 }
 
 .admin-nb-theme .form-switch .form-check-input:focus {
-    box-shadow: 0 0 1px var(--secondary-container) !important;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22) !important;
 }
 
 .admin-nb-theme .form-switch .form-check-input:disabled {
