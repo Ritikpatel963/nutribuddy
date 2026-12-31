@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @php
     $title = 'Video Reviews';
-    $subTitle = 'Ecommerce / Video Reviews';
+    $subTitle = 'Content / Video Reviews';
     $adminUser = auth('admin')->user();
     $isSuperAdmin = $adminUser?->hasRole('Super Admin', 'admin') ?? false;
     $canManage = $isSuperAdmin || ($adminUser?->checkPermissionTo('manage moderation', 'admin') ?? false);
@@ -9,293 +9,438 @@
         || ($adminUser?->checkPermissionTo('view customers', 'admin') ?? false)
         || ($adminUser?->checkPermissionTo('manage customers', 'admin') ?? false);
     $hasFilters = request()->anyFilled(['search', 'product_id', 'rating', 'status', 'sort']);
+    $totalVideos = (int) ($summary->total ?? 0);
+    $publishedVideos = (int) ($summary->published ?? 0);
+    $hiddenVideos = (int) ($summary->hidden ?? 0);
+    $publishedPct = $totalVideos > 0 ? round(($publishedVideos / $totalVideos) * 100) : 0;
 @endphp
 
 @section('content')
-    {{-- Compact KPI strip --}}
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-xl-3">
-            <div class="card border h-100">
-                <div class="card-body py-3 px-4 d-flex align-items-center justify-content-between">
-                    <div>
-                        <div class="text-xs text-secondary-light fw-medium mb-1">Total Videos</div>
-                        <h5 class="mb-0 fw-bold text-dark">{{ number_format((int) ($summary->total ?? 0)) }}</h5>
-                    </div>
-                    <span class="w-40-px h-40-px radius-10 bg-primary-100 text-primary-600 d-inline-flex align-items-center justify-content-center">
-                        <iconify-icon icon="solar:videocamera-record-bold" class="text-xl"></iconify-icon>
-                    </span>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-xl-3">
-            <div class="card border h-100">
-                <div class="card-body py-3 px-4 d-flex align-items-center justify-content-between">
-                    <div>
-                        <div class="text-xs text-secondary-light fw-medium mb-1">Published</div>
-                        <h5 class="mb-0 fw-bold text-success-600">{{ number_format((int) ($summary->published ?? 0)) }}</h5>
-                    </div>
-                    <span class="w-40-px h-40-px radius-10 bg-success-100 text-success-600 d-inline-flex align-items-center justify-content-center">
-                        <iconify-icon icon="solar:check-circle-bold" class="text-xl"></iconify-icon>
-                    </span>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-xl-3">
-            <div class="card border h-100">
-                <div class="card-body py-3 px-4 d-flex align-items-center justify-content-between">
-                    <div>
-                        <div class="text-xs text-secondary-light fw-medium mb-1">Hidden</div>
-                        <h5 class="mb-0 fw-bold text-danger-600">{{ number_format((int) ($summary->hidden ?? 0)) }}</h5>
-                    </div>
-                    <span class="w-40-px h-40-px radius-10 bg-danger-100 text-danger-600 d-inline-flex align-items-center justify-content-center">
-                        <iconify-icon icon="solar:eye-closed-bold" class="text-xl"></iconify-icon>
-                    </span>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-xl-3">
-            <div class="card border h-100">
-                <div class="card-body py-3 px-4 d-flex align-items-center justify-content-between">
-                    <div>
-                        <div class="text-xs text-secondary-light fw-medium mb-1">Avg Rating</div>
-                        <h5 class="mb-0 fw-bold text-dark">{{ number_format((float) ($summary->avg_rating ?? 0), 1) }} <span class="text-warning-main">★</span></h5>
-                    </div>
-                    <span class="w-40-px h-40-px radius-10 bg-warning-100 text-warning-600 d-inline-flex align-items-center justify-content-center">
-                        <iconify-icon icon="solar:star-bold" class="text-xl"></iconify-icon>
-                    </span>
-                </div>
-            </div>
-        </div>
-    </div>
+    <style>
+        .nb-reviews-page .nb-kpi-card {
+            border-radius: 16px !important;
+            border: 1px solid rgba(6, 78, 59, 0.09) !important;
+            box-shadow: 0 2px 10px rgba(6, 78, 59, 0.04) !important;
+            background: #ffffff;
+        }
+        .nb-reviews-page .nb-kpi-card .card-body {
+            padding: 16px 20px !important;
+        }
+        .nb-reviews-page .nb-kpi-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #64748b;
+        }
+        .nb-reviews-page .nb-kpi-value {
+            font-size: 26px;
+            font-weight: 800;
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            margin: 4px 0 2px;
+        }
+        .nb-reviews-page .nb-kpi-meta {
+            font-size: 11.5px;
+            color: #94a3b8;
+        }
+        .nb-reviews-page .nb-kpi-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 21px;
+            flex-shrink: 0;
+        }
+        .nb-reviews-page .nb-table-card {
+            border-radius: 16px !important;
+            border: 1px solid rgba(6, 78, 59, 0.09) !important;
+            box-shadow: 0 4px 18px rgba(6, 78, 59, 0.05) !important;
+            overflow: hidden;
+        }
+        .nb-reviews-page .nb-filter-grid {
+            display: grid;
+            grid-template-columns: minmax(190px, 1.5fr) minmax(170px, 1.3fr) minmax(105px, 0.7fr) minmax(115px, 0.8fr) minmax(175px, 1.1fr) auto;
+            gap: 10px;
+            align-items: end;
+        }
+        @media (max-width: 1199px) {
+            .nb-reviews-page .nb-filter-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 767px) {
+            .nb-reviews-page .nb-filter-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 480px) {
+            .nb-reviews-page .nb-filter-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .nb-reviews-page .form-control,
+        .nb-reviews-page .form-select {
+            height: 38px !important;
+            min-height: 38px !important;
+            border-radius: 10px !important;
+            font-size: 13px !important;
+            padding: 6px 12px !important;
+            border-color: #d8e2df !important;
+        }
+        .nb-reviews-page .nb-filter-btn {
+            height: 38px !important;
+            border-radius: 10px !important;
+            padding: 0 18px !important;
+            font-size: 13px !important;
+            font-weight: 600 !important;
+            white-space: nowrap;
+        }
+        .nb-reviews-page #videoReviewsTable_wrapper .dt-layout-row:first-child,
+        .nb-reviews-page #videoReviewsTable_wrapper .dt-layout-row:last-child {
+            display: none;
+        }
+        .nb-reviews-page #videoReviewsTable thead th {
+            background: #f8faf9;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #475569;
+            white-space: nowrap;
+            padding: 12px 16px !important;
+            border-bottom: 1px solid #e5ece9 !important;
+        }
+        .nb-reviews-page #videoReviewsTable tbody td {
+            padding: 12px 16px !important;
+            border-bottom: 1px solid #f1f5f3 !important;
+            vertical-align: middle;
+        }
+        .nb-reviews-page #videoReviewsTable tbody tr:last-child td {
+            border-bottom: 0 !important;
+        }
+        .nb-reviews-page #videoReviewsTable tbody tr:hover {
+            background: #f7fcfa;
+        }
+        .nb-reviews-page .nb-act-btn {
+            height: 30px !important;
+            min-height: 30px !important;
+            border-radius: 8px !important;
+            padding: 0 10px !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            white-space: nowrap;
+            border-width: 1px !important;
+        }
+        .nb-reviews-page .nb-act-icon {
+            width: 30px !important;
+            padding: 0 !important;
+        }
+        .nb-reviews-page .nb-status-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 9px;
+            border-radius: 999px;
+            letter-spacing: 0.01em;
+        }
+    </style>
 
-    <div class="card border">
-        <div class="card-header bg-base border-bottom py-3">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div>
-                    <h5 class="card-title mb-0">Video Reviews</h5>
-                    <span class="text-xs text-secondary-light">Videos load on demand inside the preview modal so this table stays fast and compact.</span>
+    <div class="nb-reviews-page">
+        {{-- KPI strip --}}
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-3">
+                <div class="card nb-kpi-card h-100">
+                    <div class="card-body d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <div class="nb-kpi-label">Total Videos</div>
+                            <div class="nb-kpi-value text-dark">{{ number_format($totalVideos) }}</div>
+                            <div class="nb-kpi-meta">All video reviews</div>
+                        </div>
+                        <span class="nb-kpi-icon bg-primary-100 text-primary-600">
+                            <iconify-icon icon="solar:videocamera-record-bold"></iconify-icon>
+                        </span>
+                    </div>
                 </div>
-                <span class="badge bg-neutral-100 text-dark border px-3 py-2 text-xs fw-semibold">
-                    Showing {{ $reviews->firstItem() ?? 0 }}–{{ $reviews->lastItem() ?? 0 }} of {{ $reviews->total() }}
-                </span>
             </div>
+            <div class="col-6 col-xl-3">
+                <div class="card nb-kpi-card h-100">
+                    <div class="card-body d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <div class="nb-kpi-label">Published</div>
+                            <div class="nb-kpi-value text-success-600">{{ number_format($publishedVideos) }}</div>
+                            <div class="nb-kpi-meta">{{ $publishedPct }}% live on site</div>
+                        </div>
+                        <span class="nb-kpi-icon bg-success-100 text-success-600">
+                            <iconify-icon icon="solar:check-circle-bold"></iconify-icon>
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="card nb-kpi-card h-100">
+                    <div class="card-body d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <div class="nb-kpi-label">Hidden</div>
+                            <div class="nb-kpi-value text-danger-600">{{ number_format($hiddenVideos) }}</div>
+                            <div class="nb-kpi-meta">Unpublished videos</div>
+                        </div>
+                        <span class="nb-kpi-icon bg-danger-100 text-danger-600">
+                            <iconify-icon icon="solar:eye-closed-bold"></iconify-icon>
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="card nb-kpi-card h-100">
+                    <div class="card-body d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <div class="nb-kpi-label">Avg Rating</div>
+                            <div class="nb-kpi-value text-dark">{{ number_format((float) ($summary->avg_rating ?? 0), 1) }} <span class="text-warning-main" style="font-size: 20px;">★</span></div>
+                            <div class="nb-kpi-meta">Out of 5.0 stars</div>
+                        </div>
+                        <span class="nb-kpi-icon bg-warning-100 text-warning-600">
+                            <iconify-icon icon="solar:star-bold"></iconify-icon>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-            <form method="GET" action="{{ route('admin.ecommerce.video-reviews.index') }}" class="row g-2 align-items-end">
-                <div class="col-12 col-md-4 col-xl-3">
-                    <label class="form-label text-xs text-secondary-light mb-1">Search</label>
-                    <input type="search" name="search" value="{{ request('search') }}" class="form-control form-control-sm"
-                        placeholder="Product, customer, comment...">
+        <div class="card nb-table-card">
+            <div class="card-header bg-white border-bottom px-4 py-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h5 class="card-title mb-0 fw-bold">Video Reviews</h5>
+                        <span class="text-xs text-secondary-light">Videos load on demand inside the preview modal so this table stays fast and clean.</span>
+                    </div>
+                    <span class="badge bg-neutral-100 text-dark border px-3 py-2 text-xs fw-semibold rounded-pill">
+                        Showing {{ $reviews->firstItem() ?? 0 }}–{{ $reviews->lastItem() ?? 0 }} of {{ number_format($reviews->total()) }}
+                    </span>
                 </div>
-                <div class="col-6 col-md-3 col-xl-3">
-                    <label class="form-label text-xs text-secondary-light mb-1">Product</label>
-                    <select name="product_id" class="form-select form-select-sm">
-                        <option value="">All Products</option>
-                        @foreach ($products as $prod)
-                            <option value="{{ $prod->id }}" @selected((int) request('product_id') === (int) $prod->id)>
-                                {{ \Illuminate\Support\Str::limit($prod->name, 34) }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-6 col-md-2 col-xl-1">
-                    <label class="form-label text-xs text-secondary-light mb-1">Rating</label>
-                    <select name="rating" class="form-select form-select-sm">
-                        <option value="">All</option>
-                        @for ($r = 5; $r >= 1; $r--)
-                            <option value="{{ $r }}" @selected((int) request('rating') === $r)>{{ $r }}★</option>
-                        @endfor
-                    </select>
-                </div>
-                <div class="col-6 col-md-2 col-xl-1">
-                    <label class="form-label text-xs text-secondary-light mb-1">Status</label>
-                    <select name="status" class="form-select form-select-sm">
-                        <option value="">All</option>
-                        <option value="published" @selected(request('status') === 'published')>Published</option>
-                        <option value="hidden" @selected(request('status') === 'hidden')>Hidden</option>
-                    </select>
-                </div>
-                <div class="col-6 col-md-2 col-xl-2">
-                    <label class="form-label text-xs text-secondary-light mb-1">Sort / Rows</label>
-                    <div class="d-flex gap-1">
-                        <select name="sort" class="form-select form-select-sm">
-                            <option value="newest" @selected(request('sort', 'newest') === 'newest')>Newest</option>
-                            <option value="oldest" @selected(request('sort') === 'oldest')>Oldest</option>
-                            <option value="rating_high" @selected(request('sort') === 'rating_high')>Highest ★</option>
-                            <option value="rating_low" @selected(request('sort') === 'rating_low')>Lowest ★</option>
-                        </select>
-                        <select name="per_page" class="form-select form-select-sm" style="max-width: 72px;">
-                            @foreach ([10, 15, 25, 50] as $size)
-                                <option value="{{ $size }}" @selected(($perPage ?? 15) === $size)>{{ $size }}</option>
+
+                <form method="GET" action="{{ route('admin.ecommerce.video-reviews.index') }}" class="nb-filter-grid">
+                    <div>
+                        <label class="form-label text-xs fw-semibold text-secondary-light mb-1">Search</label>
+                        <input type="search" name="search" value="{{ request('search') }}" class="form-control"
+                            placeholder="Product, customer, comment...">
+                    </div>
+                    <div>
+                        <label class="form-label text-xs fw-semibold text-secondary-light mb-1">Product</label>
+                        <select name="product_id" class="form-select">
+                            <option value="">All Products</option>
+                            @foreach ($products as $prod)
+                                <option value="{{ $prod->id }}" @selected((int) request('product_id') === (int) $prod->id)>
+                                    {{ \Illuminate\Support\Str::limit($prod->name, 34) }}
+                                </option>
                             @endforeach
                         </select>
                     </div>
-                </div>
-                <div class="col-12 col-xl-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-sm btn-primary-600 radius-8 flex-grow-1">Apply</button>
-                    @if ($hasFilters)
-                        <a href="{{ route('admin.ecommerce.video-reviews.index') }}" class="btn btn-sm btn-outline-secondary radius-8">Reset</a>
-                    @endif
-                </div>
-            </form>
-        </div>
+                    <div>
+                        <label class="form-label text-xs fw-semibold text-secondary-light mb-1">Rating</label>
+                        <select name="rating" class="form-select">
+                            <option value="">All</option>
+                            @for ($r = 5; $r >= 1; $r--)
+                                <option value="{{ $r }}" @selected((int) request('rating') === $r)>{{ $r }}★</option>
+                            @endfor
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label text-xs fw-semibold text-secondary-light mb-1">Status</label>
+                        <select name="status" class="form-select">
+                            <option value="">All</option>
+                            <option value="published" @selected(request('status') === 'published')>Published</option>
+                            <option value="hidden" @selected(request('status') === 'hidden')>Hidden</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label text-xs fw-semibold text-secondary-light mb-1">Sort / Rows</label>
+                        <div class="d-flex gap-2">
+                            <select name="sort" class="form-select">
+                                <option value="newest" @selected(request('sort', 'newest') === 'newest')>Newest</option>
+                                <option value="oldest" @selected(request('sort') === 'oldest')>Oldest</option>
+                                <option value="rating_high" @selected(request('sort') === 'rating_high')>Highest ★</option>
+                                <option value="rating_low" @selected(request('sort') === 'rating_low')>Lowest ★</option>
+                            </select>
+                            <select name="per_page" class="form-select" style="max-width: 72px;">
+                                @foreach ([10, 15, 25, 50] as $size)
+                                    <option value="{{ $size }}" @selected(($perPage ?? 15) === $size)>{{ $size }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary-600 nb-filter-btn">Filter</button>
+                        @if ($hasFilters)
+                            <a href="{{ route('admin.ecommerce.video-reviews.index') }}" class="btn btn-outline-secondary nb-filter-btn d-inline-flex align-items-center">Reset</a>
+                        @endif
+                    </div>
+                </form>
+            </div>
 
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table bordered-table table-hover align-middle mb-0 w-100" id="videoReviewsTable">
-                    <thead>
-                        <tr>
-                            <th style="min-width: 220px;">Product</th>
-                            <th style="min-width: 170px;">Customer</th>
-                            <th style="width: 130px;">Rating</th>
-                            <th style="width: 165px;">Media</th>
-                            <th style="width: 155px;">Status</th>
-                            <th style="width: 115px;">Date</th>
-                            <th class="text-end" style="width: 155px;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($reviews as $review)
-                            @php
-                                $stats = $customerStats[$review->user_id] ?? null;
-                                $product = $review->product;
-                                $reviewer = $review->user;
-                                $primaryImage = $product
-                                    ? ($product->images->where('is_primary', true)->first() ?? $product->images->first())
-                                    : null;
-                                $productImgUrl = $primaryImage
-                                    ? asset('storage/' . $primaryImage->image_path)
-                                    : asset('assets/images/logo-icon.png');
-                                $videoUrl = $review->video_path ? asset('storage/' . $review->video_path) : '';
-                                $mediaList = [];
-                                if (!empty($review->images) && is_array($review->images)) {
-                                    $mediaList = array_values(array_map(fn ($img) => asset('storage/' . $img), $review->images));
-                                } elseif ($review->image_path) {
-                                    $mediaList = [asset('storage/' . $review->image_path)];
-                                }
-                            @endphp
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table mb-0 w-100" id="videoReviewsTable">
+                        <thead>
                             <tr>
-                                <td>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <img src="{{ $productImgUrl }}" alt="" class="w-36-px h-36-px radius-8 border flex-shrink-0 object-fit-cover">
-                                        <div class="min-w-0">
-                                            <div class="text-sm fw-semibold text-dark text-truncate" style="max-width: 195px;" title="{{ $product?->name ?? 'Deleted product' }}">
-                                                {{ $product?->name ?? 'Deleted product' }}
-                                            </div>
-                                            <div class="text-xs text-secondary-light">SKU: {{ $product?->sku ?? '—' }}</div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="min-w-0">
-                                        <button type="button"
-                                            class="btn btn-link p-0 text-start text-sm fw-semibold text-primary-600 text-decoration-none text-truncate d-block"
-                                            style="max-width: 170px;"
-                                            data-bs-toggle="modal" data-bs-target="#customerModal"
-                                            data-name="{{ $reviewer?->name ?? 'Deleted user' }}"
-                                            data-email="{{ $reviewer?->email ?? '' }}"
-                                            data-phone="{{ $reviewer?->phone ?? '' }}"
-                                            data-orders="{{ (int) ($stats->orders_count ?? 0) }}"
-                                            data-spent="{{ number_format((float) ($stats->total_spent ?? 0), 2) }}"
-                                            data-coins="{{ (int) ($reviewer?->coins_balance ?? 0) }}"
-                                            data-profile="{{ ($canViewCustomers && $review->user_id) ? route('admin.ecommerce.customers.show', $review->user_id) : '' }}">
-                                            {{ $reviewer?->name ?? 'Deleted user' }}
-                                        </button>
-                                        <div class="text-xs text-secondary-light text-truncate" style="max-width: 170px;">
-                                            {{ $reviewer?->email ?: ($reviewer?->phone ?: '—') }}
-                                        </div>
-                                    </div>
-                                </td>
-                                <td data-order="{{ (int) $review->rating }}">
-                                    <div class="d-inline-flex align-items-center gap-1 text-warning-main text-nowrap">
-                                        @for ($i = 1; $i <= 5; $i++)
-                                            @if ($i <= $review->rating)
-                                                <iconify-icon icon="solar:star-bold"></iconify-icon>
-                                            @else
-                                                <iconify-icon icon="solar:star-outline" class="text-secondary-light"></iconify-icon>
-                                            @endif
-                                        @endfor
-                                        <span class="text-xs fw-bold text-dark ms-1">{{ $review->rating }}/5</span>
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-1 flex-wrap">
-                                        @if ($videoUrl)
-                                            <span class="badge bg-primary-100 text-primary-600 px-2 py-1 text-xs d-inline-flex align-items-center gap-1">
-                                                <iconify-icon icon="solar:play-circle-bold"></iconify-icon> Video
-                                            </span>
-                                        @endif
-                                        @if (count($mediaList) > 0)
-                                            <span class="badge bg-info-100 text-info-600 px-2 py-1 text-xs d-inline-flex align-items-center gap-1">
-                                                <iconify-icon icon="solar:gallery-bold"></iconify-icon> {{ count($mediaList) }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td data-order="{{ $review->is_active ? 1 : 0 }}">
-                                    <div class="d-flex align-items-center gap-2 text-nowrap">
-                                        @if ($canManage)
-                                            <div class="form-check form-switch py-0 mb-0">
-                                                <input class="form-check-input review-toggle" type="checkbox"
-                                                    {{ $review->is_active ? 'checked' : '' }}
-                                                    data-id="{{ $review->id }}"
-                                                    data-url="{{ route('admin.ecommerce.video-reviews.update', $review) }}"
-                                                    data-token="{{ csrf_token() }}"
-                                                    aria-label="Toggle publish status">
-                                            </div>
-                                        @endif
-                                        <span class="badge review-badge-{{ $review->id }} {{ $review->is_active ? 'bg-success-100 text-success-600' : 'bg-danger-100 text-danger-600' }} px-2 py-1 text-xs">
-                                            {{ $review->is_active ? 'Published' : 'Hidden' }}
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="text-xs text-secondary-light text-nowrap" data-order="{{ optional($review->created_at)->timestamp ?? 0 }}">
-                                    {{ optional($review->created_at)->format('d M Y') ?? '—' }}
-                                </td>
-                                <td class="text-end text-nowrap">
-                                    <div class="d-inline-flex align-items-center justify-content-end gap-1">
-                                        <button type="button"
-                                            class="btn btn-sm btn-outline-primary-600 radius-8 d-inline-flex align-items-center gap-1 px-2"
-                                            data-bs-toggle="modal" data-bs-target="#videoPreviewModal"
-                                            data-product-name="{{ $product?->name ?? 'Deleted product' }}"
-                                            data-product-sku="{{ $product?->sku ?? '—' }}"
-                                            data-product-img="{{ $productImgUrl }}"
-                                            data-customer="{{ $reviewer?->name ?? 'Deleted user' }}"
-                                            data-email="{{ $reviewer?->email ?? '' }}"
-                                            data-rating="{{ (int) $review->rating }}"
-                                            data-comment="{{ $review->comment ?? '' }}"
-                                            data-date="{{ optional($review->created_at)->format('d M Y, h:i A') ?? '—' }}"
-                                            data-status="{{ $review->is_active ? 'Published' : 'Hidden' }}"
-                                            data-video="{{ $videoUrl }}"
-                                            data-media="{{ json_encode($mediaList) }}">
-                                            <iconify-icon icon="solar:play-circle-linear"></iconify-icon> Play
-                                        </button>
-
-                                        @if ($canManage)
-                                            <form method="POST" action="{{ route('admin.ecommerce.video-reviews.destroy', $review) }}" class="d-inline">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit"
-                                                    class="btn btn-sm btn-outline-danger-600 radius-8 d-inline-flex align-items-center px-2"
-                                                    title="Delete video review"
-                                                    aria-label="Delete video review"
-                                                    onclick="return confirm('Delete this video review permanently?')">
-                                                    <iconify-icon icon="mingcute:delete-2-line"></iconify-icon>
-                                                </button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </td>
+                                <th style="width: 24%;">Product</th>
+                                <th style="width: 21%;">Customer</th>
+                                <th style="width: 13%;">Rating</th>
+                                <th style="width: 11%;">Media</th>
+                                <th style="width: 13%;">Status</th>
+                                <th style="width: 9%;">Date</th>
+                                <th class="text-end" style="width: 9%;">Actions</th>
                             </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach ($reviews as $review)
+                                @php
+                                    $stats = $customerStats[$review->user_id] ?? null;
+                                    $product = $review->product;
+                                    $reviewer = $review->user;
+                                    $primaryImage = $product
+                                        ? ($product->images->where('is_primary', true)->first() ?? $product->images->first())
+                                        : null;
+                                    $productImgUrl = $primaryImage
+                                        ? asset('storage/' . $primaryImage->image_path)
+                                        : asset('assets/images/logo-icon.png');
+                                    $videoUrl = $review->video_path ? asset('storage/' . $review->video_path) : '';
+                                    $mediaList = [];
+                                    if (!empty($review->images) && is_array($review->images)) {
+                                        $mediaList = array_values(array_map(fn ($img) => asset('storage/' . $img), $review->images));
+                                    } elseif ($review->image_path) {
+                                        $mediaList = [asset('storage/' . $review->image_path)];
+                                    }
+                                @endphp
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <img src="{{ $productImgUrl }}" alt="" class="w-40-px h-40-px radius-8 border flex-shrink-0 object-fit-cover bg-neutral-50">
+                                            <div class="min-w-0">
+                                                <div class="text-sm fw-semibold text-dark text-truncate" style="max-width: 210px;" title="{{ $product?->name ?? 'Deleted product' }}">
+                                                    {{ $product?->name ?? 'Deleted product' }}
+                                                </div>
+                                                <div class="text-xs text-secondary-light">SKU: {{ $product?->sku ?? '—' }}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="min-w-0">
+                                            <button type="button"
+                                                class="btn btn-link p-0 text-start text-sm fw-semibold text-primary-600 text-decoration-none text-truncate d-block"
+                                                style="max-width: 195px;"
+                                                data-bs-toggle="modal" data-bs-target="#customerModal"
+                                                data-name="{{ $reviewer?->name ?? 'Deleted user' }}"
+                                                data-email="{{ $reviewer?->email ?? '' }}"
+                                                data-phone="{{ $reviewer?->phone ?? '' }}"
+                                                data-orders="{{ (int) ($stats->orders_count ?? 0) }}"
+                                                data-spent="{{ number_format((float) ($stats->total_spent ?? 0), 2) }}"
+                                                data-coins="{{ (int) ($reviewer?->coins_balance ?? 0) }}"
+                                                data-profile="{{ ($canViewCustomers && $review->user_id) ? route('admin.ecommerce.customers.show', $review->user_id) : '' }}">
+                                                {{ $reviewer?->name ?? 'Deleted user' }}
+                                            </button>
+                                            <div class="text-xs text-secondary-light text-truncate" style="max-width: 195px;">
+                                                {{ $reviewer?->email ?: ($reviewer?->phone ?: '—') }}
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td data-order="{{ (int) $review->rating }}">
+                                        <div class="d-inline-flex align-items-center gap-1 text-warning-main text-nowrap">
+                                            @for ($i = 1; $i <= 5; $i++)
+                                                @if ($i <= $review->rating)
+                                                    <iconify-icon icon="solar:star-bold" style="font-size: 14px;"></iconify-icon>
+                                                @else
+                                                    <iconify-icon icon="solar:star-outline" class="text-secondary-light" style="font-size: 14px;"></iconify-icon>
+                                                @endif
+                                            @endfor
+                                            <span class="text-xs fw-bold text-dark ms-1">{{ $review->rating }}/5</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 flex-wrap text-nowrap">
+                                            @if ($videoUrl)
+                                                <span class="badge bg-primary-100 text-primary-600 nb-status-pill d-inline-flex align-items-center gap-1">
+                                                    <iconify-icon icon="solar:play-circle-bold"></iconify-icon> Video
+                                                </span>
+                                            @endif
+                                            @if (count($mediaList) > 0)
+                                                <span class="badge bg-info-100 text-info-600 nb-status-pill d-inline-flex align-items-center gap-1">
+                                                    <iconify-icon icon="solar:gallery-bold"></iconify-icon> {{ count($mediaList) }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td data-order="{{ $review->is_active ? 1 : 0 }}">
+                                        <div class="d-flex align-items-center gap-2 text-nowrap">
+                                            @if ($canManage)
+                                                <div class="form-check form-switch py-0 mb-0">
+                                                    <input class="form-check-input review-toggle" type="checkbox"
+                                                        {{ $review->is_active ? 'checked' : '' }}
+                                                        data-id="{{ $review->id }}"
+                                                        data-url="{{ route('admin.ecommerce.video-reviews.update', $review) }}"
+                                                        data-token="{{ csrf_token() }}"
+                                                        aria-label="Toggle publish status">
+                                                </div>
+                                            @endif
+                                            <span class="badge review-badge-{{ $review->id }} nb-status-pill {{ $review->is_active ? 'bg-success-100 text-success-600' : 'bg-danger-100 text-danger-600' }}">
+                                                {{ $review->is_active ? 'Published' : 'Hidden' }}
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="text-xs text-secondary-light text-nowrap fw-medium" data-order="{{ optional($review->created_at)->timestamp ?? 0 }}">
+                                        {{ optional($review->created_at)->format('d M Y') ?? '—' }}
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <div class="d-inline-flex align-items-center justify-content-end gap-2">
+                                            <button type="button"
+                                                class="btn btn-outline-primary-600 nb-act-btn"
+                                                data-bs-toggle="modal" data-bs-target="#videoPreviewModal"
+                                                data-product-name="{{ $product?->name ?? 'Deleted product' }}"
+                                                data-product-sku="{{ $product?->sku ?? '—' }}"
+                                                data-product-img="{{ $productImgUrl }}"
+                                                data-customer="{{ $reviewer?->name ?? 'Deleted user' }}"
+                                                data-email="{{ $reviewer?->email ?? '' }}"
+                                                data-rating="{{ (int) $review->rating }}"
+                                                data-comment="{{ $review->comment ?? '' }}"
+                                                data-date="{{ optional($review->created_at)->format('d M Y, h:i A') ?? '—' }}"
+                                                data-status="{{ $review->is_active ? 'Published' : 'Hidden' }}"
+                                                data-video="{{ $videoUrl }}"
+                                                data-media="{{ json_encode($mediaList) }}">
+                                                <iconify-icon icon="solar:play-circle-linear"></iconify-icon> Play
+                                            </button>
+
+                                            @if ($canManage)
+                                                <form method="POST" action="{{ route('admin.ecommerce.video-reviews.destroy', $review) }}" class="d-inline">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit"
+                                                        class="btn btn-outline-danger-600 nb-act-btn nb-act-icon"
+                                                        title="Delete video review"
+                                                        aria-label="Delete video review"
+                                                        onclick="return confirm('Delete this video review permanently?')">
+                                                        <iconify-icon icon="mingcute:delete-2-line"></iconify-icon>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
             </div>
+            @if ($reviews->hasPages())
+                <div class="card-footer bg-white border-top py-3 px-4">
+                    @include('admin.partials.pagination', ['items' => $reviews])
+                </div>
+            @endif
         </div>
-        @if ($reviews->hasPages())
-            <div class="card-footer bg-base border-top py-3 px-4">
-                @include('admin.partials.pagination', ['items' => $reviews])
-            </div>
-        @endif
     </div>
 
     {{-- Video Preview & Review Detail Modal --}}
@@ -377,29 +522,9 @@
         </div>
     </div>
 
-    <style>
-        #videoReviewsTable_wrapper .dt-layout-row:first-child {
-            display: none;
-        }
-        #videoReviewsTable_wrapper .dt-layout-row:last-child {
-            display: none;
-        }
-        #videoReviewsTable thead th {
-            white-space: nowrap;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-        }
-        #videoReviewsTable tbody td {
-            padding-top: 10px;
-            padding-bottom: 10px;
-        }
-    </style>
-
     @push('scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function() {
-                // Initialize jQuery DataTables for clean column sorting while keeping server-side pagination/filters.
                 if (window.jQuery && jQuery.fn.DataTable && document.getElementById('videoReviewsTable')) {
                     jQuery('#videoReviewsTable').DataTable({
                         paging: false,
@@ -407,16 +532,11 @@
                         info: false,
                         autoWidth: false,
                         order: [[5, 'desc']],
-                        columnDefs: [
-                            { orderable: false, targets: [3, 6] }
-                        ],
-                        language: {
-                            emptyTable: 'No video reviews found matching your filters.'
-                        }
+                        columnDefs: [{ orderable: false, targets: [3, 6] }],
+                        language: { emptyTable: 'No video reviews found matching your filters.' }
                     });
                 }
 
-                // Event delegation so DataTables redraws never break toggles.
                 document.addEventListener('change', function(event) {
                     const toggle = event.target.closest('.review-toggle');
                     if (!toggle) return;
@@ -440,10 +560,10 @@
                     .then(data => {
                         if (data.success && badge) {
                             if (data.is_active) {
-                                badge.className = 'badge review-badge-' + id + ' bg-success-100 text-success-600 px-2 py-1 text-xs';
+                                badge.className = 'badge review-badge-' + id + ' nb-status-pill bg-success-100 text-success-600';
                                 badge.textContent = 'Published';
                             } else {
-                                badge.className = 'badge review-badge-' + id + ' bg-danger-100 text-danger-600 px-2 py-1 text-xs';
+                                badge.className = 'badge review-badge-' + id + ' nb-status-pill bg-danger-100 text-danger-600';
                                 badge.textContent = 'Hidden';
                             }
                         }
@@ -454,7 +574,6 @@
                     });
                 });
 
-                // Video Preview modal: load & play video only on demand, pause & clear on close.
                 const videoModal = document.getElementById('videoPreviewModal');
                 const videoEl = document.getElementById('vrModalVideo');
                 if (videoModal && videoEl) {
@@ -525,7 +644,6 @@
                     });
                 }
 
-                // Customer popup modal.
                 const customerModal = document.getElementById('customerModal');
                 if (customerModal) {
                     customerModal.addEventListener('show.bs.modal', function(event) {
