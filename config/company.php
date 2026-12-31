@@ -7,7 +7,7 @@ return [
     'address' => env('COMPANY_ADDRESS', '123, Business Park'),
     'city' => env('COMPANY_CITY', 'Mumbai, Maharashtra - 400069'),
     'phone' => env('COMPANY_PHONE', '+91 98765 43210'),
-    'email' => env('COMPANY_EMAIL', 'support@nutribuddy.com'),
+    'email' => env('COMPANY_EMAIL', 'hello@nutribuddy.com'),
     'website' => env('COMPANY_WEBSITE', 'www.nutribuddy.com'),
 
     // Coin System Settings
