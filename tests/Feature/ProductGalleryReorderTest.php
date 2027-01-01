@@ -43,7 +43,7 @@ class ProductGalleryReorderTest extends TestCase
         $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.products.create'))->assertOk()->assertSee('data-nb-gallery', false);
         $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.products.edit', $product))->assertOk()->assertSee('data-nb-gallery', false)->assertSee('data-reorder-url', false);
         $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.combos.create'))->assertOk()->assertSee('data-nb-gallery', false);
-        $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.combos.edit', $combo))->assertOk()->assertSee('data-nb-gallery', false)->assertSee('data-remove-existing', false);
+        $this->actingAs($admin, 'admin')->get(route('admin.ecommerce.combos.edit', $combo))->assertOk()->assertSee('data-nb-gallery', false)->assertSee('data-remove-item', false);
 
         // Reorder product images (C, A, B) while attempting to inject a foreign image ID.
         $this->actingAs($admin, 'admin')
@@ -87,6 +87,59 @@ class ProductGalleryReorderTest extends TestCase
         $this->assertTrue((bool) $comboImg1->fresh()->is_primary);
         $this->assertSame(0, (int) $comboImg1->fresh()->sort_order);
         Storage::disk('public')->assertMissing('products/combo2.webp');
+    }
+
+    public function test_updating_product_with_mixed_existing_and_new_gallery_order_persists_exact_positions(): void
+    {
+        $admin = $this->makeAdmin(['view products', 'manage products']);
+        $category = \App\Models\Category::factory()->create();
+        $product = Product::factory()->create([
+            'category_id' => $category->id,
+            'is_combo' => false,
+            'is_active' => true,
+            'base_price' => 499,
+        ]);
+        $otherProduct = Product::factory()->create(['category_id' => $category->id]);
+
+        $img1 = $this->makeImage($product, 'products/old1.webp', true, 0);
+        $img2 = $this->makeImage($product, 'products/old2.webp', false, 1);
+        $foreignImg = $this->makeImage($otherProduct, 'products/foreign2.webp', true, 0);
+
+        $newA = \Illuminate\Http\UploadedFile::fake()->image('new-a.png', 200, 200);
+        $newB = \Illuminate\Http\UploadedFile::fake()->image('new-b.png', 200, 200);
+
+        // Place new:1 FIRST (#1 Primary), old img2 SECOND, new:0 THIRD, old img1 FOURTH, ignoring foreign image!
+        $this->actingAs($admin, 'admin')
+            ->put(route('admin.ecommerce.products.update', $product), [
+                'name' => $product->name,
+                'slug' => $product->slug,
+                'sku' => $product->sku,
+                'category_id' => $category->id,
+                'product_type' => 'simple',
+                'base_price' => 499,
+                'is_active' => 1,
+                'low_stock_threshold' => 5,
+                'make_uploaded_primary' => 0,
+                'images' => [$newA, $newB],
+                'gallery_order' => [
+                    'existing:'.$foreignImg->id,
+                    'new:1',
+                    'existing:'.$img2->id,
+                    'new:0',
+                    'existing:'.$img1->id,
+                ],
+            ])
+            ->assertRedirect(route('admin.ecommerce.products.index'));
+
+        $ordered = $product->fresh()->images()->get();
+        $this->assertCount(4, $ordered);
+        $this->assertSame([0, 1, 2, 3], $ordered->pluck('sort_order')->all());
+        $this->assertTrue((bool) $ordered[0]->is_primary);
+        $this->assertNotContains($ordered[0]->id, [$img1->id, $img2->id]); // new:1 is #1 Primary
+        $this->assertSame($img2->id, $ordered[1]->id);
+        $this->assertNotContains($ordered[2]->id, [$img1->id, $img2->id]); // new:0 is #3 between old images
+        $this->assertSame($img1->id, $ordered[3]->id);
+        $this->assertSame($otherProduct->id, (int) $foreignImg->fresh()->product_id);
     }
 
     public function test_view_only_admin_cannot_reorder_or_delete_gallery_images(): void

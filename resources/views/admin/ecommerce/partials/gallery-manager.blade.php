@@ -2,7 +2,7 @@
     /** @var \App\Models\Product|null $product */
     $galleryProduct = $product ?? null;
     $galleryTitle = $title ?? 'Product Gallery';
-    $gallerySubtitle = $subtitle ?? 'Drag images to reorder. The #1 image is shown first as the primary gallery image.';
+    $gallerySubtitle = $subtitle ?? 'Drag any image (saved or newly uploaded) to reorder. #1 is shown first as the Primary image.';
     $existingImages = $galleryProduct
         ? $galleryProduct->images->sortBy([['is_primary', 'desc'], ['sort_order', 'asc'], ['id', 'asc']])->values()
         : collect();
@@ -42,57 +42,53 @@
             <p class="text-secondary small mb-0">JPG, PNG, or WebP · Auto-resized &amp; converted to WebP for fast loading</p>
         </div>
 
-        @if ($galleryProduct)
-            <div class="mt-20 {{ $existingImages->isEmpty() ? 'd-none' : '' }}" data-existing-section>
-                <div class="d-flex align-items-center justify-content-between mb-10 flex-wrap gap-2">
-                    <span class="text-xs fw-bold text-uppercase text-secondary">Saved Images <span class="text-muted fw-normal">(drag cards or use arrows to reorder)</span></span>
-                    <span class="text-xs text-muted" data-existing-count>{{ $existingImages->count() }} image(s)</span>
-                </div>
-                <div id="existingImages" class="row g-3" data-existing-grid>
-                    @foreach ($existingImages as $idx => $img)
-                        @php
-                            $galleryImgUrl = \App\Models\Product::resolveImageUrl($img->image_path);
-                        @endphp
-                        <div class="col-6 col-sm-4 col-md-3 col-lg-2 nb-gallery-item"
-                            draggable="true"
-                            data-image-id="{{ $img->id }}"
-                            data-delete-url="{{ route('admin.ecommerce.products.images.destroy', $img) }}">
-                            <input type="hidden" name="image_order[]" value="{{ $img->id }}">
-                            <div class="nb-gallery-tile radius-12 overflow-hidden border bg-white h-100 d-flex flex-column position-relative">
-                                <span class="nb-gallery-order badge {{ $idx === 0 ? 'bg-primary-600 text-white' : 'bg-dark bg-opacity-75 text-white' }}" data-order-badge>
-                                    {{ $idx === 0 ? '#1 · Primary' : '#' . ($idx + 1) }}
-                                </span>
-                                <span class="nb-gallery-grip" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
-                                <button type="button" class="nb-gallery-remove" data-remove-existing aria-label="Remove image" title="Remove image">
-                                    &times;
-                                </button>
-                                <img src="{{ $galleryImgUrl ?: asset('assets/images/logo-icon.png') }}"
-                                    class="w-100 object-fit-cover nb-gallery-thumb"
-                                    alt="{{ $galleryProduct->name }}"
-                                    draggable="false">
-                                <div class="nb-gallery-footer d-flex align-items-center justify-content-between gap-1 px-2 py-6 border-top bg-light">
-                                    <div class="d-flex gap-1">
-                                        <button type="button" class="nb-gallery-move" data-move="prev" title="Move left" aria-label="Move left">&larr;</button>
-                                        <button type="button" class="nb-gallery-move" data-move="next" title="Move right" aria-label="Move right">&rarr;</button>
-                                    </div>
-                                    <label class="d-inline-flex align-items-center gap-1 small fw-semibold cursor-pointer m-0 text-nowrap">
-                                        <input type="radio" name="primary_image_id" value="{{ $img->id }}" {{ $img->is_primary ? 'checked' : '' }}>
-                                        <span data-primary-label>{{ $img->is_primary ? 'Primary' : 'Main' }}</span>
-                                    </label>
+        <div class="mt-20 {{ $existingImages->isEmpty() ? 'd-none' : '' }}" data-gallery-section>
+            <div class="d-flex align-items-center justify-content-between mb-10 flex-wrap gap-2">
+                <span class="text-xs fw-bold text-uppercase text-secondary">
+                    Gallery Images <span class="text-muted fw-normal">(drag saved or new images anywhere, or use arrows)</span>
+                </span>
+                <span class="text-xs text-muted" data-gallery-count>{{ $existingImages->count() }} image(s)</span>
+            </div>
+
+            {{-- Single unified grid mixing BOTH saved DB images and newly selected upload previews --}}
+            <div id="existingImages" class="row g-3" data-unified-grid>
+                @foreach ($existingImages as $idx => $img)
+                    @php
+                        $galleryImgUrl = \App\Models\Product::resolveImageUrl($img->image_path);
+                    @endphp
+                    <div class="col-6 col-sm-4 col-md-3 col-lg-2 nb-gallery-item"
+                        draggable="true"
+                        data-item-type="existing"
+                        data-image-id="{{ $img->id }}"
+                        data-delete-url="{{ route('admin.ecommerce.products.images.destroy', $img) }}">
+                        <input type="hidden" name="image_order[]" value="{{ $img->id }}" data-legacy-order>
+                        <input type="hidden" name="gallery_order[]" value="existing:{{ $img->id }}" data-gallery-token>
+                        <div class="nb-gallery-tile radius-12 overflow-hidden border bg-white h-100 d-flex flex-column position-relative">
+                            <span class="nb-gallery-order badge {{ $idx === 0 ? 'bg-primary-600 text-white' : 'bg-dark bg-opacity-75 text-white' }}" data-order-badge>
+                                {{ $idx === 0 ? '#1 · Primary' : '#' . ($idx + 1) }}
+                            </span>
+                            <span class="nb-gallery-grip" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
+                            <button type="button" class="nb-gallery-remove" data-remove-item aria-label="Remove image" title="Remove image">
+                                &times;
+                            </button>
+                            <img src="{{ $galleryImgUrl ?: asset('assets/images/logo-icon.png') }}"
+                                class="w-100 object-fit-cover nb-gallery-thumb"
+                                alt="{{ $galleryProduct->name }}"
+                                draggable="false">
+                            <div class="nb-gallery-footer d-flex align-items-center justify-content-between gap-1 px-2 py-6 border-top bg-light">
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="nb-gallery-move" data-move="prev" title="Move left" aria-label="Move left">&larr;</button>
+                                    <button type="button" class="nb-gallery-move" data-move="next" title="Move right" aria-label="Move right">&rarr;</button>
                                 </div>
+                                <label class="d-inline-flex align-items-center gap-1 small fw-semibold cursor-pointer m-0 text-nowrap">
+                                    <input type="radio" name="primary_image_id" value="{{ $img->id }}" {{ $img->is_primary ? 'checked' : '' }} data-primary-radio>
+                                    <span data-primary-label>{{ $img->is_primary ? 'Primary' : 'Main' }}</span>
+                                </label>
                             </div>
                         </div>
-                    @endforeach
-                </div>
+                    </div>
+                @endforeach
             </div>
-        @endif
-
-        <div class="mt-20 d-none" data-preview-section>
-            <div class="d-flex align-items-center justify-content-between mb-10 flex-wrap gap-2">
-                <span class="text-xs fw-bold text-uppercase text-primary-600">New Uploads Ready to Save <span class="text-muted fw-normal">(drag to reorder before saving)</span></span>
-                <span class="text-xs text-muted" data-preview-count></span>
-            </div>
-            <div id="imagePreview" class="row g-3" data-preview-grid></div>
         </div>
     </div>
 </div>
@@ -102,16 +98,20 @@
         transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
     }
+    .nb-gallery-card .nb-gallery-item[data-item-type="new"] .nb-gallery-tile {
+        border-color: rgba(16, 185, 129, 0.55) !important;
+        box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+    }
     .nb-gallery-card .nb-gallery-item {
         cursor: grab;
     }
     .nb-gallery-card .nb-gallery-item.is-dragging {
-        opacity: 0.45;
+        opacity: 0.42;
         cursor: grabbing;
     }
     .nb-gallery-card .nb-gallery-item.is-drop-target .nb-gallery-tile {
         border-color: #10b981 !important;
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28);
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.3);
         transform: translateY(-2px);
     }
     .nb-gallery-card .nb-gallery-thumb {
@@ -128,6 +128,21 @@
         font-weight: 700;
         padding: 3px 7px;
         border-radius: 999px;
+        pointer-events: none;
+    }
+    .nb-gallery-card .nb-gallery-new-tag {
+        position: absolute;
+        bottom: 40px;
+        left: 6px;
+        z-index: 4;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        background: #059669;
+        color: #fff;
+        padding: 2px 6px;
+        border-radius: 5px;
         pointer-events: none;
     }
     .nb-gallery-card .nb-gallery-grip {
@@ -208,77 +223,257 @@
             const statusBadge = root.querySelector('[data-gallery-status]');
             const dropZone = root.querySelector('#dropZone');
             const fileInput = root.querySelector('#images');
-            const existingSection = root.querySelector('[data-existing-section]');
-            const existingGrid = root.querySelector('[data-existing-grid]');
-            const existingCount = root.querySelector('[data-existing-count]');
-            const previewSection = root.querySelector('[data-preview-section]');
-            const previewGrid = root.querySelector('[data-preview-grid]');
-            const previewCount = root.querySelector('[data-preview-count]');
+            const section = root.querySelector('[data-gallery-section]');
+            const grid = root.querySelector('[data-unified-grid]');
+            const countEl = root.querySelector('[data-gallery-count]');
+            const makeUploadedPrimaryCheckbox = root.querySelector('#makeUploadedPrimary');
 
+            // Each File keeps a stable object URL so reordering never flickers thumbnails.
+            const fileUrlMap = new WeakMap();
+            const fileByCard = new WeakMap();
+            let dragItem = null;
             let statusTimer = null;
-            function showStatus(text, isError) {
+
+            function getObjectUrl(file) {
+                if (!fileUrlMap.has(file)) {
+                    fileUrlMap.set(file, URL.createObjectURL(file));
+                }
+                return fileUrlMap.get(file);
+            }
+
+            function showStatus(text, tone) {
                 if (!statusBadge) return;
                 if (statusTimer) clearTimeout(statusTimer);
                 statusBadge.textContent = text;
-                statusBadge.className = 'badge px-2 py-1 text-xs ' + (isError ? 'bg-danger-100 text-danger-600' : 'bg-success-100 text-success-600');
-                statusTimer = setTimeout(() => {
-                    statusBadge.classList.add('d-none');
-                }, 2600);
+                const cls = tone === 'error'
+                    ? 'bg-danger-100 text-danger-600'
+                    : (tone === 'warn' ? 'bg-warning-100 text-warning-600' : 'bg-success-100 text-success-600');
+                statusBadge.className = 'badge px-2 py-1 text-xs ' + cls;
+                if (tone !== 'warn') {
+                    statusTimer = setTimeout(() => statusBadge.classList.add('d-none'), 2600);
+                }
             }
 
-            // ── EXISTING GALLERY: drag reorder, arrows, primary radio, AJAX remove ──
-            if (existingGrid) {
-                let dragItem = null;
+            function allItems() {
+                return grid ? Array.from(grid.querySelectorAll('.nb-gallery-item')) : [];
+            }
 
-                function refreshExistingBadges() {
-                    const items = Array.from(existingGrid.querySelectorAll('.nb-gallery-item'));
-                    items.forEach((item, idx) => {
-                        const badge = item.querySelector('[data-order-badge]');
-                        if (badge) {
-                            badge.textContent = idx === 0 ? '#1 · Primary' : '#' + (idx + 1);
-                            badge.className = 'nb-gallery-order badge ' + (idx === 0 ? 'bg-primary-600 text-white' : 'bg-dark bg-opacity-75 text-white');
+            function hasNewItems() {
+                return allItems().some(el => el.dataset.itemType === 'new');
+            }
+
+            // Re-syncs input.files + gallery_order[] tokens + image_order[] + #1/Primary badges in exact DOM order.
+            function syncGalleryState() {
+                if (!grid) return;
+                const items = allItems();
+                const dt = new DataTransfer();
+                let newIndex = 0;
+
+                items.forEach((item, pos) => {
+                    const type = item.dataset.itemType;
+                    let tokenInput = item.querySelector('[data-gallery-token]');
+                    if (!tokenInput) {
+                        tokenInput = document.createElement('input');
+                        tokenInput.type = 'hidden';
+                        tokenInput.name = 'gallery_order[]';
+                        tokenInput.dataset.galleryToken = '1';
+                        item.prepend(tokenInput);
+                    }
+
+                    if (type === 'new') {
+                        const file = fileByCard.get(item);
+                        if (file) {
+                            dt.items.add(file);
+                            tokenInput.value = 'new:' + newIndex;
+                            item.dataset.newIndex = String(newIndex);
+                            newIndex++;
                         }
-                        const radio = item.querySelector('input[name="primary_image_id"]');
-                        const label = item.querySelector('[data-primary-label]');
-                        if (radio) radio.checked = idx === 0;
-                        if (label) label.textContent = idx === 0 ? 'Primary' : 'Main';
+                    } else {
+                        tokenInput.value = 'existing:' + (item.dataset.imageId || '');
+                    }
 
-                        const prevBtn = item.querySelector('[data-move="prev"]');
-                        const nextBtn = item.querySelector('[data-move="next"]');
-                        if (prevBtn) prevBtn.disabled = idx === 0;
-                        if (nextBtn) nextBtn.disabled = idx === items.length - 1;
-                    });
-                    if (existingCount) existingCount.textContent = items.length + ' image(s)';
-                    if (existingSection) existingSection.classList.toggle('d-none', items.length === 0);
+                    const badge = item.querySelector('[data-order-badge]');
+                    if (badge) {
+                        badge.textContent = pos === 0 ? '#1 · Primary' : '#' + (pos + 1);
+                        badge.className = 'nb-gallery-order badge ' + (pos === 0 ? 'bg-primary-600 text-white' : 'bg-dark bg-opacity-75 text-white');
+                    }
+
+                    const radio = item.querySelector('[data-primary-radio]');
+                    const label = item.querySelector('[data-primary-label]');
+                    if (radio) radio.checked = pos === 0;
+                    if (label) label.textContent = pos === 0 ? 'Primary' : 'Main';
+
+                    const prevBtn = item.querySelector('[data-move="prev"]');
+                    const nextBtn = item.querySelector('[data-move="next"]');
+                    if (prevBtn) prevBtn.disabled = pos === 0;
+                    if (nextBtn) nextBtn.disabled = pos === items.length - 1;
+                });
+
+                if (fileInput) {
+                    fileInput.files = dt.files;
                 }
 
-                async function persistExistingOrder() {
-                    const items = Array.from(existingGrid.querySelectorAll('.nb-gallery-item'));
-                    const imageIds = items.map(el => parseInt(el.dataset.imageId, 10)).filter(Boolean);
-                    refreshExistingBadges();
+                if (countEl) {
+                    const newCount = newIndex;
+                    countEl.textContent = items.length + ' image(s)' + (newCount > 0 ? ' · ' + newCount + ' new' : '');
+                }
+                if (section) {
+                    section.classList.toggle('d-none', items.length === 0);
+                }
 
-                    if (!reorderUrl || imageIds.length === 0) return;
+                // If user manually moved an existing image to slot #1 while make_uploaded_primary was checked, uncheck it so their drag wins!
+                if (makeUploadedPrimaryCheckbox && items.length > 0 && items[0].dataset.itemType === 'existing') {
+                    makeUploadedPrimaryCheckbox.checked = false;
+                }
+            }
 
-                    showStatus('Saving order...', false);
-                    try {
-                        const res = await fetch(reorderUrl, {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json',
-                                'X-CSRF-TOKEN': csrf,
-                            },
-                            body: JSON.stringify({ image_ids: imageIds }),
-                        });
-                        if (!res.ok) throw new Error('Failed');
-                        showStatus('Order saved', false);
-                    } catch (_) {
-                        showStatus('Save failed — click Save Changes', true);
+            async function handleOrderChanged() {
+                syncGalleryState();
+                const items = allItems();
+                if (items.length === 0) return;
+
+                // When new unsaved files are mixed into the grid, save the unified order atomically on form submit.
+                if (hasNewItems() || !reorderUrl) {
+                    showStatus('Unsaved order — click Save Changes', 'warn');
+                    return;
+                }
+
+                const imageIds = items
+                    .filter(el => el.dataset.itemType === 'existing')
+                    .map(el => parseInt(el.dataset.imageId, 10))
+                    .filter(Boolean);
+
+                if (imageIds.length === 0) return;
+
+                showStatus('Saving order...', 'ok');
+                try {
+                    const res = await fetch(reorderUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrf,
+                        },
+                        body: JSON.stringify({ image_ids: imageIds }),
+                    });
+                    if (!res.ok) throw new Error('Failed');
+                    showStatus('Order saved', 'ok');
+                } catch (_) {
+                    showStatus('Save failed — click Save Changes', 'error');
+                }
+            }
+
+            function buildNewFileCard(file) {
+                const col = document.createElement('div');
+                col.className = 'col-6 col-sm-4 col-md-3 col-lg-2 nb-gallery-item';
+                col.draggable = true;
+                col.dataset.itemType = 'new';
+                fileByCard.set(col, file);
+
+                const tile = document.createElement('div');
+                tile.className = 'nb-gallery-tile radius-12 overflow-hidden border bg-white h-100 d-flex flex-column position-relative';
+
+                const badge = document.createElement('span');
+                badge.className = 'nb-gallery-order badge bg-dark bg-opacity-75 text-white';
+                badge.dataset.orderBadge = '1';
+
+                const newTag = document.createElement('span');
+                newTag.className = 'nb-gallery-new-tag';
+                newTag.textContent = 'New';
+
+                const grip = document.createElement('span');
+                grip.className = 'nb-gallery-grip';
+                grip.setAttribute('aria-hidden', 'true');
+                grip.textContent = '⋮⋮';
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'nb-gallery-remove';
+                removeBtn.dataset.removeItem = '1';
+                removeBtn.setAttribute('aria-label', 'Remove selected image');
+                removeBtn.title = 'Remove image';
+                removeBtn.innerHTML = '&times;';
+
+                const img = document.createElement('img');
+                img.src = getObjectUrl(file);
+                img.alt = file.name;
+                img.draggable = false;
+                img.className = 'w-100 object-fit-cover nb-gallery-thumb';
+
+                const footer = document.createElement('div');
+                footer.className = 'nb-gallery-footer d-flex align-items-center justify-content-between gap-1 px-2 py-6 border-top bg-light';
+
+                const arrows = document.createElement('div');
+                arrows.className = 'd-flex gap-1';
+
+                const prevBtn = document.createElement('button');
+                prevBtn.type = 'button';
+                prevBtn.className = 'nb-gallery-move';
+                prevBtn.dataset.move = 'prev';
+                prevBtn.title = 'Move left';
+                prevBtn.setAttribute('aria-label', 'Move left');
+                prevBtn.innerHTML = '&larr;';
+
+                const nextBtn = document.createElement('button');
+                nextBtn.type = 'button';
+                nextBtn.className = 'nb-gallery-move';
+                nextBtn.dataset.move = 'next';
+                nextBtn.title = 'Move right';
+                nextBtn.setAttribute('aria-label', 'Move right');
+                nextBtn.innerHTML = '&rarr;';
+
+                arrows.append(prevBtn, nextBtn);
+
+                const nameEl = document.createElement('span');
+                nameEl.className = 'text-xs text-muted text-truncate';
+                nameEl.style.maxWidth = '85px';
+                nameEl.title = file.name;
+                nameEl.textContent = file.name;
+
+                footer.append(arrows, nameEl);
+                tile.append(badge, newTag, grip, removeBtn, img, footer);
+                col.appendChild(tile);
+
+                return col;
+            }
+
+            function appendFiles(fileList) {
+                if (!grid) return;
+                const images = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/'));
+                if (!images.length) return;
+
+                images.forEach(file => {
+                    const card = buildNewFileCard(file);
+                    grid.appendChild(card);
+                });
+
+                if (makeUploadedPrimaryCheckbox && makeUploadedPrimaryCheckbox.checked) {
+                    const firstNew = allItems().find(el => el.dataset.itemType === 'new');
+                    if (firstNew && grid.firstElementChild !== firstNew) {
+                        grid.insertBefore(firstNew, grid.firstElementChild);
                     }
                 }
 
-                existingGrid.addEventListener('dragstart', e => {
+                syncGalleryState();
+                showStatus('New image(s) added — drag anywhere & click Save Changes', 'warn');
+            }
+
+            if (makeUploadedPrimaryCheckbox && grid) {
+                makeUploadedPrimaryCheckbox.addEventListener('change', () => {
+                    if (makeUploadedPrimaryCheckbox.checked) {
+                        const firstNew = allItems().find(el => el.dataset.itemType === 'new');
+                        if (firstNew && grid.firstElementChild !== firstNew) {
+                            grid.insertBefore(firstNew, grid.firstElementChild);
+                            syncGalleryState();
+                            showStatus('First new image moved to #1 — click Save Changes', 'warn');
+                        }
+                    }
+                });
+            }
+
+            if (grid) {
+                grid.addEventListener('dragstart', e => {
                     const item = e.target.closest('.nb-gallery-item');
                     if (!item || e.target.closest('button, input, label')) {
                         e.preventDefault();
@@ -287,66 +482,80 @@
                     dragItem = item;
                     item.classList.add('is-dragging');
                     e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', item.dataset.imageId || '');
+                    e.dataTransfer.setData('text/plain', 'nb-gallery-item');
                 });
 
-                existingGrid.addEventListener('dragend', () => {
+                grid.addEventListener('dragend', () => {
                     if (dragItem) dragItem.classList.remove('is-dragging');
-                    existingGrid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
+                    grid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
                     dragItem = null;
                 });
 
-                existingGrid.addEventListener('dragover', e => {
+                grid.addEventListener('dragover', e => {
                     if (!dragItem) return;
                     e.preventDefault();
                     e.dataTransfer.dropEffect = 'move';
                     const target = e.target.closest('.nb-gallery-item');
-                    existingGrid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
+                    grid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
                     if (target && target !== dragItem) {
                         target.classList.add('is-drop-target');
                     }
                 });
 
-                existingGrid.addEventListener('drop', e => {
+                grid.addEventListener('drop', e => {
                     if (!dragItem) return;
                     e.preventDefault();
                     const target = e.target.closest('.nb-gallery-item');
-                    existingGrid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
+                    grid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
                     if (!target || target === dragItem) return;
 
-                    const items = Array.from(existingGrid.querySelectorAll('.nb-gallery-item'));
+                    const items = allItems();
                     const dragIdx = items.indexOf(dragItem);
                     const targetIdx = items.indexOf(target);
                     if (dragIdx < targetIdx) {
-                        existingGrid.insertBefore(dragItem, target.nextSibling);
+                        grid.insertBefore(dragItem, target.nextSibling);
                     } else {
-                        existingGrid.insertBefore(dragItem, target);
+                        grid.insertBefore(dragItem, target);
                     }
-                    persistExistingOrder();
+                    handleOrderChanged();
                 });
 
-                existingGrid.addEventListener('click', async e => {
+                grid.addEventListener('click', async e => {
                     const moveBtn = e.target.closest('[data-move]');
                     if (moveBtn) {
                         e.preventDefault();
                         const item = moveBtn.closest('.nb-gallery-item');
                         if (!item) return;
                         if (moveBtn.dataset.move === 'prev' && item.previousElementSibling) {
-                            existingGrid.insertBefore(item, item.previousElementSibling);
-                            persistExistingOrder();
+                            grid.insertBefore(item, item.previousElementSibling);
+                            handleOrderChanged();
                         } else if (moveBtn.dataset.move === 'next' && item.nextElementSibling) {
-                            existingGrid.insertBefore(item.nextElementSibling, item);
-                            persistExistingOrder();
+                            grid.insertBefore(item.nextElementSibling, item);
+                            handleOrderChanged();
                         }
                         return;
                     }
 
-                    const removeBtn = e.target.closest('[data-remove-existing]');
+                    const removeBtn = e.target.closest('[data-remove-item]');
                     if (removeBtn) {
                         e.preventDefault();
                         const item = removeBtn.closest('.nb-gallery-item');
-                        const deleteUrl = item?.dataset.deleteUrl;
-                        if (!item || !deleteUrl) return;
+                        if (!item) return;
+
+                        if (item.dataset.itemType === 'new') {
+                            const file = fileByCard.get(item);
+                            if (file && fileUrlMap.has(file)) {
+                                URL.revokeObjectURL(fileUrlMap.get(file));
+                                fileUrlMap.delete(file);
+                            }
+                            item.remove();
+                            syncGalleryState();
+                            showStatus(hasNewItems() ? 'Unsaved order — click Save Changes' : 'Pending upload removed', hasNewItems() ? 'warn' : 'ok');
+                            return;
+                        }
+
+                        const deleteUrl = item.dataset.deleteUrl;
+                        if (!deleteUrl) return;
                         if (!confirm('Remove this image permanently?')) return;
 
                         removeBtn.disabled = true;
@@ -361,169 +570,26 @@
                             });
                             if (!res.ok) throw new Error('Delete failed');
                             item.remove();
-                            refreshExistingBadges();
-                            showStatus('Image removed', false);
+                            syncGalleryState();
+                            showStatus('Image removed', 'ok');
                         } catch (_) {
                             removeBtn.disabled = false;
-                            showStatus('Could not remove image', true);
+                            showStatus('Could not remove image', 'error');
                         }
                     }
                 });
 
-                existingGrid.addEventListener('change', e => {
-                    const radio = e.target.closest('input[name="primary_image_id"]');
+                grid.addEventListener('change', e => {
+                    const radio = e.target.closest('[data-primary-radio]');
                     if (!radio) return;
                     const item = radio.closest('.nb-gallery-item');
-                    if (item && existingGrid.firstElementChild !== item) {
-                        existingGrid.insertBefore(item, existingGrid.firstElementChild);
+                    if (item && grid.firstElementChild !== item) {
+                        grid.insertBefore(item, grid.firstElementChild);
                     }
-                    persistExistingOrder();
+                    handleOrderChanged();
                 });
 
-                refreshExistingBadges();
-            }
-
-            // ── NEW UPLOADS: cumulative picker, drag-reorderable previews, individual remove ──
-            let selectedFiles = [];
-            let previewObjectUrls = [];
-            let dragPreviewIdx = null;
-
-            function syncInputFiles() {
-                if (!fileInput) return;
-                const dt = new DataTransfer();
-                selectedFiles.forEach(file => dt.items.add(file));
-                fileInput.files = dt.files;
-            }
-
-            function revokePreviewUrls() {
-                previewObjectUrls.forEach(url => URL.revokeObjectURL(url));
-                previewObjectUrls = [];
-            }
-
-            function renderPreviews() {
-                if (!previewGrid || !previewSection) return;
-                revokePreviewUrls();
-                previewGrid.innerHTML = '';
-
-                if (previewCount) previewCount.textContent = selectedFiles.length + ' selected';
-                previewSection.classList.toggle('d-none', selectedFiles.length === 0);
-
-                selectedFiles.forEach((file, idx) => {
-                    const objUrl = URL.createObjectURL(file);
-                    previewObjectUrls.push(objUrl);
-
-                    const col = document.createElement('div');
-                    col.className = 'col-6 col-sm-4 col-md-3 col-lg-2 nb-gallery-item';
-                    col.draggable = true;
-                    col.dataset.previewIndex = String(idx);
-
-                    const tile = document.createElement('div');
-                    tile.className = 'nb-gallery-tile radius-12 overflow-hidden border bg-white h-100 d-flex flex-column position-relative';
-
-                    const badge = document.createElement('span');
-                    badge.className = 'nb-gallery-order badge ' + (idx === 0 ? 'bg-primary-600 text-white' : 'bg-dark bg-opacity-75 text-white');
-                    badge.textContent = existingGrid && existingGrid.children.length > 0
-                        ? 'New #' + (idx + 1)
-                        : (idx === 0 ? '#1 · Primary' : '#' + (idx + 1));
-
-                    const grip = document.createElement('span');
-                    grip.className = 'nb-gallery-grip';
-                    grip.setAttribute('aria-hidden', 'true');
-                    grip.textContent = '⋮⋮';
-
-                    const removeBtn = document.createElement('button');
-                    removeBtn.type = 'button';
-                    removeBtn.className = 'nb-gallery-remove';
-                    removeBtn.setAttribute('aria-label', 'Remove selected image');
-                    removeBtn.innerHTML = '&times;';
-                    removeBtn.addEventListener('click', e => {
-                        e.stopPropagation();
-                        selectedFiles.splice(idx, 1);
-                        syncInputFiles();
-                        renderPreviews();
-                    });
-
-                    const img = document.createElement('img');
-                    img.src = objUrl;
-                    img.alt = file.name;
-                    img.draggable = false;
-                    img.className = 'w-100 object-fit-cover nb-gallery-thumb';
-
-                    const footer = document.createElement('div');
-                    footer.className = 'nb-gallery-footer d-flex align-items-center justify-content-between gap-1 px-2 py-6 border-top bg-light';
-
-                    const arrows = document.createElement('div');
-                    arrows.className = 'd-flex gap-1';
-
-                    const prevBtn = document.createElement('button');
-                    prevBtn.type = 'button';
-                    prevBtn.className = 'nb-gallery-move';
-                    prevBtn.innerHTML = '&larr;';
-                    prevBtn.disabled = idx === 0;
-                    prevBtn.addEventListener('click', e => {
-                        e.stopPropagation();
-                        if (idx === 0) return;
-                        [selectedFiles[idx - 1], selectedFiles[idx]] = [selectedFiles[idx], selectedFiles[idx - 1]];
-                        syncInputFiles();
-                        renderPreviews();
-                    });
-
-                    const nextBtn = document.createElement('button');
-                    nextBtn.type = 'button';
-                    nextBtn.className = 'nb-gallery-move';
-                    nextBtn.innerHTML = '&rarr;';
-                    nextBtn.disabled = idx === selectedFiles.length - 1;
-                    nextBtn.addEventListener('click', e => {
-                        e.stopPropagation();
-                        if (idx >= selectedFiles.length - 1) return;
-                        [selectedFiles[idx], selectedFiles[idx + 1]] = [selectedFiles[idx + 1], selectedFiles[idx]];
-                        syncInputFiles();
-                        renderPreviews();
-                    });
-
-                    arrows.append(prevBtn, nextBtn);
-
-                    const nameEl = document.createElement('span');
-                    nameEl.className = 'text-xs text-muted text-truncate';
-                    nameEl.title = file.name;
-                    nameEl.textContent = file.name;
-
-                    footer.append(arrows, nameEl);
-                    tile.append(badge, grip, removeBtn, img, footer);
-                    col.appendChild(tile);
-
-                    col.addEventListener('dragstart', e => {
-                        if (e.target.closest('button')) {
-                            e.preventDefault();
-                            return;
-                        }
-                        dragPreviewIdx = idx;
-                        col.classList.add('is-dragging');
-                        e.dataTransfer.effectAllowed = 'move';
-                    });
-                    col.addEventListener('dragend', () => {
-                        col.classList.remove('is-dragging');
-                        previewGrid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
-                        dragPreviewIdx = null;
-                    });
-                    col.addEventListener('dragover', e => {
-                        if (dragPreviewIdx === null || dragPreviewIdx === idx) return;
-                        e.preventDefault();
-                        previewGrid.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
-                        col.classList.add('is-drop-target');
-                    });
-                    col.addEventListener('drop', e => {
-                        if (dragPreviewIdx === null || dragPreviewIdx === idx) return;
-                        e.preventDefault();
-                        const [moved] = selectedFiles.splice(dragPreviewIdx, 1);
-                        selectedFiles.splice(idx, 0, moved);
-                        dragPreviewIdx = null;
-                        syncInputFiles();
-                        renderPreviews();
-                    });
-
-                    previewGrid.appendChild(col);
-                });
+                syncGalleryState();
             }
 
             if (dropZone && fileInput) {
@@ -551,21 +617,13 @@
                     dropZone.addEventListener(evt, () => dropZone.classList.remove('border-primary'));
                 });
                 dropZone.addEventListener('drop', e => {
-                    const dropped = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
-                    if (dropped.length) {
-                        selectedFiles = [...selectedFiles, ...dropped];
-                        syncInputFiles();
-                        renderPreviews();
-                    }
+                    appendFiles(e.dataTransfer.files);
                 });
 
                 fileInput.addEventListener('change', () => {
-                    const picked = Array.from(fileInput.files).filter(f => f.type.startsWith('image/'));
-                    if (picked.length) {
-                        selectedFiles = [...selectedFiles, ...picked];
-                        syncInputFiles();
-                        renderPreviews();
-                    }
+                    // Snapshot freshly selected files before syncGalleryState replaces input.files.
+                    const picked = Array.from(fileInput.files || []);
+                    appendFiles(picked);
                 });
             }
         }
