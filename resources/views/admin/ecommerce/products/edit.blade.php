@@ -244,49 +244,11 @@
                 </div>
 
                 <!-- 6. MEDIA -->
-                <div class="card border-0 radius-12 mb-24">
-                    <div class="card-header bg-base border-bottom py-16 px-24 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div>
-                            <h5 class="card-title mb-0">Product Gallery</h5>
-                        </div>
-                        <div class="form-check m-0">
-                            <input type="hidden" name="make_uploaded_primary" value="0">
-                            <input class="form-check-input" type="checkbox" name="make_uploaded_primary" value="1" id="makeUploadedPrimary" {{ $product->images->isEmpty() ? 'checked' : '' }}>
-                            <label class="form-check-label small fw-semibold" for="makeUploadedPrimary">Make first newly uploaded image Primary</label>
-                        </div>
-                    </div>
-                    <div class="card-body p-24">
-                        <div class="upload-area border-dashed radius-12 p-32 text-center cursor-pointer bg-white transition-base border-2"
-                            onclick="document.getElementById('images').click()" id="dropZone">
-                            <input type="file" name="images[]" id="images" class="d-none" multiple accept="image/*">
-                            <div class="mb-12">
-                                <iconify-icon icon="solar:camera-add-bold" class="text-primary-600 display-4"></iconify-icon>
-                            </div>
-                            <h6 class="mb-4 text-dark fw-bold">Click to upload or drag & drop</h6>
-                            <p class="text-secondary small mb-0">Up to 5MB each (JPG, PNG, WebP)</p>
-                        </div>
-                        
-                        <!-- Existing Images -->
-                        <div id="existingImages" class="row g-3 mt-16">
-                            @foreach($product->images as $img)
-                                @php $galleryImgUrl = $storageOrAsset($img->image_path); @endphp
-                                <div class="col-4 col-md-2 position-relative">
-                                    <div class="radius-12 overflow-hidden border bg-white shadow-sm h-100 d-flex flex-column">
-                                        <img src="{{ $galleryImgUrl ?: asset('assets/images/logo-icon.png') }}" class="w-100 object-fit-cover" style="aspect-ratio:1/1;" alt="{{ $product->name }}">
-                                        <label class="d-flex align-items-center justify-content-center gap-1 py-6 px-4 border-top bg-light small fw-semibold cursor-pointer m-0">
-                                            <input type="radio" name="primary_image_id" value="{{ $img->id }}" {{ $img->is_primary ? 'checked' : '' }}>
-                                            <span>{{ $img->is_primary ? 'Primary' : 'Set Primary' }}</span>
-                                        </label>
-                                    </div>
-                                    <button type="button" class="gallery-delete-btn position-absolute top-0 end-0 m-4 shadow-sm" onclick="if(confirm('Delete image?')){document.getElementById('delete-image-{{ $img->id }}').submit()}" aria-label="Delete image">
-                                        <span aria-hidden="true">&times;</span>
-                                    </button>
-                                </div>
-                            @endforeach
-                        </div>
-                        <div id="imagePreview" class="row g-3 mt-16"></div>
-                    </div>
-                </div>
+                @include('admin.ecommerce.partials.gallery-manager', [
+                    'product' => $product,
+                    'title' => 'Product Gallery',
+                    'subtitle' => 'Drag images or use arrows to reorder. The #1 image is shown first as the primary gallery image.',
+                ])
 
                     </div>
                     <div class="tab-pane fade" id="tab-content" role="tabpanel" aria-labelledby="tab-content-tab">
@@ -620,83 +582,7 @@
 
         // Advanced variants JS removed
 
-        // GALLERY PREVIEW WITH REMOVE OPTION
-        const imageInput = document.getElementById('images');
-        const previewContainer = document.getElementById('imagePreview');
-        const dropZone = document.getElementById('dropZone');
-        let selectedFiles = [];
-
-        function renderPreviews() {
-            previewContainer.innerHTML = '';
-            selectedFiles.forEach((file, index) => {
-                const reader = new FileReader();
-                reader.onload = e => {
-                    const col = document.createElement('div');
-                    col.className = 'col-4 col-md-3 col-lg-2';
-                    col.innerHTML = `
-                        <div class="position-relative group radius-12 overflow-hidden border shadow-sm h-100 bg-white">
-                            <img src="${e.target.result}" class="w-100 h-100 object-fit-cover" style="aspect-ratio:1/1;">
-                            <button type="button" class="btn btn-danger btn-xs position-absolute top-0 end-0 m-2 p-0 radius-circle d-flex align-items-center justify-content-center shadow-sm remove-img" 
-                                style="width:24px;height:24px; z-index: 10;" data-index="${index}">
-                                <i class="fas fa-times text-xs"></i>
-                            </button>
-                            <div class="position-absolute bottom-0 start-0 w-100 p-1 bg-dark bg-opacity-50 text-white text-xxs text-truncate">
-                                ${file.name}
-                            </div>
-                        </div>
-                    `;
-                    previewContainer.appendChild(col);
-
-                    col.querySelector('.remove-img').addEventListener('click', function(e) {
-                        e.stopPropagation();
-                        removeFile(index);
-                    });
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        function removeFile(index) {
-            selectedFiles.splice(index, 1);
-            updateInputFiles();
-            renderPreviews();
-        }
-
-        function updateInputFiles() {
-            const dataTransfer = new DataTransfer();
-            selectedFiles.forEach(file => dataTransfer.items.add(file));
-            imageInput.files = dataTransfer.files;
-        }
-
-        imageInput.addEventListener('change', function() {
-            const newFiles = Array.from(this.files);
-            selectedFiles = [...selectedFiles, ...newFiles];
-            updateInputFiles();
-            renderPreviews();
-        });
-
-        // Drag and Drop
-        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-            dropZone.addEventListener(eventName, e => {
-                e.preventDefault();
-                e.stopPropagation();
-            }, false);
-        });
-
-        ['dragenter', 'dragover'].forEach(eventName => {
-            dropZone.addEventListener(eventName, () => dropZone.classList.add('border-primary'), false);
-        });
-
-        ['dragleave', 'drop'].forEach(eventName => {
-            dropZone.addEventListener(eventName, () => dropZone.classList.remove('border-primary'), false);
-        });
-
-        dropZone.addEventListener('drop', e => {
-            const droppedFiles = Array.from(e.dataTransfer.files);
-            selectedFiles = [...selectedFiles, ...droppedFiles];
-            updateInputFiles();
-            renderPreviews();
-        }, false);
+        // Gallery drag/reorder/remove handled by admin.ecommerce.partials.gallery-manager
 
         // Live preview for Default Card Image & Hover Card Image
         [

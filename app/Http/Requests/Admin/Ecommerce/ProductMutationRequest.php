@@ -58,6 +58,8 @@ abstract class ProductMutationRequest extends FormRequest
             'images.*' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
             'primary_image_id' => ['nullable', 'integer'],
             'make_uploaded_primary' => ['nullable', 'boolean'],
+            'image_order' => ['nullable', 'array'],
+            'image_order.*' => ['integer'],
             'card_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
             'card_hover_image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
             'remove_card_image' => ['nullable', 'boolean'],

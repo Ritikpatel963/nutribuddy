@@ -19,6 +19,7 @@ use App\Models\TaxRate;
 use App\Services\Ecommerce\ProductContentService;
 use App\Services\Ecommerce\ProductManagementService;
 use App\Services\Payments\CashfreeSubscriptionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -178,9 +179,26 @@ class ProductController extends Controller
         return $products->updateInventory($product, $request->validated());
     }
 
-    public function deleteImage(ProductImage $image, ProductManagementService $products): RedirectResponse
+    public function reorderImages(Request $request, Product $product, ProductManagementService $products): JsonResponse
     {
-        return $products->deleteImage($image);
+        $validated = $request->validate([
+            'image_ids' => ['required', 'array', 'min:1'],
+            'image_ids.*' => ['required', 'integer'],
+        ]);
+
+        $result = $products->reorderImages($product, $validated['image_ids']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Gallery order saved.',
+            'image_ids' => $result['image_ids'],
+            'primary_image_id' => $result['primary_image_id'],
+        ]);
+    }
+
+    public function deleteImage(Request $request, ProductImage $image, ProductManagementService $products): RedirectResponse|JsonResponse
+    {
+        return $products->deleteImage($image, $request->expectsJson());
     }
 
     public function syncSubscriptionPlans(Product $product, CashfreeSubscriptionService $cashfree): RedirectResponse
