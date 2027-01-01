@@ -234,24 +234,11 @@
                 </div>
 
                 <!-- 6. PRODUCT GALLERY -->
-                <div class="card border-0 radius-12 mb-24">
-                    <div class="card-header bg-base border-bottom py-16 px-24">
-                        <h5 class="card-title mb-0">Combo Gallery Images</h5>
-                        <small class="text-secondary">Shown in the gallery on the combo detail page</small>
-                    </div>
-                    <div class="card-body p-24">
-                        <div class="upload-area border-dashed radius-12 p-32 text-center cursor-pointer bg-white transition-base border-2"
-                            onclick="document.getElementById('images').click()" id="dropZone">
-                            <input type="file" name="images[]" id="images" class="d-none" multiple accept="image/*">
-                            <div class="mb-12">
-                                <iconify-icon icon="solar:camera-add-bold" class="text-primary-600 display-4"></iconify-icon>
-                            </div>
-                            <h6 class="mb-4 text-dark fw-bold">Click to upload combo gallery images</h6>
-                            <p class="text-secondary small mb-0">Up to 5MB each (JPG, PNG, WebP)</p>
-                        </div>
-                        <div id="imagePreview" class="row g-3 mt-16"></div>
-                    </div>
-                </div>
+                @include('admin.ecommerce.partials.gallery-manager', [
+                    'product' => null,
+                    'title' => 'Combo Gallery Images',
+                    'subtitle' => 'Upload images and drag them to set the display order before saving. #1 becomes the Primary image.',
+                ])
 
                     </div>
                     <div class="tab-pane fade" id="tab-content" role="tabpanel" aria-labelledby="tab-content-tab">
@@ -435,82 +422,7 @@
             addComboItemRow();
         }
 
-        // Gallery Images Multi-Upload (Cumulative)
-        const dropZone = document.getElementById('dropZone');
-        const imagesInput = document.getElementById('images');
-        const imagePreview = document.getElementById('imagePreview');
-        let selectedGalleryFiles = [];
-
-        function renderGalleryPreviews() {
-            imagePreview.innerHTML = '';
-            selectedGalleryFiles.forEach((file, index) => {
-                const reader = new FileReader();
-                reader.onload = e => {
-                    const col = document.createElement('div');
-                    col.className = 'col-6 col-sm-4 col-md-3 col-lg-2 position-relative';
-                    col.innerHTML = `
-                        <div class="position-relative border radius-8 overflow-hidden bg-light shadow-xs" style="aspect-ratio:1/1;">
-                            <img src="${e.target.result}" class="w-100 h-100 object-fit-cover">
-                            <button type="button" class="btn btn-danger btn-xs position-absolute top-0 end-0 m-1 p-0 rounded-circle d-flex align-items-center justify-content-center shadow remove-gallery-file" 
-                                style="width:22px;height:22px; z-index: 10;" title="Remove this image">
-                                <i class="fas fa-times font-xs"></i>
-                            </button>
-                            <div class="position-absolute bottom-0 start-0 w-100 p-1 bg-dark bg-opacity-50 text-white text-truncate font-xxs">
-                                ${file.name}
-                            </div>
-                        </div>
-                    `;
-                    imagePreview.appendChild(col);
-
-                    col.querySelector('.remove-gallery-file').addEventListener('click', function(e) {
-                        e.stopPropagation();
-                        selectedGalleryFiles.splice(index, 1);
-                        syncInputFiles();
-                        renderGalleryPreviews();
-                    });
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        function syncInputFiles() {
-            const dt = new DataTransfer();
-            selectedGalleryFiles.forEach(file => dt.items.add(file));
-            imagesInput.files = dt.files;
-        }
-
-        if (imagesInput) {
-            imagesInput.addEventListener('change', function () {
-                const newFiles = Array.from(this.files);
-                selectedGalleryFiles = [...selectedGalleryFiles, ...newFiles];
-                syncInputFiles();
-                renderGalleryPreviews();
-            });
-        }
-
-        if (dropZone) {
-            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-                dropZone.addEventListener(eventName, e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                }, false);
-            });
-
-            ['dragenter', 'dragover'].forEach(eventName => {
-                dropZone.addEventListener(eventName, () => dropZone.classList.add('border-primary'), false);
-            });
-
-            ['dragleave', 'drop'].forEach(eventName => {
-                dropZone.addEventListener(eventName, () => dropZone.classList.remove('border-primary'), false);
-            });
-
-            dropZone.addEventListener('drop', e => {
-                const droppedFiles = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
-                selectedGalleryFiles = [...selectedGalleryFiles, ...droppedFiles];
-                syncInputFiles();
-                renderGalleryPreviews();
-            }, false);
-        }
+        // Gallery drag/reorder/remove handled by admin.ecommerce.partials.gallery-manager
     });
     </script>
 @endsection

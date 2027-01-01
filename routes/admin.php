@@ -190,6 +190,7 @@ Route::prefix('admin/ecommerce')->name('admin.ecommerce.')->middleware('auth:adm
         Route::resource('products', AdminProductController::class)->except(['index', 'show']);
         Route::post('products/{product}/subscription-plans/sync', [AdminProductController::class, 'syncSubscriptionPlans'])->name('products.subscription-plans.sync');
         Route::patch('products/{product}/inventory', [AdminProductController::class, 'updateInventory'])->name('products.inventory.update');
+        Route::post('products/{product}/images/reorder', [AdminProductController::class, 'reorderImages'])->name('products.images.reorder');
         Route::delete('products/images/{image}', [AdminProductController::class, 'deleteImage'])->name('products.images.destroy');
 
         Route::resource('ingredients', AdminIngredientController::class)->except(['index', 'show']);

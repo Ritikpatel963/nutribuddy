@@ -83,7 +83,8 @@ class ProductManagementService
             $validated['primary_image_id'],
             $validated['make_uploaded_primary'],
             $validated['remove_card_image'],
-            $validated['remove_card_hover_image']
+            $validated['remove_card_hover_image'],
+            $validated['image_order']
         );
         unset($validated['combo_items'], $validated['has_custom_subscriptions'], $validated['subscription_plans']);
         unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
@@ -267,7 +268,8 @@ class ProductManagementService
             $validated['primary_image_id'],
             $validated['make_uploaded_primary'],
             $validated['remove_card_image'],
-            $validated['remove_card_hover_image']
+            $validated['remove_card_hover_image'],
+            $validated['image_order']
         );
         unset($validated['combo_items'], $validated['has_custom_subscriptions'], $validated['subscription_plans']);
         unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
@@ -340,9 +342,12 @@ class ProductManagementService
 
             app(InventoryBatchService::class)->recalculateParentAggregate($product->id);
 
-            // Update primary selection on existing gallery images if requested
+            // Update order & primary selection on existing gallery images if requested
             $requestedPrimaryId = $request->input('primary_image_id');
-            if ($requestedPrimaryId && $product->images()->where('id', $requestedPrimaryId)->exists()) {
+            $requestedImageOrder = $request->input('image_order');
+            if (is_array($requestedImageOrder) && $requestedImageOrder !== []) {
+                $this->applyImageOrder($product, $requestedImageOrder, $requestedPrimaryId ? (int) $requestedPrimaryId : null);
+            } elseif ($requestedPrimaryId && $product->images()->where('id', $requestedPrimaryId)->exists()) {
                 $product->images()->update(['is_primary' => false]);
                 $product->images()->where('id', $requestedPrimaryId)->update(['is_primary' => true]);
             }
@@ -481,7 +486,72 @@ class ProductManagementService
         return back()->with('success', 'Inventory settings saved. Stock quantities are calculated strictly from active batches.');
     }
 
-    public function deleteImage(ProductImage $image): RedirectResponse
+    /**
+     * Persist gallery sort_order for a product or combo pack (IDOR-safe: strictly scoped to $product->id).
+     * Sets the first image in the resulting order as primary so Product::images() matches the dragged order.
+     *
+     * @param  array<int, int|string>  $imageIds
+     * @return array{image_ids: list<int>, primary_image_id: ?int}
+     */
+    public function reorderImages(Product $product, array $imageIds): array
+    {
+        $result = DB::transaction(fn (): array => $this->applyImageOrder($product, $imageIds, null));
+        $this->forgetStorefrontCatalogCache();
+
+        return $result;
+    }
+
+    /**
+     * @param  array<int, int|string>  $imageIds
+     * @return array{image_ids: list<int>, primary_image_id: ?int}
+     */
+    private function applyImageOrder(Product $product, array $imageIds, ?int $explicitPrimaryId = null): array
+    {
+        $existingIds = ProductImage::query()
+            ->where('product_id', $product->id)
+            ->lockForUpdate()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($existingIds === []) {
+            return ['image_ids' => [], 'primary_image_id' => null];
+        }
+
+        $existingLookup = array_flip($existingIds);
+        $orderedIds = [];
+        foreach ($imageIds as $rawId) {
+            $id = (int) $rawId;
+            if (isset($existingLookup[$id]) && ! in_array($id, $orderedIds, true)) {
+                $orderedIds[] = $id;
+            }
+        }
+        foreach ($existingIds as $id) {
+            if (! in_array($id, $orderedIds, true)) {
+                $orderedIds[] = $id;
+            }
+        }
+
+        $primaryId = ($explicitPrimaryId !== null && isset($existingLookup[$explicitPrimaryId]))
+            ? $explicitPrimaryId
+            : $orderedIds[0];
+
+        foreach ($orderedIds as $position => $id) {
+            ProductImage::query()
+                ->where('product_id', $product->id)
+                ->whereKey($id)
+                ->update([
+                    'sort_order' => $position,
+                    'is_primary' => $id === $primaryId,
+                ]);
+        }
+
+        return ['image_ids' => $orderedIds, 'primary_image_id' => $primaryId];
+    }
+
+    public function deleteImage(ProductImage $image, bool $expectsJson = false): RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $productId = $image->product_id;
         $wasPrimary = (bool) $image->is_primary;
@@ -490,6 +560,7 @@ class ProductManagementService
 
         $image->delete();
 
+        $nextPrimaryId = null;
         if ($wasPrimary) {
             $nextImage = ProductImage::where('product_id', $productId)
                 ->orderBy('sort_order')
@@ -497,10 +568,34 @@ class ProductManagementService
                 ->first();
             if ($nextImage) {
                 $nextImage->update(['is_primary' => true]);
+                $nextPrimaryId = (int) $nextImage->id;
             }
+        } else {
+            $nextPrimaryId = ProductImage::where('product_id', $productId)
+                ->where('is_primary', true)
+                ->value('id');
+            $nextPrimaryId = $nextPrimaryId ? (int) $nextPrimaryId : null;
+        }
+
+        // Normalize remaining sort_order sequentially.
+        $remainingIds = ProductImage::where('product_id', $productId)
+            ->orderByDesc('is_primary')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->pluck('id');
+        foreach ($remainingIds as $position => $remainingId) {
+            ProductImage::whereKey($remainingId)->update(['sort_order' => $position]);
         }
 
         $this->forgetStorefrontCatalogCache();
+
+        if ($expectsJson) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Image removed successfully.',
+                'next_primary_id' => $nextPrimaryId,
+            ]);
+        }
 
         return back()->with('success', 'Image removed successfully.');
     }
