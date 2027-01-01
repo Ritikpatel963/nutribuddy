@@ -84,7 +84,8 @@ class ProductManagementService
             $validated['make_uploaded_primary'],
             $validated['remove_card_image'],
             $validated['remove_card_hover_image'],
-            $validated['image_order']
+            $validated['image_order'],
+            $validated['gallery_order']
         );
         unset($validated['combo_items'], $validated['has_custom_subscriptions'], $validated['subscription_plans']);
         unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
@@ -269,7 +270,8 @@ class ProductManagementService
             $validated['make_uploaded_primary'],
             $validated['remove_card_image'],
             $validated['remove_card_hover_image'],
-            $validated['image_order']
+            $validated['image_order'],
+            $validated['gallery_order']
         );
         unset($validated['combo_items'], $validated['has_custom_subscriptions'], $validated['subscription_plans']);
         unset($validated['ingredient_ids'], $validated['ingredient_ids_present']);
@@ -342,17 +344,12 @@ class ProductManagementService
 
             app(InventoryBatchService::class)->recalculateParentAggregate($product->id);
 
-            // Update order & primary selection on existing gallery images if requested
+            // Handle gallery uploads and unified order (supporting mixed existing + new drag-and-drop reordering)
             $requestedPrimaryId = $request->input('primary_image_id');
             $requestedImageOrder = $request->input('image_order');
-            if (is_array($requestedImageOrder) && $requestedImageOrder !== []) {
-                $this->applyImageOrder($product, $requestedImageOrder, $requestedPrimaryId ? (int) $requestedPrimaryId : null);
-            } elseif ($requestedPrimaryId && $product->images()->where('id', $requestedPrimaryId)->exists()) {
-                $product->images()->update(['is_primary' => false]);
-                $product->images()->where('id', $requestedPrimaryId)->update(['is_primary' => true]);
-            }
+            $requestedGalleryOrder = $request->input('gallery_order');
 
-            // Handle Additional Image Uploads
+            $newImagesByIndex = [];
             if ($request->hasFile('images')) {
                 $currentPrimary = $product->images()->where('is_primary', true)->first();
                 $currentPrimaryMissing = ! $currentPrimary
@@ -360,20 +357,44 @@ class ProductManagementService
                         && ! Storage::disk('public')->exists($currentPrimary->image_path));
                 $promoteUploaded = $request->boolean('make_uploaded_primary') || $currentPrimaryMissing;
 
-                if ($promoteUploaded) {
-                    $product->images()->update(['is_primary' => false]);
-                }
-
                 $lastSortOrder = $product->images()->max('sort_order') ?? -1;
-                foreach ($request->file('images') as $index => $image) {
+                foreach (array_values($request->file('images')) as $index => $image) {
                     $path = ImageOptimizer::storeOptimized($image, 'products', 'public', 1200, 82);
-                    ProductImage::create([
+                    $newImagesByIndex[$index] = ProductImage::create([
                         'product_id' => $product->id,
                         'image_path' => $path,
-                        'is_primary' => $promoteUploaded && $index === 0,
+                        'is_primary' => false,
                         'sort_order' => $lastSortOrder + $index + 1,
                     ]);
                 }
+
+                if (is_array($requestedGalleryOrder) && $requestedGalleryOrder !== []) {
+                    $this->applyUnifiedGalleryOrder(
+                        $product,
+                        $requestedGalleryOrder,
+                        $newImagesByIndex,
+                        $request->boolean('make_uploaded_primary') || $currentPrimaryMissing
+                    );
+                } else {
+                    if (is_array($requestedImageOrder) && $requestedImageOrder !== []) {
+                        $this->applyImageOrder($product, $requestedImageOrder, $requestedPrimaryId ? (int) $requestedPrimaryId : null);
+                    } elseif ($requestedPrimaryId && $product->images()->where('id', $requestedPrimaryId)->exists()) {
+                        $product->images()->update(['is_primary' => false]);
+                        $product->images()->where('id', $requestedPrimaryId)->update(['is_primary' => true]);
+                    }
+
+                    if ($promoteUploaded && isset($newImagesByIndex[0])) {
+                        $product->images()->update(['is_primary' => false]);
+                        $newImagesByIndex[0]->update(['is_primary' => true]);
+                    }
+                }
+            } elseif (is_array($requestedGalleryOrder) && $requestedGalleryOrder !== []) {
+                $this->applyUnifiedGalleryOrder($product, $requestedGalleryOrder, [], false);
+            } elseif (is_array($requestedImageOrder) && $requestedImageOrder !== []) {
+                $this->applyImageOrder($product, $requestedImageOrder, $requestedPrimaryId ? (int) $requestedPrimaryId : null);
+            } elseif ($requestedPrimaryId && $product->images()->where('id', $requestedPrimaryId)->exists()) {
+                $product->images()->update(['is_primary' => false]);
+                $product->images()->where('id', $requestedPrimaryId)->update(['is_primary' => true]);
             }
         });
 
@@ -484,6 +505,83 @@ class ProductManagementService
         $this->forgetStorefrontCatalogCache();
 
         return back()->with('success', 'Inventory settings saved. Stock quantities are calculated strictly from active batches.');
+    }
+
+    /**
+     * Apply a unified gallery order mixing existing image IDs (`existing:12`) and newly uploaded
+     * file indexes (`new:0`). Strictly scoped to $product->id (IDOR-safe).
+     *
+     * @param  array<int, string>  $tokens
+     * @param  array<int, ProductImage>  $newImagesByIndex
+     * @return array{image_ids: list<int>, primary_image_id: ?int}
+     */
+    private function applyUnifiedGalleryOrder(
+        Product $product,
+        array $tokens,
+        array $newImagesByIndex,
+        bool $forceFirstNewPrimary = false
+    ): array {
+        $existingIds = ProductImage::query()
+            ->where('product_id', $product->id)
+            ->lockForUpdate()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($existingIds === []) {
+            return ['image_ids' => [], 'primary_image_id' => null];
+        }
+
+        $existingLookup = array_flip($existingIds);
+        $orderedIds = [];
+
+        foreach ($tokens as $rawToken) {
+            $token = trim((string) $rawToken);
+            if (preg_match('/^existing:(\d+)$/', $token, $m)) {
+                $id = (int) $m[1];
+                if (isset($existingLookup[$id]) && ! in_array($id, $orderedIds, true)) {
+                    $orderedIds[] = $id;
+                }
+            } elseif (preg_match('/^new:(\d+)$/', $token, $m)) {
+                $idx = (int) $m[1];
+                if (isset($newImagesByIndex[$idx])) {
+                    $id = (int) $newImagesByIndex[$idx]->id;
+                    if (isset($existingLookup[$id]) && ! in_array($id, $orderedIds, true)) {
+                        $orderedIds[] = $id;
+                    }
+                }
+            }
+        }
+
+        foreach ($existingIds as $id) {
+            if (! in_array($id, $orderedIds, true)) {
+                $orderedIds[] = $id;
+            }
+        }
+
+        $primaryId = $orderedIds[0];
+        if ($forceFirstNewPrimary && isset($newImagesByIndex[0])) {
+            $firstNewId = (int) $newImagesByIndex[0]->id;
+            if (isset($existingLookup[$firstNewId])) {
+                $primaryId = $firstNewId;
+                // Keep visual order coherent by placing primary at position 0.
+                $orderedIds = array_values(array_merge([$primaryId], array_filter($orderedIds, fn ($id) => $id !== $primaryId)));
+            }
+        }
+
+        foreach ($orderedIds as $position => $id) {
+            ProductImage::query()
+                ->where('product_id', $product->id)
+                ->whereKey($id)
+                ->update([
+                    'sort_order' => $position,
+                    'is_primary' => $id === $primaryId,
+                ]);
+        }
+
+        return ['image_ids' => $orderedIds, 'primary_image_id' => $primaryId];
     }
 
     /**
