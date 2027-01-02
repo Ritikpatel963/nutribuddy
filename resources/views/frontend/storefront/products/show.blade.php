@@ -2218,7 +2218,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.doc-video-wrap[data-doc-video-type]').forEach(function (box) {
-        const activateVideo = function () {
+        const activateVideo = function (isAutoplay) {
             if (box.dataset.docVideoActive === '1') return;
             const type = box.dataset.docVideoType || '';
             const src = box.dataset.docVideoSrc || '';
@@ -2226,16 +2226,28 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!src) return;
 
             if (type === 'external') {
-                window.open(src, '_blank', 'noopener,noreferrer');
+                if (!isAutoplay) {
+                    window.open(src, '_blank', 'noopener,noreferrer');
+                }
                 return;
             }
 
             box.dataset.docVideoActive = '1';
+            box.removeAttribute('role');
+            box.removeAttribute('tabindex');
             box.innerHTML = '';
 
             if (type === 'youtube') {
+                let embedSrc = src;
+                if (isAutoplay && !embedSrc.includes('mute=')) {
+                    embedSrc += (embedSrc.includes('?') ? '&' : '?') + 'mute=1';
+                }
+                if (!embedSrc.includes('playsinline=')) {
+                    embedSrc += (embedSrc.includes('?') ? '&' : '?') + 'playsinline=1';
+                }
+
                 const iframe = document.createElement('iframe');
-                iframe.src = src;
+                iframe.src = embedSrc;
                 iframe.title = title;
                 iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
                 iframe.allowFullscreen = true;
@@ -2248,20 +2260,39 @@ document.addEventListener('DOMContentLoaded', function () {
                 video.src = src;
                 video.controls = true;
                 video.autoplay = true;
+                video.loop = true;
+                video.muted = true;
+                video.defaultMuted = true;
                 video.playsInline = true;
+                video.setAttribute('autoplay', '');
+                video.setAttribute('muted', '');
+                video.setAttribute('playsinline', '');
                 video.style.width = '100%';
                 video.style.height = '100%';
                 video.style.objectFit = 'cover';
                 video.style.display = 'block';
                 box.appendChild(video);
+
+                const playPromise = video.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(function () {});
+                }
             }
         };
 
-        box.addEventListener('click', activateVideo);
+        const initialType = box.dataset.docVideoType || '';
+        if (initialType === 'youtube' || initialType === 'video') {
+            activateVideo(true);
+            return;
+        }
+
+        box.addEventListener('click', function () {
+            activateVideo(false);
+        });
         box.addEventListener('keydown', function (event) {
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
-                activateVideo();
+                activateVideo(false);
             }
         });
     });
