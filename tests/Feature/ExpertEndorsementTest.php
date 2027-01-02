@@ -147,6 +147,9 @@ class ExpertEndorsementTest extends TestCase
         $pdp->assertSeeInOrder(['Dr. Product Specialist', 'Dr. Global Pediatrician']);
         $pdp->assertSee('data-doc-video-type="video"', false);
         $pdp->assertSee(route('storage.public', ['path' => $productSpecific->video_url]), false);
+        $pdp->assertSee('video.muted = true;', false);
+        $pdp->assertSee('video.autoplay = true;', false);
+        $pdp->assertSee('activateVideo(true);', false);
         $pdp->assertDontSee('Dr. Hidden Inactive');
 
         // Other product only sees global endorsement + its YouTube embed URL.
